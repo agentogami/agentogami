@@ -555,7 +555,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const desktopCanvas = proposalVisible && desktopSheetEligible;
   const keyCards = new Set((history.data?.messages ?? []).flatMap(message => message.credentialRequest && !message.credentialWithdrawn ? [message.credentialRequest.ref] : []));
   const sheetTargets = openTargets.some(target => target === 'golive' || target === 'version' || target === 'trouble');
-  const unkeyedSources = (reviewFacts?.sources ?? []).some(item => item.state === 'pending' && !(item.kind === 'connection' && keyCards.has(item.key)));
+  // Only once the conversation is read is it known which keys it already asks for: before that, a sheet opened by its address closed again.
+  const unkeyedSources = !history.isPending && (reviewFacts?.sources ?? []).some(item => item.state === 'pending' && !(item.kind === 'connection' && keyCards.has(item.key)));
   const hasArtifact = built || reviewFacts?.spec != null || reviewFacts?.draft != null || unkeyedSources || sheetTargets || resumingTry;
   const hadArtifact = useRef(hasArtifact);
   useEffect(() => {

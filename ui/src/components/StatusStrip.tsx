@@ -120,12 +120,12 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
   };
 }
 
-/** The one read of where the agent stands, shared (one key, one interval) by the strip and every card that needs the designer's state. */
+/** The one read of where the agent stands, shared (one key, one interval) by the strip and every card that needs the designer's state, and
+ * with the agents list and Home. The key has no run in it: a page that opens learns its run a moment later, and a new key then cancelled
+ * the first read. A run that changes on screen asks again instead (`useStripFacts`). */
 export function useAgentNext(workspaceId: string) {
   const revision = useApiAuthRevision();
-  const { search } = useLocation();
-  const runOnScreen = new URLSearchParams(search).get('brain_run') ?? '';
-  return useQuery<AgentNext>({ queryKey: ['agent-next', revision, workspaceId, runOnScreen], retry: false,
+  return useQuery<AgentNext>({ queryKey: ['agent-next', revision, workspaceId], retry: false,
     queryFn: ({ signal }) => readNext(workspaceId, signal), refetchInterval: current => nextInterval(current.state.data),
     placeholderData: keptForAgent<AgentNext>(workspaceId) });
 }
@@ -139,7 +139,7 @@ export function useDesignerWorking(workspaceId: string): boolean | null {
   return Boolean(run && !TERMINAL.has(run.status) && !run.approval && run.status !== 'interrupted');
 }
 
-/** The pages (their query cache) whose `/next` was asked again in this very moment, by another part of the same page. */
+/** The pages (their query cache) whose `/next` is about to be asked again after a change: now, or once the read on its way is in. */
 const askedNow = new WeakSet<QueryClient>();
 
 /** Every fact the strip and the dock need, from one read of where the agent stands (`GET …/next`), the live agent's own numbers
@@ -153,8 +153,8 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   useEffect(() => {
     // Only the reads the person's clicks change, by their own keys (the cards' reads, never this strip's own).
     const watched = new Set(['designer-review', 'golive', 'designer-page-choice', 'designer-history', 'designer-knowledge']);
-    // The live view is asked every 3 s while an agent starts, mostly with the same answer (react-query keeps the same object then). Such
-    // an answer changes nothing: asking `/next` again for it cancelled the read on its way each time, so a slow one never came in.
+    // The live view is asked every 3 s while an agent starts, mostly with the same answer (react-query keeps the same object then): such
+    // an answer changes nothing, so `/next` is not asked again for it.
     const seen = new Map<string, unknown>();
     for (const query of client.getQueryCache().getAll()) if (watched.has(String(query.queryKey[0]))) seen.set(query.queryHash, query.state.data);
     return client.getQueryCache().subscribe(event => {
@@ -166,15 +166,25 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
       }
     });
   }, [client, workspaceId]);
+  // Each message the person sends puts a new run on screen: what the read says of the run before is over
+  const { search } = useLocation();
+  const runOnScreen = new URLSearchParams(search).get('brain_run') ?? '';
+  const asked = useRef(runOnScreen);
+  useEffect(() => { if (asked.current !== runOnScreen) { asked.current = runOnScreen; setChanged(value => value + 1); } }, [runOnScreen]);
   const refetch = next.refetch;
   useEffect(() => {
     if (changed === 0) return;
-    // Five parts of the page follow the same change in the same moment: the first replaces a read that is on its way (it may be older than
-    // the change), the others join the first one's instead of cancelling it.
-    const first = !askedNow.has(client);
-    if (first) { askedNow.add(client); queueMicrotask(() => askedNow.delete(client)); }
-    void refetch({ cancelRefetch: first });
-  }, [changed, refetch, client]);
+    // Several parts of the page follow the same change in the same moment: the first asks, the others leave it to that one. A read on its
+    // way is never cancelled (on an agent with a long history it takes seconds, and while a self-test counts up every change cancelled it,
+    // so the line stood still for minutes): it comes in, and then one more, asked after the change, says the newest.
+    if (askedNow.has(client)) return;
+    askedNow.add(client);
+    const onItsWay = client.isFetching({ queryKey: ['agent-next', revision, workspaceId] }) > 0;
+    void (onItsWay ? refetch({ cancelRefetch: false }) : Promise.resolve()).then(() => {
+      askedNow.delete(client);
+      return refetch({ cancelRefetch: false });
+    });
+  }, [changed, refetch, client, revision, workspaceId]);
   // A key saved or checked on its card changes what waits, and no run or poll would ask again before a build: one reader asks at once.
   useEffect(() => {
     if (!follow) return;

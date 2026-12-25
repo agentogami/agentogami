@@ -82,7 +82,7 @@ function FilesDocuments({ workspaceId }: { workspaceId: string }) {
   const revision = useApiAuthRevision();
   const history = useQuery({ queryKey: ['advanced-files-session', revision, workspaceId], retry: false,
     queryFn: ({ signal }) => designerClient.history(workspaceId, signal) });
-  const next = useQuery({ queryKey: ['agent-next', revision, workspaceId, ''], retry: false, queryFn: ({ signal }) => readNext(workspaceId, signal) });
+  const next = useQuery({ queryKey: ['agent-next', revision, workspaceId], retry: false, queryFn: ({ signal }) => readNext(workspaceId, signal) });
   const sessionId = history.data?.sessionId || `brain:${workspaceId}`;
   const handOff = useCallback(async (input: string, platformText: string = input) => {
     // Studio's own sentence is the platform's text, never the client's words; one request key per hand-off

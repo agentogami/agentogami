@@ -102,6 +102,20 @@ test('an agent with nothing built still says so once it is read', async ({ page 
   await expect(page.locator('#origami-sheet')).toContainText('Once the Brain builds the agent', { timeout: 15_000 });
 });
 
+test('the side sheet an address opens stays open when the conversation is read after the facts of the agent', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await journeyHost(page, 'key');
+  let read = false;
+  await page.route(/\/brain\/transcript$/, async route => { await new Promise(resolve => setTimeout(resolve, 2000)); read = true; return route.fallback(); });
+  await page.goto(`${agent}/design?sheet=try`);
+  const sheet = page.locator('#origami-sheet');
+  await expect(sheet).toContainText('Once the Brain builds the agent', { timeout: 15_000 });
+  expect(read, 'the conversation is still on its way').toBe(false);
+  await expect(page.getByRole('region', { name: 'Write-only credential card' }).first()).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(sheet).toBeVisible();
+});
+
 test('a page opened after the Brain read the test results does not say that it is reading them', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await journeyHost(page, 'built');
@@ -120,4 +134,24 @@ test('a page opened after the Brain read the test results does not say that it i
   open();
   await page.waitForTimeout(500);
   await expect(page.locator('.studio-wait')).toHaveCount(0);
+});
+
+test('while a self-test counts up and the read of where the agent stands is slow, that read is never cancelled and the counter goes on', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await journeyHost(page, 'testing');
+  let done = 0, cancelled = 0, asked = 0;
+  // every read of the review card finds one more question done, as during a real self-test
+  await page.route(/\/designer\/review$/, route => { state.review = { ...state.review, self_test: { done: ++done, total: 40 } }; return route.fallback(); });
+  await page.route(next, async route => { asked++; await new Promise(resolve => setTimeout(resolve, 4500)); return route.fallback(); });
+  page.on('requestfailed', request => { if (next(new URL(request.url()))) cancelled++; });
+  await page.goto(`${agent}/design`);
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  const opened = cancelled;   // the development build mounts every page twice, and drops the first mount's read
+  const counted = async () => Number(/(\d+) of 40/.exec(await strip(page).textContent() ?? '')?.[1] ?? 0);
+  await expect.poll(counted, { timeout: 15_000 }).toBeGreaterThan(0);
+  const first = await counted();
+  await expect.poll(counted, { timeout: 20_000 }).toBeGreaterThan(first + 1);
+  expect(asked).toBeGreaterThan(1);
+  expect(cancelled - opened, 'reads the page cancelled itself').toBe(0);
 });
