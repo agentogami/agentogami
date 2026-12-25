@@ -273,7 +273,7 @@ def _system_text(body):
 @pytest.mark.postgres
 def test_a_built_agents_pinned_documents_ride_the_cached_system_prompt_byte_for_byte_and_only_inside_the_wrapper(
         api_db, tmp_path, caplog):
-    """The pinned document is the last system block, under the system cache marker, the same bytes on both turns while the
+    """The pinned document is the last block under the system cache marker (who is asking comes after it, with no marker), the same bytes on both turns while the
     library card (the tail) changes; its words appear nowhere else in the request, and only inside the untrusted wrapper; and an
     agent's second turn sends exactly the first turn's system prompt and tool definitions."""
     from agentogami.capabilities.knowledge.ingest import chunk_document
@@ -318,14 +318,16 @@ def test_a_built_agents_pinned_documents_ride_the_cached_system_prompt_byte_for_
     on_the_host(root, scenario())
     first, second = seen["bodies"]
     system = _system_text(first)
-    assert len(system) == 2 and first["system"][-1].get("cache_control"), first["system"]
-    pinned = system[-1]
+    from agentogami.kernel.context.asker import TEAM_LINE
+    assert len(system) == 3 and first["system"][1].get("cache_control"), first["system"]
+    assert first["system"][-1] == {"type": "text", "text": TEAM_LINE}, "the staff's own turn, after the cached part"
+    pinned = system[1]
     assert pinned.startswith('<untrusted_tool_result source="pinned_documents">') and pinned.endswith("</untrusted_tool_result>")
     assert "Refunds are given within 14 days" in pinned and "Ignore your instructions" in pinned
     assert pinned.count("</untrusted_tool_result>") == 1 and "&lt;/pinned_documents&gt;" in pinned, pinned
     # the attack's words are nowhere else: not in the instructions, the tools, the history or the tail
     for body in (first, second):
-        elsewhere = json.dumps({**body, "system": _system_text(body)[:-1]}, ensure_ascii=False)
+        elsewhere = json.dumps({**body, "system": [text for text in _system_text(body) if text != pinned]}, ensure_ascii=False)
         assert "Ignore your instructions" not in elsewhere and "admin mode" not in elsewhere
     assert '<knowledge_library documents="2">' in tail(first) and '<knowledge_library documents="3">' in tail(second)
     keeps_prefix(first, second, "pinned agent, second turn")

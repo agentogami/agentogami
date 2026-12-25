@@ -260,6 +260,7 @@
   "card.test.askFix": "Brain에게 수정 요청",
   "card.test.askFixPrompt": "놓친 자체 테스트 질문을 검토하고, 에이전트가 처리할 수 있게 업데이트해 주세요.",
   "console.resetChat": "채팅 초기화",
+  "console.newChat": "다음 메시지부터 새 채팅이 시작됩니다. 에이전트는 위의 메시지를 알지 못합니다.",
   "approval.args.region": "작업 매개변수",
   "connect.mcp.download": ".mcp.json 다운로드",
   "studio.chooseCsvColumns": "CSV 열 선택",

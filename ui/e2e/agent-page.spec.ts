@@ -203,7 +203,8 @@ test(`T05.25 same-turn ${brainReply} brain and ordinary Try ACKs merge with ${fi
   expect(await page.evaluate(() => (window as AdmissionWindow).admissionPosts)).toEqual([
     { kind: 'brain', body: brainReply === 'question' ? { input: 'Support', request_key: 'question:question-source', mode: 'chat' }
       : { input: 'Original brain request.', request_key: expect.any(String) } },
-    { kind: 'agent', body: { input: 'Original agent request.', request_key: expect.any(String) } },
+    // the try-out's first message names its own new conversation: nothing on the screen, nothing sent along
+    { kind: 'agent', body: { input: 'Original agent request.', request_key: expect.any(String), conversation: expect.stringMatching(/^[0-9a-f]{32}$/) } },
   ]);
 });
 
@@ -250,6 +251,7 @@ for (const delayed of ['design', 'try'] as const) test(`T05.25 delayed ${delayed
   await expect(page.getByText(`The saved ${foreground} answer.`, { exact: true })).toBeVisible();
   expect(posts).toEqual([delayed, foreground].map(tab => ({ tab, body: {
     input: `Original ${tab} request.`, request_key: expect.any(String),
+    ...(tab === 'try' ? { conversation: expect.stringMatching(/^[0-9a-f]{32}$/) } : {}),   // the try-out names its new conversation
   } })));
   expect(new Set(posts.map(post => post.body.request_key)).size).toBe(2);
   await page.reload();
