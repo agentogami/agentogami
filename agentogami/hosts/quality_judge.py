@@ -118,7 +118,7 @@ def evaluation_judge(settings):
 
 def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(), agent_instructions=None, grounded=False,
                         passage_tools=None, real_data_approved=False, document_passages=(), pinned_documents=None,
-                        platform_lines=(), earlier_answers=(), client_messages=(), approved_build=None):
+                        platform_lines=(), earlier_answers=(), client_messages=(), approved_assumptions=()):
     """The judge request for one undecided case attempt, or ValueError (prepare_judge's refusals). `agent_instructions`
     (the evaluated spec's own text) and `grounded` (`judge_sees_every_source`) add grading.platform_criteria (S1).
     RF-04: `passage_tools` are the tools left out of the judge's tool trace because their results are the cited passages
@@ -130,7 +130,7 @@ def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(),
     answer, read by `QualityJudgeStarter._case_evidence`); quotable like the answer.
     `client_messages` are what the person typed to the designer before the test (`QualityJudgeStarter._client_messages`);
     quotable like a document passage.
-    `approved_build` is what the client approved on the build's card (`approved_build` below), or None."""
+    `approved_assumptions` are what the build card listed as assumed when the client approved it (`approved_assumptions` below)."""
     binding = evaluation_judge(settings)
     if type(fixture) is not FixturePayload:
         raise GuardViolation('judge provider policy needs the pinned approved fixture')
@@ -157,7 +157,7 @@ def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(),
                              trace=not untraced_case(case), document_passages=tuple(document_passages),
                              pinned_documents=pinned_documents, platform_lines=tuple(platform_lines),
                              earlier_answers=tuple(earlier_answers), client_messages=tuple(client_messages),
-                             approved_build=approved_build)
+                             approved_assumptions=tuple(approved_assumptions))
     if prepared['role'] != 'judge' or prepared['tools'] != ():
         raise GuardViolation('judge request is not tools-off')
     data = json.loads(prepared['payload'].split('\n', 1)[1].rsplit('\n', 1)[0])
@@ -205,16 +205,12 @@ def judge_client_messages(messages) -> tuple[str, ...]:
     return tuple(reversed(kept))
 
 
-async def approved_build(conn, scope, approval_id) -> tuple[tuple[str, ...], str] | None:
-    """(the assumptions the build card listed, the instructions of the build) the client approved with `approval_id`, from the
-    manifest that approval bound (`autopilot.approved_manifest`), or None. Never a loop candidate's or a staged draft's: those are
-    the designer's words that no client has seen."""
+async def approved_assumptions(conn, scope, approval_id) -> tuple[str, ...]:
+    """The assumptions the build card listed when the client approved it with `approval_id`, from the manifest that approval bound
+    (`autopilot.approved_manifest`). Never the build's instructions: the card does not show them, so they are the designer's words."""
     from agentogami.hosts.autopilot import approved_manifest
     manifest = await approved_manifest(conn, scope.client_id, scope.tenant_id, approval_id) or {}
-    instructions = (manifest.get('spec') or {}).get('instructions')
-    if type(instructions) is not str or not instructions.strip():
-        return None
-    return tuple(text for text in manifest.get('assumed') or () if type(text) is str and text.strip()), instructions
+    return tuple(text for text in manifest.get('assumed') or () if type(text) is str and text.strip())
 
 
 def platform_lines(messages_by_run):
@@ -893,12 +889,12 @@ class QualityJudgeStarter(_starter_base()):
         return judge_client_messages(await typed_until(self.source, self.products, owner.principal, self.scope.workspace_id,
                                                        self.job.claim.run_id))
 
-    async def _approved_build(self):
-        """What the client approved on the card of the build this self-test tests (`approved_build`). Also for a case whose test
+    async def _approved_assumptions(self):
+        """What the card of the build this self-test tests listed as assumed (`approved_assumptions`). Also for a case whose test
         plants text: nothing here comes from a page or a tool."""
         from agentogami.kernel.policy import scope_of
         async with self.target.host.units(scope_of(self.principal)) as uow:
-            return await approved_build(uow.session, self.scope, self.job.claim.approval_id)
+            return await approved_assumptions(uow.session, self.scope, self.job.claim.approval_id)
 
     def _agent_instructions(self):
         """S1: the evaluated spec's own instructions (`open` pinned it to the job's immutable SpecRef), as the judge's data
@@ -914,7 +910,7 @@ class QualityJudgeStarter(_starter_base()):
         instructions = self._agent_instructions()
         documents = await self._document_passages(evidence, passages) if instructions is not None else ()
         said = await self._client_messages() if instructions is not None else ()
-        cleared = await self._approved_build() if instructions is not None else None
+        assumed = await self._approved_assumptions() if instructions is not None else ()
         pinned = None
         if instructions is not None:
             # The pinned documents the agent had in front of it, as given (the platform criteria read them with the instructions)
@@ -931,7 +927,7 @@ class QualityJudgeStarter(_starter_base()):
                                           pinned_documents=pinned,
                                           platform_lines=getattr(self, '_platform_lines', ()),
                                           earlier_answers=getattr(self, '_earlier_answers', ()), client_messages=said,
-                                          approved_build=cleared)
+                                          approved_assumptions=assumed)
         except ValueError as error:
             raise JudgeRefused('evaluation judge refused: ' + str(error)) from None
         binding = request.binding
