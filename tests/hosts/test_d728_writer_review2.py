@@ -17,7 +17,7 @@ NEW = 'From now on every answer about revenue should give the date range it cove
 
 
 def item(quote, question=QUESTION):
-    return {'quote': quote, 'question': question, 'criteria': ['Gives the email.']}
+    return {'for': 'assistant', 'quote': quote, 'question': question, 'criteria': ['Gives the email.']}
 
 
 def reply(*items):
@@ -41,7 +41,7 @@ def build_two(first):
 
 
 def test_h1_a_request_dropped_beside_a_kept_one_is_read_again():
-    ledger, runner = build_two(reply(item('splits our lead list into those groups'), {'quote': SINGLE, 'criteria': ['x']}))
+    ledger, runner = build_two(reply(item('splits our lead list into those groups'), {'for': 'assistant', 'quote': SINGLE, 'criteria': ['x']}))
     assert sent(runner) == [OPENING, SINGLE, NEW] and SINGLE in quotes(ledger)
 
 

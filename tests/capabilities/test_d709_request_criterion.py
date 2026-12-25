@@ -35,7 +35,7 @@ def reply(*cases):
 
 
 def one(quote=QUOTE, question=QUESTION, request=SENT, criteria=SUPPORTING, **extra):
-    item = {'quote': quote, 'question': question, 'criteria': list(criteria), **extra}
+    item = {'for': 'assistant', 'quote': quote, 'question': question, 'criteria': list(criteria), **extra}
     if request is not None:
         item['request'] = request
     return item

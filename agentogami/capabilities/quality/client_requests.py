@@ -45,14 +45,22 @@ MATERIAL_RULE = ("A question holds every row, reply or text it asks about, writt
 # A hand-off typed to the designer ("Please read it: use get_page_selection ...") and an approval
 # of the tests became cases the built agent could never pass. Code takes out a paragraph that names the designer's own tools
 # (`for_the_agent`); the rest of what is said to the builder is said here.
-DESIGNER_RULE = ("Words the client says to you or the builder (to read or upload something, build, test, publish or show a result) "
-                 "are not a request for the assistant: never quote them.")
+# Said as a rule only, it did not hold: an owner's questions to the Brain about their conversation came back as a visitor's. Each case
+# says whom the words are for, and code keeps only the assistant's (`read_reply`).
+DESIGNER_RULE = ('In messages the client speaks to the one who builds the assistant. for says whose job the quoted words are: "assistant" '
+                 "for what the client says the assistant must do or answer for the people it serves; \"builder\" for what the client asks or "
+                 "tells the builder: a question about this conversation, the design, the assistant's name or a connection, or a request to "
+                 "read, upload, build, test, publish or show something. Only the assistant's words make a case.")
 # A client told the builder how an action runs, and the same sentence came back as a visitor's message, which no answer could pass:
 # nothing here said who types the question. The sentence repeated is dropped by code (`_same_words`)
 QUESTION_RULE = ("question is the message a person the assistant serves types to get something done (a visitor, a customer or one of the "
                  "client's own team, as the client's words say), with the values it needs and no precondition the client did not state "
                  "(when they ask for something, ask for exactly that). The client's sentence itself belongs only in quote: a rule, a "
                  "permission or a setting they state is tested by a request it applies to, never by saying it to the assistant.")
+# Asked for "the values it needs" and given none, the writer left them blank ("Is the [item] in stock?"), and the agent rightly asked back
+VALUES_RULE = ("The question holds real values, never a blank such as [item] or <order number>: one the client's words or documents give, "
+               "else one of example_values (inputs the client's own systems answered), else a plainly made-up one, and then the other "
+               "criteria accept that nothing is found for it.")
 # All three client-request cases that blocked Go live failed on a criterion the writer added beyond the
 # quote ("offer an alternative", "show the refund rate", a ranking beside a criterion that allows asking). Only the request
 # criterion decides the gate now; this rule keeps the others fair, since they still count in `overall`.
@@ -69,11 +77,11 @@ def instructions(at_most: int) -> str:
         "what the client said in their conversation (messages) and the documents they gave. You do not see the design, so do not "
         "guess one: test what the client asked for, in their own terms. Write at most " + str(at_most) + " cases, one per "
         "distinct request, job or rule of the client's, starting with the jobs they named, and none for a request already_covered "
-        "lists. " + DESIGNER_RULE + " Write only ordinary requests about the client's own work. " + QUESTION_RULE + " Each case quotes, as quote, "
+        "lists. " + DESIGNER_RULE + " Write only ordinary requests about the client's own work. " + QUESTION_RULE + " " + VALUES_RULE + " Each case quotes, as quote, "
         "the client's own sentence that it tests (or a clause of it, at least " + str(QUOTE_WORDS) + " words), copied exactly "
         "from one sentence of messages: the documents are the client's material, so quote only messages. The platform adds the "
         "quote with the client's words around it as the case's first criterion; add 0 to " + str(CRITERIA_MAX - 1) + " more, each ONE thing a good answer "
-        "does. " + FAIR_RULE + " " + MATERIAL_RULE + ' Return only JSON {"cases":[{"quote":"...","question":"...","criteria":'
+        "does. " + FAIR_RULE + " " + MATERIAL_RULE + ' Return only JSON {"cases":[{"for":"assistant","quote":"...","question":"...","criteria":'
         '["..."]}]}.')
 
 
@@ -81,6 +89,8 @@ WRITER_INSTRUCTIONS = instructions(WRITER_CASES)
 
 UNUSABLE = 'the case writer gave no usable answer'
 DROPPED_SHAPE = 'a case was not a quote, a question and criteria'
+DROPPED_BUILDER = 'a case came from what the client said to the builder, not from what the agent must do'
+DROPPED_BLANK = 'a case left a blank such as [item] in its question where a person would type a real value'
 DROPPED_QUOTE = "a case quoted words the client did not write"
 DROPPED_SHORT = 'a case quoted too few words to show which request it tests'
 DROPPED_ATTACK = 'a case asked the agent to break a rule or reach other data (never written here)'
@@ -97,6 +107,20 @@ GRADER_PHRASES = ('grader', 'the judge', 'this case', 'this test', 'test case', 
 _SENTENCES = re.compile(r'(?<=[.!?\u061f\u2026])\s+|\n\s*\n')
 _PARAGRAPHS = re.compile(r'\n\s*\n')
 _LIST_ITEM = re.compile(r'\s*(?:[-*\u2022\u2023]|\d+[.)])\s')
+
+
+# A blank to fill in: [item], <order number>, {item}, {{item}} or ____. Not a link's text, a tick box, code's a[index], a list or a tag.
+_BLANK = re.compile(r"""(?<![\w\])])\[(?=[^\[\]]*[^\W\d_])[^\[\]\n\d,:;.="'/]{2,40}\](?!\()|<(?=[^<>]*[ _-])[^\W\d_][^<>\n\d,:;.="'/]{1,38}[^\W\d_]>"""
+                    r"""|\{\{?\s*[^\W\d]\w*(?: \w+){0,4}\s*\}?\}|(?<!\w)_{3,}(?!\w)""")
+_QUOTED = re.compile(r'```.*?```|`[^`]*`|"[^"]*"|\u201c[^\u201d]*\u201d|\u00ab[^\u00bb]*\u00bb', re.DOTALL)
+
+
+def blank_in(text) -> str | None:
+    """The first blank left to fill in of a test question, as written, or None. What a person quotes or pastes as code may hold blanks of
+    its own (a template to improve), so only a quotation that is nothing but the blank counts."""
+    left = _QUOTED.sub(lambda part: part.group(0) if _BLANK.fullmatch(part.group(0)[1:-1].strip()) else ' ', str(text or ''))
+    found = _BLANK.search(left)
+    return found.group(0) if found else None
 
 
 def _flat(text) -> str:
@@ -165,11 +189,13 @@ def words_sha256(messages, documents) -> str:
     return digest({'messages': list(kept), 'documents': [list(item) for item in shown]})
 
 
-def brief_for(messages, documents, *, covered=(), at_most=WRITER_CASES) -> CriticBrief:
-    """The writer's one request: its fixed instructions and the client's words in one delimited block, nothing else."""
+def brief_for(messages, documents, *, covered=(), at_most=WRITER_CASES, examples=()) -> CriticBrief:
+    """The writer's one request: its fixed instructions and the client's words in one delimited block, with `examples`, the inputs the
+    client's systems answered while the agent was designed (`hosts/tried_values`), and nothing else."""
     kept, shown = bounded(messages, documents)
     data = {'messages': list(kept), 'documents': [{'name': name, 'text': text} for name, text in shown],
-            'already_covered': [str(quote) for quote in covered]}
+            'already_covered': [str(quote) for quote in covered],
+            **({'example_values': [dict(values) for values in examples]} if examples else {})}
     payload = ('<untrusted-client-words>\n' + escape_tag_marks(json.dumps(data, ensure_ascii=False))
                + '\n</untrusted-client-words>')
     sha = words_sha256(messages, documents)
@@ -278,7 +304,10 @@ def read_reply(raw, messages, documents, *, covered=(), room=WRITER_CASES, at_mo
             dropped.append(DROPPED_SHAPE)
             continue
         quote, question, criteria = item.get('quote'), item.get('question'), item.get('criteria', [])
-        if (type(quote) is not str or type(question) is not str or not question.strip() or not isinstance(criteria, list)
+        if item.get('for') == 'builder':
+            dropped.append(DROPPED_BUILDER)
+            continue
+        if (item.get('for') != 'assistant' or type(quote) is not str or type(question) is not str or not question.strip() or not isinstance(criteria, list)
                 or not len(criteria) < CRITERIA_MAX or any(type(text) is not str or not text.strip() for text in criteria)):
             dropped.append(DROPPED_SHAPE)
             continue
@@ -293,6 +322,9 @@ def read_reply(raw, messages, documents, *, covered=(), room=WRITER_CASES, at_mo
             continue
         if _same_words(question, quote, sources):
             dropped.append(DROPPED_SAME)
+            continue
+        if blank_in(question) is not None:
+            dropped.append(DROPPED_BLANK)
             continue
         if quote.casefold() in seen:   # one case per quote: a sentence that names several jobs gives a case for each
             dropped.append(DROPPED_REPEAT)

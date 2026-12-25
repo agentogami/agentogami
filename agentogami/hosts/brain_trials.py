@@ -247,7 +247,7 @@ def world_note(query, tenant_id, schema) -> str | None:
     if not absent:
         return None
     return ('The self-test\'s made-up world holds no table ' + ', '.join(absent) + ': before the built agent\'s own runs have '
-            'recorded samples of this query, a self-test case that calls it reads nothing.')
+            'recorded samples of this query, a self-test case that calls it is not graded and says nothing about the agent.')
 
 
 def _bounded(problems):

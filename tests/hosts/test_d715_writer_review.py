@@ -19,12 +19,12 @@ def reply(*cases):
 
 
 def asks(quote, question=QUESTION):
-    return {'quote': quote, 'question': question, 'criteria': []}
+    return {'for': 'assistant', 'quote': quote, 'question': question, 'criteria': []}
 
 
 def test_a_reply_whose_cases_are_all_dropped_for_their_shape_leaves_the_messages_unread():
     ledger = Ledger()
-    payload = run_async(Writer(ledger, Runner([reply({'quote': SINGLE, 'question': QUESTION, 'criteria': 'not a list'})]))
+    payload = run_async(Writer(ledger, Runner([reply({'for': 'assistant', 'quote': SINGLE, 'question': QUESTION, 'criteria': 'not a list'})]))
                         .ensure('owner', 'ws'))
     assert payload['cases'] == [] and payload['dropped'] == [writer.DROPPED_SHAPE]
     runner = Runner([reply(asks(SINGLE))])

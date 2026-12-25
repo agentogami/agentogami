@@ -83,3 +83,33 @@ def test_a_question_that_waits_for_the_clients_confirmation_is_said_as_expected_
     # another gap beside it still asks for a new run, as before
     both = {**evaluation, 'totals': {**evaluation['totals'], 'no_result': 2, 'of': 14}}
     assert 'cannot pass until' in render_phase_block(evaluate(full()), evaluation=both)
+
+
+NO_DATA = {'id': 'c1', 'name': 'When does the North store open on Monday?', 'result': 'invalid', 'could_not_run': True, 'source': 'client',
+           'evidence': ['the platform could not run this case: the test world cannot answer store_hours (the world holds no rows for '
+                        'hours, stores); this says nothing about your agent']}
+
+
+def test_a_question_the_test_data_cannot_answer_is_said_as_no_fault_of_the_agent_everywhere():
+    """Told only "1 not graded (invalid 1)" and "untested missed", the Brain set out to repair an agent that works."""
+    from agentogami.hosts.brain import _case_buckets, failed_cases
+    from agentogami.hosts.brain_home import _in_words
+    from agentogami.hosts.quality_evidence import no_data_cases
+    from brain.phases import render_facts_block, render_phase_block, evaluate
+    from tests.hosts.test_brain_phases import full
+    cases = [{'result': 'passed'}] * 9 + [{'result': 'failed'}, NO_DATA]
+    assert no_data_cases(cases) == 1
+    # another reason a question could not run (a read of the live database that was closed) keeps its own words
+    closed = {**NO_DATA, 'evidence': [NO_DATA['evidence'][0].replace('the world holds no rows for hours, stores', 'the mark is gone; code x')]}
+    assert no_data_cases([closed]) == 0 and no_data_cases([{**NO_DATA, 'could_not_run': None, 'result': 'failed'}]) == 0
+    evaluation = {'evaluation_id': 'ev-1', 'phase': 'completed', 'totals': _case_buckets(cases), 'not_passing': [], 'no_data_cases': 1,
+                  'go_live': {'met': False, 'missed': ['untested']}}
+    why = ("1 not graded because the self-test's data does not hold what the question asks the client's system for: no fault of the "
+           'agent, and nothing in it to repair')
+    for text in (render_phase_block(evaluate(full()), evaluation=evaluation),
+                 render_facts_block(evaluate(full()), committed=(1, 'a' * 64), evaluation=evaluation)):
+        assert '9 of 10 graded tests passed, 1 failed, 1 not graded' in text and why in text, text
+        assert 'untested missed' not in text and 'every question could be tried missed' in text, text
+    assert why in _in_words(evaluation)['result']
+    [_, entry] = failed_cases(cases)
+    assert entry['gate'] == 'untested' and 'says nothing about your agent' in entry['why'][0]['reason'], entry

@@ -20,7 +20,7 @@ NEW = 'From now on every answer about revenue should give the date range it cove
 
 
 def reply(*quotes):
-    return json.dumps({'cases': [{'quote': quote, 'question': f'{QUESTION} ({n})', 'request': f'Does what was asked: "{quote}"',
+    return json.dumps({'cases': [{'for': 'assistant', 'quote': quote, 'question': f'{QUESTION} ({n})', 'request': f'Does what was asked: "{quote}"',
                                   'criteria': []} for n, quote in enumerate(quotes)]})
 
 

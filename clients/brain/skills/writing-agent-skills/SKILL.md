@@ -39,7 +39,7 @@ Frontmatter has two fields:
 The body, in this order:
 1. One line on what the skill produces.
 2. Numbered steps, each one action. Say which tool or file a step uses ("read references/policy.md").
-3. The rules and the traps: limits, what to refuse, when to hand over to a person, what waits for approval.
+3. The rules and the traps: limits, what to refuse, when to hand over to a person.
 4. The finished output, as a short example or a template in templates/.
 
 Keep the body to what the agent cannot know already; it is capable, so skip the obvious. Name each other file in the

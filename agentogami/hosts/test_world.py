@@ -579,17 +579,18 @@ def _seed_joined(fixture, tree, query, kind, value, other, tenant_id):
 
 
 def world_gap(query, schema, fixture):
-    """P110: why the made-up world cannot answer the visitor-bound kept `query` (its declaration's dict, or a NamedQuery) read
-    in `schema`, in one plain sentence; None when it can, and for a query that is not visitor-bound or a world that holds the
-    client's real rows (that world is the client's own, not ours to have seeded). The test is the read's own: the SQL the world
-    would run (`world_query`) against the tables the world holds. `fixture` is a payload or its dict."""
+    """P110: why the made-up world cannot answer the kept `query` (its declaration's dict, or a NamedQuery) read in `schema`, in
+    one plain sentence; None when it can, and for a world that holds the client's real rows (that world is the client's own, not
+    ours to have seeded). A recorded sample answers its own call only and adds no table, so any other call is read as here. The test
+    is the read's own: the SQL the world would run (`world_query`) against the tables the world holds. `fixture` is a payload or
+    its dict."""
     from agentogami.adapters.test_world.postgres import validate_database, world_query
     from sqlglot import ErrorLevel, exp, parse_one
     if not isinstance(query, dict):
         query = {'sql': query.sql, 'visitor': query.visitor, 'tenant_column': query.tenant_column,
                  'parameters': {name: kind.__name__ for name, kind in query.parameters.items()}}
     payload = fixture if isinstance(fixture, dict) else fixture.model_dump(mode='json', by_alias=True)
-    if not query.get('visitor') or not made_up(payload):
+    if payload.get('provenance') != MADE_UP or payload.get('sample_rows'):
         return None
     try:
         names = {table[0] for table in validate_database(payload).tables}
@@ -609,8 +610,11 @@ def world_gap(query, schema, fixture):
             return None
     try:
         tree = parse_one(query['sql'], read='postgres', error_level=ErrorLevel.RAISE)
-        read = [table.name.lower() for table in tree.find_all(exp.Table)]
-        if len(read) > 1:
+        own = {part.alias.lower() for part in tree.find_all(exp.CTE)}
+        read = [table.name.lower() for table in tree.find_all(exp.Table) if table.name.lower() not in own]
+        if not query.get('visitor'):
+            pass   # the world seeds no rows for it: its tables are there (the made-up orders, another query's) or missing
+        elif len(read) > 1:
             _joined_plan(tree, query, {})
         elif _visitor_column(tree, exp, query['visitor']) is None:
             return 'its visitor\'s id is not compared as a plain column = %(parameter)s'
@@ -1040,10 +1044,9 @@ class TestWorldHost:
         return bound
 
     def unread(self, fixture, tools):
-        """P110: [(tool, why)] for those of `tools` (the names a run called) that are visitor-bound kept queries this made-up
-        `fixture` cannot answer (`world_gap`); a case whose run read one of them says nothing about the agent. The queries are
-        read from the target's kept-query modules (the same declarations compose binds, read without running them), so the
-        judge's starter, which never assembles the agent, finds them too."""
+        """P110: [(tool, why)] for those of `tools` (the names a run called) that are kept queries this made-up `fixture` cannot
+        answer (`world_gap`); a case whose run read one of them says nothing about the agent. The queries are read
+        from the target's kept-query modules (the same declarations compose binds, read without running them), so the judge's starter, which never assembles the agent, finds them too."""
         if self._queries is None:
             from agentogami.kernel.compose.tools import collect_bindings
             self._queries = {}

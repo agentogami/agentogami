@@ -336,6 +336,23 @@ async def _evaluation_rows(kernel, principal, workspace_id):
             reports.c.workspace_id == workspace_id))).all()
 
 
+async def _promised_starts(kernel, principal, workspace_id):
+    """A record line for each self-test the platform started by itself for an approved build card (`promised_test`), at its start, read
+    from the engine's own job and run; one the Brain or the person started is said where they started it."""
+    from sqlalchemy import and_, select
+    from agentogami.capabilities.quality.tables import evaluation_jobs as jobs
+    from agentogami.hosts.promised_test import promised_op_id
+    from agentogami.kernel.state.tables import runs
+    async with kernel.host.engine.connect() as conn:
+        rows = (await conn.execute(select(jobs.c.evaluation_id, jobs.c.op_id, runs.c.run_id, runs.c.created_at).join(runs, and_(
+            runs.c.client_id == jobs.c.client_id, runs.c.tenant_id == jobs.c.tenant_id,
+            runs.c.run_id == jobs.c.claim['run_id'].astext)).where(
+            jobs.c.client_id == principal.client_id, jobs.c.tenant_id == principal.tenant_id,
+            jobs.c.workspace_id == workspace_id))).all()
+    return [_record_line(f'eval-start:{row.evaluation_id}', 'self_test_started', row.created_at) for row in rows
+            if row.op_id == promised_op_id(row.run_id)]
+
+
 async def _record_lines(kernel, products, principal, workspace_id):
     """Every record line of this workspace for its owner. A part that cannot be read leaves its lines out: the conversation is
     never lost for a record line."""
@@ -354,6 +371,7 @@ async def _record_lines(kernel, products, principal, workspace_id):
     if getattr(getattr(kernel, "host", None), "engine", None) is not None:
         try:
             lines += evaluation_records(await _evaluation_rows(kernel, principal, workspace_id))
+            lines += await _promised_starts(kernel, principal, workspace_id)
         except Exception:   # noqa: BLE001 - as above
             logging.getLogger(__name__).warning("transcript: self-test record lines unavailable", exc_info=True)
     return lines

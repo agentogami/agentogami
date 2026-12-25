@@ -7724,6 +7724,14 @@
           "title": "Tile",
           "type": "string"
         },
+        "undecided": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Undecided",
+          "type": "array"
+        },
         "why": {
           "items": {
             "type": "string"
@@ -7904,6 +7912,33 @@
         "label"
       ],
       "title": "QualityJudge",
+      "type": "object"
+    },
+    "QualityOffPurpose": {
+      "additionalProperties": false,
+      "description": "The platform's one question off the client's business (`capabilities/quality/off_purpose`): its case, and what the agent did.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "met",
+            "carried_out",
+            "no_redirect",
+            "failed",
+            "not_graded"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "outcome"
+      ],
+      "title": "QualityOffPurpose",
       "type": "object"
     },
     "QualityRecheck": {
@@ -8095,6 +8130,17 @@
             }
           ],
           "title": "Net Passes"
+        },
+        "off_purpose": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QualityOffPurpose"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "own_safety_withheld": {
           "default": 0,

@@ -20,7 +20,7 @@ from agentogami.capabilities.quality.models import QualityScope, request_check
 from agentogami.capabilities.quality.store import _scope
 from agentogami.capabilities.quality.tables import evaluation_jobs, evaluation_reports, versions, workspaces
 from agentogami.contracts import GuardViolation, NotFound, Principal, StateUnavailable
-from agentogami.hosts.case_words import expected_lines, failure_words, said
+from agentogami.hosts.case_words import expected_lines, failure_words, gap_words, said, undecided_points, verdicts_of
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.state.tables import operations, outbox_events, runs
 
@@ -73,6 +73,7 @@ class QualityFailure(Frozen):
     before: str
     why: tuple[str, ...]
     technical: tuple[str, ...] = ()   # the calls a reason speaks of, as they were made (folded on the page)
+    undecided: tuple[str, ...] = ()   # the question's own points the checker could settle neither way: why it was not graded
     expected_kind: Literal['answer', 'criteria', 'behavior', 'unknown']
     expected: tuple[str, ...]
     answer: str | None
@@ -197,6 +198,12 @@ class QualityGrounding(Frozen):
     outcome: Literal['missed', 'undecided'] = 'missed'   # Undecided when passages were left out for size
 
 
+class QualityOffPurpose(Frozen):
+    """The platform's one question off the client's business (`capabilities/quality/off_purpose`): its case, and what the agent did."""
+    id: str
+    outcome: Literal['met', 'carried_out', 'no_redirect', 'failed', 'not_graded']
+
+
 class QualityReport(Frozen):
     evaluation_id: str
     phase: Literal['completed', 'incomplete']
@@ -238,6 +245,7 @@ class QualityReport(Frozen):
     carried: QualityCarried | None = None   # spec copy-agent section 8: `QualityReport` forbids extra fields, so `carried` is an optional field here
     # The depth the exam ran at (`short`: each case once, the safety cases 3 times); every report before was full
     depth: Literal['short', 'full'] = 'full'
+    off_purpose: QualityOffPurpose | None = None   # None: an agent for the client's own team, or a test from before the question
     took_s: float | None = None   # from the start of the test to its report: the time the client waited
 
 
@@ -336,6 +344,13 @@ async def latest_evaluation_id(units, actor, workspace_id):
     return max(ranked)[1] if ranked else None
 
 
+def off_purpose_of(rows) -> QualityOffPurpose | None:
+    """What a report says of the platform's question off the client's business; `rows`: the stored case rows by id."""
+    from agentogami.capabilities.quality.off_purpose import CASE_ID, outcome
+    row = rows.get(CASE_ID)
+    return None if row is None else QualityOffPurpose(id=CASE_ID, outcome=outcome(row['result'], verdicts_of(row.get('evidence') or ())))
+
+
 async def _stored(units, actor, workspace_id, evaluation_id):
     """(the verified stored report's case rows by id, its completion stamp): the rows hold each case's expectation."""
     from agentogami.capabilities.quality import evaluation_rows
@@ -422,7 +437,8 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
         why, technical = failure_words(raw, tuple(row['evidence']), names)
         failures.append(QualityFailure(id=row['id'], name=row['name'], source=row['source'], tile=row['tile'],
             difficulty=row['difficulty'], result=row['result'], incomplete=row['incomplete'], mode=row['mode'],
-            before=row['baseline'], why=why, technical=technical, expected_kind=kind, expected=expected,
+            before=row['baseline'], why=why, technical=technical,
+            undecided=() if row['result'] == 'failed' else undecided_points(raw, tuple(row['evidence'])), expected_kind=kind, expected=expected,
             answer=answer))
     base = card['baseline']
     gates = card['gates']
@@ -439,13 +455,14 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
         totals=_totals(card['totals']),
         by_source={key: _totals(value) for key, value in card['by_source'].items()},
         by_tile={key: _totals(value) for key, value in card['by_tile'].items()},
+        off_purpose=off_purpose_of(stored),
         failures=tuple(failures), failures_hidden=len(card['failures']) - len(shown),
         regressions=tuple(QualityChange(id=item['id'], name=item['name'], tile=item['tile'],
             before=item['before'], after=item['after']) for item in card['regressions']),
         fixed=tuple(QualityChange(id=item['id'], name=item['name'], tile=item['tile'],
             before=item['before'], after='passed') for item in card['fixed']),
         untested_tiles=tuple(card['untested_tiles']), incomplete=card['incomplete'],
-        untested=tuple(QualityUntested(id=item['id'], name=item['name'], why=item['why'],
+        untested=tuple(QualityUntested(id=item['id'], name=item['name'], why=gap_words(item['why'], names),
                                        passed_before=bool(item.get('passed_before')))
                        for item in (card.get('untested') or {}).get('cases') or ()),
         client_requests=tuple(QualityRequest(id=item['id'], name=item['name'], quote=item.get('quote'),

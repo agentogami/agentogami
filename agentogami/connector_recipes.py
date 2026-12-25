@@ -450,6 +450,13 @@ def _input_model(declaration: dict, tool: dict) -> type[BaseModel]:
                         __config__=ConfigDict(strict=True, extra='forbid'), **fields)
 
 
+# What the delivered agent's model reads about a change that may need somebody's yes (a connector's write, a custom tool's, an email). The
+# approval is dispatch's own: an agent told that a call "first asks the client" asked in the chat, or said it was pending, and called nothing
+ASKS_FIRST = ('When the person asks for this, call the tool: calling it is safe. If somebody must approve the call, the platform asks the '
+              'right person before anything happens, and the result says what came of it; never ask for an approval in the chat, wait for '
+              'one or judge one yourself')
+
+
 def _description(declaration: dict, tool: dict) -> str:
     what = (tool['description'].rstrip('.') + '. ') if tool.get('description') else ''
     path = httpx.URL(declaration['base_url']).path.rstrip('/') + tool['path']
@@ -457,7 +464,7 @@ def _description(declaration: dict, tool: dict) -> str:
     if tool['method'] != 'GET':
         asks = ('The client lets it go through, so a call takes effect at once: call it only when the person you serve asked for exactly '
                 'this. When many come in one hour, a call waits until the client\'s team confirms it' if at_once(tool) else
-                'Each call first asks the client to approve it')
+                ASKS_FIRST)
         return (f'{what}Changes data in {title} ({tool["method"]} {path}). {asks}; the platform adds the client\'s key. If the '
                 'answer is lost, the outcome is unknown: never repeat the call, tell the client to check.')
     if tool.get('visitor'):

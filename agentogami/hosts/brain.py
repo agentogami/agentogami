@@ -561,8 +561,8 @@ async def _latest_evaluation(kernel, products, principal, wid, go_live=None, mis
                 fixable = bool(pinned_reads[1])
                 unpinned, twice = attribute_old_world_failures(twice, unpinned, *pinned_reads)
         totals = _case_buckets(cases) if cases else {}
-        from agentogami.hosts.quality_evidence import waits_for_client
-        waits = waits_for_client(cases)
+        from agentogami.hosts.quality_evidence import no_data_cases, waits_for_client
+        waits, no_data = waits_for_client(cases), no_data_cases(cases)
         from agentogami.hosts.quality_judge_note import judge_line
         from agentogami.hosts.quality_evidence import nothing_ran
         # A report where no case could run leads with that fact and why (never read as "0 of N passed")
@@ -573,7 +573,7 @@ async def _latest_evaluation(kernel, products, principal, wid, go_live=None, mis
                  # issue #168: the judge is the agent's own model, so its verdicts are weaker evidence (one line, only then)
                  **(await judge_line(kernel, row.report)),
                  # Of the cases with no result, those whose action waits for the client's confirmation, live as in the test
-                 **({'waits_for_client': waits} if waits else {}),
+                 **({'waits_for_client': waits} if waits else {}), **({'no_data_cases': no_data} if no_data else {}),
                  'platform_safety': safety, 'not_passing': failing, 'transport_incomplete': transport,
                  **({'failed_cases': failed_cases(cases)} if every_case else {}),
                  'provider_lost': provider, 'judge_provider_lost': judge_lost, 'provider_refused': refused,
@@ -1141,9 +1141,13 @@ async def _stalled(kernel, principal, wid):
         from agentogami.hosts.quality_scan import stalled_self_tests
         found = await stalled_self_tests(kernel, principal, wid)
         if not found:   # no self-test is open: the one the build card promised may have been refused before it existed
-            from agentogami.hosts.promised_test import outlook
-            reason, _ = await outlook(kernel, principal, wid)
-            found = [] if reason is None else [(None, 'admitted', reason, False)]
+            # or it is still due: the platform starts it by itself, and a turn that ends before says so, never only "not tested"
+            from agentogami.hosts.promised_test import PLAIN, outlook
+            reason, due = await outlook(kernel, principal, wid)
+            if due and (reason is None or reason in PLAIN.values()):
+                found = [(None, 'promised', reason, False)]
+            else:
+                found = [] if reason is None else [(None, 'admitted', reason, False)]
         return found
     except Exception:   # a projection: never the reason the phase line is missing
         logging.getLogger(__name__).warning("self-test drive facts unavailable", exc_info=True)

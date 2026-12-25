@@ -69,6 +69,10 @@ for (const where of ['design', 'try'] as const) {
   test(`a message typed while the run is interrupted is sent at once and supersedes it (${where})`, async ({ page }) => {
     const host = await mockHost(page);
     host.run = runResult({ status: 'interrupted' });
+    // the try-out reads the conversation of the run it opened on, so the message that replaces that turn goes to the same one
+    await page.route(url => url.pathname.includes('/conversations/test/'), route => route.fulfill({ json: { source: 'test', state: { state: 'ok' },
+      conversation: { session_id: `agent:${WS}`, source: 'test', truncated: false, total_turns: 1, turns: [{ run_id: 'run-1', question: 'A long answer, please',
+        answer: '', at: '2026-12-20T10:00:00Z', state: 'working', sources: [], ratings: [] }] } } }));
     await page.goto(where === 'design' ? design('run-1') : tryPane('run-1'));
     await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
     await shot(page, `leftover-interrupted-${where}-en`);

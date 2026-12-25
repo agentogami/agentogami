@@ -32,7 +32,7 @@ PERSON = {'origin': 'authenticated_human', 'session_id': 's'}
 
 
 def reply(*quotes):
-    return json.dumps({'cases': [{'quote': quote, 'question': f'{QUESTION} ({n})', 'criteria': []}
+    return json.dumps({'cases': [{'for': 'assistant', 'quote': quote, 'question': f'{QUESTION} ({n})', 'criteria': []}
                                  for n, quote in enumerate(quotes)]})
 
 

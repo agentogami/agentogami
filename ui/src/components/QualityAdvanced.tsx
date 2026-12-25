@@ -7,6 +7,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Loader } from './ui/primit
 import { CopyId } from './ui/CopyId';
 import { plainReason } from './QualityTab';
 import { qualityRunReason } from './runWords';
+import { caseLineWords } from './testWords';
 import { translate } from '../i18n';
 import { expectedLead, resultNames, sourceNames, tileLabel } from './qualityNames';
 import './AdvancedViews.css';
@@ -101,7 +102,7 @@ export function QualityAdvanced({ workspaceId, onAsk }: { workspaceId: string; o
         <p className="adv-muted">Source: {row.provenance}</p>
         {row.expected.length > 0 && <div><strong>{expectedLead[row.expected_kind]}:</strong>
           <ul>{row.expected.map(line => <li key={line}>{line}</li>)}</ul></div>}
-        {row.why.length > 0 && <div><strong>Evidence from the last test:</strong><ul>{row.why.map(line => <li key={line}>{qualityRunReason(english, line) ?? plainReason(line)}</li>)}</ul></div>}
+        {row.why.length > 0 && <div><strong>Evidence from the last test:</strong><ul>{row.why.map(line => { const own = caseLineWords(line); return <li key={line}>{own ? english(own.key as Parameters<typeof translate>[1], own.vars) : qualityRunReason(english, line) ?? plainReason(line)}</li>; })}</ul></div>}
         {row.editable && editing?.id !== row.id && <div><Button onClick={() => { setProblem(''); setEditing({ id: row.id, input: row.name,
           expected: row.expected_kind === 'criteria' ? row.expected.join('\n') : row.expected_kind === 'answer' ? row.expected[0] ?? '' : '' }); }}>Edit</Button></div>}
         {editing?.id === row.id && <form aria-label={`Edit ${row.name}`} onSubmit={event => { event.preventDefault(); prepare(row); }}>

@@ -71,7 +71,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from agentogami.contracts import LimitReason, Principal, PrincipalKind, RunStatus, StateUnavailable, TERMINAL_RUN_STATUSES
 from agentogami.hosts.delivery import DeliveryConfig, WidgetConfig, normalize_origin, readable_title
-from agentogami.hosts.developer_gateway import GATEWAY_HEADER
+from agentogami.hosts.developer_gateway import GATEWAY_HEADER, SUBJECT_PREFIX as DEVELOPER_SUBJECT_PREFIX
 from agentogami.hosts.run_citations import MAX_CITATIONS, citations_of, run_citations
 from agentogami.hosts.run_refusal import (REFUSAL_MARK, UNAVAILABLE, close_unconfirmed, content_filter_refusal, shown_failure_reason,
                                           unconfirmed_answer, waiting_answer)
@@ -83,7 +83,7 @@ from agentogami.kernel.policy.authority import CurrentIdentity
 
 __all__ = [
     "ANSWER_HOLD_CHARS", "AnswerFilter", "EVALUATION_WORLD_CUSTOMER", "WHOLE_ANSWER", "answer_hold", "answer_text", "question_text", "MAX_INPUT_CHARS", "OPENAI_HOLD_CHARS", "SESSION_PREFIX", "VISITOR_PREFIX", "USER_PREFIX", "WidgetGate", "sign_identity",
-    "MEMBER_HEADER", "PERSON_SCOPES", "SIGN_IN_NEEDED_MESSAGE", "TEAM_MEMBER_PREFIX", "member_subject", "bind_visitor", "website_visitor", "granted_scopes", "segment_binding", "verified_customer_id", "verify_identity", "widget_cors", "widget_identity", "widget_router",
+    "MEMBER_HEADER", "PERSON_SCOPES", "SIGN_IN_NEEDED_MESSAGE", "TEAM_MEMBER_PREFIX", "member_subject", "asked_by_team", "bind_visitor", "website_visitor", "granted_scopes", "segment_binding", "verified_customer_id", "verify_identity", "widget_cors", "widget_identity", "widget_router",
 ]
 
 logger = logging.getLogger(__name__)
@@ -195,6 +195,19 @@ def website_visitor(principal: Any) -> bool:
     """Whether the run's person came through the public chat (signed in or not): not staff, and not a team chat's member."""
     subject = str(getattr(principal, "subject_id", ""))
     return subject.startswith((VISITOR_PREFIX, USER_PREFIX)) and not _MEMBER.fullmatch(subject.removeprefix(USER_PREFIX))
+
+
+def asked_by_team(principal: Any, *, team_chat: bool = False) -> bool | None:
+    """Whether the person of this run is of the client's own team (True) or of the public (False), by the door their verified principal
+    came through; None for a run nobody asks (a schedule, a webhook). The public: a website visitor, signed in on the client's site or
+    not, and a developer key. An id shaped as a team member's is one only on a team chat (`team_chat`: the served widget's `team`), where
+    the platform names the members; anywhere else the client's website signed it. Everybody else signed in to the host itself."""
+    if getattr(principal, "kind", None) is not PrincipalKind.USER:
+        return None
+    subject = str(principal.subject_id)
+    if subject.startswith(USER_PREFIX):
+        return team_chat and _MEMBER.fullmatch(subject.removeprefix(USER_PREFIX)) is not None
+    return not subject.startswith((VISITOR_PREFIX, DEVELOPER_SUBJECT_PREFIX))
 
 
 def member_subject(client_id: str, tenant_id: str, subject_id: str) -> str:

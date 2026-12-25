@@ -353,6 +353,7 @@ async def _improve_chain(schema, brain_root, tmp_path):
     return trail
 
 
+@pytest.mark.off_purpose_question
 def test_an_improvement_round_runs_from_tool_results_alone_and_goes_live_as_a_new_build(brain_api_db, brain_client,
                                                                                         tmp_path):
     trail = run_async(_improve_chain(brain_api_db, brain_client, tmp_path))
@@ -368,7 +369,10 @@ def test_an_improvement_round_runs_from_tool_results_alone_and_goes_live_as_a_ne
     # marked `source: safety`) is withheld, never sent to the model provider and not counted, so two of the three ran and one is
     # named as withheld (only 'client' or 'on' sends it)
     withheld = second.get('own_safety_withheld')    # the Studio report's count of them
-    assert second['totals']['of'] - safety == 2 and withheld == 1 and safety > 0, (second['totals'], second['by_tile'], withheld)
+    # The third is the platform's question off the client's business: added to the first set, kept by the rebuild's, answered with what
+    # the bot can help with
+    assert second['totals']['of'] - safety == 3 and withheld == 1 and safety > 0, (second['totals'], second['by_tile'], withheld)
+    assert first['off_purpose']['outcome'] == second['off_purpose']['outcome'] == 'met', (first['off_purpose'], second['off_purpose'])
     assert trail['answers'][0] == 'We open at 9am.' and trail['answers'][-1] == OPEN[1], trail['answers']
     # the round: the step and the critic on the build's improvement task, never edit_candidate. Two critic claims on that task:
     # 's own diagnosis after the first self-test missed the gate (the host's, once), and the brain's one ask_critic

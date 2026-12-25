@@ -52,6 +52,11 @@ class Writer(host.ClientRequestWriter):
     async def designer_tools(self, principal, wid):   # None recorded unless a test says so
         return frozenset()
 
+    values = ()   # what the client's systems answered while the agent was designed
+
+    async def example_values(self, principal, wid):
+        return self.values
+
     async def prepare(self, principal, wid, run_id):
         return None if self.task is None else (self.task, self.left)
 
@@ -72,7 +77,7 @@ class Writer(host.ClientRequestWriter):
 
 
 def case_reply(quote=SINGLE, question=QUESTION):
-    return json.dumps({'cases': [{'quote': quote, 'question': question, 'request': f'Does what the client asked: "{quote}"',
+    return json.dumps({'cases': [{'for': 'assistant', 'quote': quote, 'question': question, 'request': f'Does what the client asked: "{quote}"',
                                   'criteria': ['Gives the email itself, ready to send.', 'Names Priya and Brightwell.']}]})
 
 
@@ -87,6 +92,30 @@ def test_the_writer_sees_only_the_clients_words_and_records_the_cases_it_kept():
     assert [event['type'] for event in ledger.events] == [host.WRITER_EVENT]
     cases, note = host.recorded_cases(ledger, 'ws', 'task-1')
     assert cases == [case] and note is None
+
+
+def test_the_writer_is_given_the_values_a_try_answered_and_a_question_with_a_blank_is_recorded_and_asked_again():
+    ledger, runner = Ledger(), Runner([case_reply(question='Write the first email for [name].')])
+    first = Writer(ledger, runner)
+    first.values = ({'store': 'North'},)
+    payload = run_async(first.ensure('owner', 'ws'))
+    assert json.loads(runner.briefs[0].payload.split('\n')[1])['example_values'] == [{'store': 'North'}]
+    assert payload['cases'] == [] and payload['dropped'] == [writer.DROPPED_BLANK]
+    again = Runner([case_reply()])
+    asked = run_async(Writer(ledger, again, task='task-2', messages=(OPENING, SINGLE, 'Also: replies in English only.')).ensure('owner', 'ws'))
+    assert SINGLE in again.briefs[0].payload and len(asked['cases']) == 1, 'the words stay unread, so the next build asks again'
+
+
+def test_what_the_client_asked_the_builder_makes_no_case_and_is_not_asked_again():
+    ledger = Ledger()
+    about = 'From what we did earlier in this conversation, tell me what you still need from me.'
+    reply = json.dumps({'cases': [{'for': 'builder', 'quote': about[:-1], 'question': 'Two questions about earlier, please.', 'criteria': []}]})
+    payload = run_async(Writer(ledger, Runner([reply]), messages=(about,)).ensure('owner', 'ws'))
+    assert payload['cases'] == [] and payload['dropped'] == [writer.DROPPED_BUILDER]
+    cases, note = host.recorded_cases(ledger, 'ws', 'task-1')
+    assert cases == [] and writer.DROPPED_BUILDER in note
+    silent = Runner([])
+    assert run_async(Writer(ledger, silent, task='task-2', messages=(about,)).ensure('owner', 'ws')) is None and silent.briefs == []
 
 
 def test_one_writer_request_per_build_a_second_staging_of_the_same_build_asks_nothing():
@@ -138,7 +167,7 @@ def test_review1_a_workspace_holds_at_most_max_live_platform_cases_and_a_retired
         quotes = [f'we want wish {build}-{n} done' for n in range(writer.WRITER_CASES)]
         said = ' '.join(quote + '.' for quote in quotes)
         said_so_far += (said,)   # Each build's writer reads what the client said since the last one
-        reply = json.dumps({'cases': [{'quote': quote, 'question': f'Build {build} question {n}?', 'request': f'Does "{quote}"',
+        reply = json.dumps({'cases': [{'for': 'assistant', 'quote': quote, 'question': f'Build {build} question {n}?', 'request': f'Does "{quote}"',
                                        'criteria': ['Answers it.']}
                                       for n, quote in enumerate(quotes)]})
         run_async(Writer(ledger, Runner([reply]), task=f'task-{build}', messages=(OPENING, *said_so_far))

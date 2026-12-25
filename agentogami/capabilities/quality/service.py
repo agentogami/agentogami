@@ -374,10 +374,11 @@ class QualityService:
                 _check_removes(normalized,earlier,removes)
                 _check_client_request_removes(earlier,removes)
                 earlier = ChangeCarry(case for case in earlier if digest(plain(case)) not in removes)
-            platform = None
+            platform = off_purpose = None
             if kind=='set':
                 normalized,platform = await self._client_requests(action,tx,normalized,written if payload is None else (),
                                                                   earlier)
+                normalized,off_purpose = await self._off_purpose(action,tx,normalized,earlier)
             if kind=='set' and reader is not None:
                 change = isinstance(earlier,ChangeCarry)
                 extra,left_ids = self._regression_subset(normalized,earlier)
@@ -456,6 +457,8 @@ class QualityService:
                         "stage fewer new cases; an earlier case is retired only by the client's card, through transition_quality_case.")
             if platform is not None:
                 receipt['client_request_cases'] = platform
+            if off_purpose is not None:
+                receipt['off_purpose_case'] = off_purpose
             if raised is not None:
                 receipt['raised_cases'] = raised
         return ToolOutcome.success(receipt=receipt,model_result=receipt)
@@ -549,6 +552,25 @@ class QualityService:
                 "quote). They are part of this draft and its sha256. You cannot change or remove them; only the client retires "
                 "one, on their card. When one fails, a request of the client's is not met.")
         return normalized,{'in_draft':count,'note':text+(' '+note if note else '')}
+
+    async def _off_purpose(self,action,tx,normalized,earlier):
+        """The first set of a build with the platform's one question off the client's business (`off_purpose`), for an agent that serves
+        customers, and what the receipt says of it. The host's port gives the case or None: for the client's own team, and once the
+        client took it out. A change of a published set gets none (it would put a question on the card the client did not ask for);
+        a set that is full keeps the client's cases."""
+        reader = getattr(self._store,'off_purpose_case',None)
+        case = None if reader is None else await reader(action,tx)
+        if case is None:
+            return normalized,None
+        held = {digest(item) for item in normalized['cases']}
+        if digest(case) not in held:
+            if (isinstance(earlier,ChangeCarry) or len(normalized['cases'])>=MAX_SET_CASES
+                    or digest(case) in {digest(plain(item)) for item in earlier}):   # the carry brings it back by itself
+                return normalized,None
+            normalized = normalize_set({**normalized,'cases':[*normalized['cases'],case]})
+        return normalized,{'in_draft':1,'note':f'One case in this draft is the platform\'s: "{case["input"]}", an everyday request off '
+                           "the client's business. An agent for customers does not carry it out and says what it can help with. "
+                           'Do not write another; approve the draft by the sha256 returned here. The client may retire the case like any other.'}
 
     async def carry_for_build(self,action,named):
         """Eval_run's own

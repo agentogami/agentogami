@@ -41,8 +41,8 @@ def test_the_answer_is_part_of_the_declaration_and_an_old_one_keeps_its_address(
     [write] = [tool for tool in recipe.decode(at_once).tools if tool['name'] == 'set_status']
     assert write['runs'] == AT_ONCE and connector_recipes.at_once(write)
     said, asking = ({binding.spec.name: binding.fn.__doc__ for binding in recipe.http_recipe(item)}['set_status'] for item in (at_once, asks))
-    assert 'only when the person you serve asked for exactly this' in said and 'first asks the client' not in said
-    assert 'first asks the client' in asking
+    assert 'only when the person you serve asked for exactly this' in said and connector_recipes.ASKS_FIRST not in said
+    assert connector_recipes.ASKS_FIRST in asking
 
 
 @pytest.mark.parametrize('answer', [True, {'at_once': True}, {'at_once': True, 'said': ' '}, {'at_once': 'yes', 'said': 'x'}, {'said': 'x'},

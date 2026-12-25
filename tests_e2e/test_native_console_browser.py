@@ -190,9 +190,12 @@ def test_t0513_native_designed_console_reconnect_reload_dedupe_saved_and_stop(br
                     assert process.returncode == 0, output.decode('utf-8', errors='replace')
                     async with host.engine.connect() as connection:
                         rows = (await connection.execute(select(tables.runs.c.run_id, tables.runs.c.input,
-                            tables.runs.c.spec_hash, tables.runs.c.status).where(
-                                tables.runs.c.session_id == f'agent:{wid}').order_by(tables.runs.c.created_at))).mappings().all()
+                            tables.runs.c.spec_hash, tables.runs.c.status, tables.runs.c.session_id).where(
+                                tables.runs.c.session_id.startswith(f'agent:{wid}')).order_by(tables.runs.c.created_at))).mappings().all()
                         assert len(rows) == 2
+                        # the try-out's own new conversation, and after the reload that showed it the next message went on in it
+                        assert re.fullmatch(f'agent:{wid}:[0-9a-f]{{32}}', rows[0]['session_id'])
+                        assert rows[1]['session_id'] == rows[0]['session_id']
                         first, stopped = rows
                         assert first['input'] == 'Native first request' and first['status'] == 'completed'
                         assert stopped['input'] == 'Native request to stop' and stopped['status'] == 'cancelled'

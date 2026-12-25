@@ -399,8 +399,8 @@ def tool_called(evidence):
     return any(event.type in TOOL_EVENTS for event in evidence.events)
 
 
-# P110: a visitor-bound kept query the made-up world cannot answer (a join the world could not seed, hosts/
-# test_world.world_gap) refused every read, and the agent said "I couldn't retrieve your plan record": the plan cases failed for the
+# P110: a kept query the made-up world cannot answer (a join the world could not seed, or a question that names no visitor and whose
+# tables the world never had: hosts/test_world.world_gap) refused every read, and the agent said "I couldn't retrieve your plan record": the plan cases failed for the
 # platform's gap, not the agent's. As P94's case the platform could not run, such a case is `invalid` with a named reason, never
 # `failed`. Round-14 review (1): only a case the judge FAILED (a case that passed, or is undecided, is left to its own result: a
 # refusal of another customer's data passes whatever the world holds); only when its run's call of the query CAME BACK REFUSED (a
@@ -433,6 +433,22 @@ def untested_cases(cases):
     """How many cases of a report the test world could not run (reporting.could_not_run: invalid and marked so)."""
     from agentogami.capabilities.quality.reporting import could_not_run
     return sum(could_not_run(case) for case in cases)
+
+
+# "it uses ...; code <code>" is a read of the client's real database that was closed (`free_sql_grade`), never the world's data
+_NO_DATA_LINE = re.compile(re.escape(WORLD_GAP_HEAD) + r' (\S+) \((?!.*; code )', re.DOTALL)
+
+
+def _no_data_tool(case):
+    """The kept query a case of a report could not run for (`world_gap_grade`), else None."""
+    from agentogami.capabilities.quality.reporting import could_not_run
+    found = _NO_DATA_LINE.match(str((case.get('evidence') or [''])[0])) if could_not_run(case) else None
+    return found.group(1) if found else None
+
+
+def no_data_cases(cases) -> int:
+    """How many cases of a report could not run because the test world does not hold what a kept query reads."""
+    return sum(_no_data_tool(case) is not None for case in cases)
 
 
 def requests_untested_only(cases) -> bool:
@@ -703,12 +719,13 @@ def with_tool_failures(grade, evidence):
 
 
 def tool_failure_counts(cases):
-    """{tool: failed calls} over a report's cases, read from the lines (the count line is not a tool), for the brain's facts."""
-    counts = {}
+    """{tool: failed calls} over a report's cases, read from the lines (the count line is not a tool), for the brain's facts. A read
+    the test world cannot answer (`_no_data_tool`) is not a failed tool, in whichever case it was refused."""
+    counts, unheld = {}, {_no_data_tool(case) for case in cases}
     for case in cases:
         for line in case.get('evidence') or ():
             found = re.match(re.escape(TOOL_FAILURE_HEAD) + r'(\S+) (?:raised|failed) ', str(line))
-            if found:
+            if found and not (found.group(1) in unheld and str(line).endswith(' failed with rows_not_approved')):
                 counts[found.group(1)] = counts.get(found.group(1), 0) + 1
     return counts
 
