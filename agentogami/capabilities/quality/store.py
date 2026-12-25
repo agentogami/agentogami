@@ -105,7 +105,9 @@ class QualityHostStore:
         self._engine, self._authorize = engine, authorize
 
     @asynccontextmanager
-    async def _transaction(self, scope, *, create=False, deleting=False):
+    async def _transaction(self, scope, *, create=False, deleting=False, reading=False):
+        """The authorized, root-locked unit. The authority is proved again before COMMIT, because a writer's own work took time;
+        `reading`: the body only reads this store's rows, under the locks the first proof took, so one proof covers it."""
         _scope(workspaces,scope)
         async with self._engine.begin() as conn:
             await self._authorize(conn,scope)
@@ -118,7 +120,8 @@ class QualityHostStore:
             if root is None or (not deleting and root['state']!='active'):
                 raise GuardViolation('quality workspace is unavailable')
             yield conn
-            await self._authorize(conn,scope)
+            if not reading:
+                await self._authorize(conn,scope)
 
     async def import_copied(self, scope, *, versions_rows, job=None, report=None, connection):
         """Issue #111 (spec copy-agent section 1, section 6): write a copied workspace's quality root, approved versions and carried job and
@@ -184,12 +187,12 @@ class QualityHostStore:
             return tuple(_world(row,scope) for row in rows)
 
     async def approved_fixture(self, scope, version_id, sha256):
-        async with self._transaction(scope) as conn:
+        async with self._transaction(scope,reading=True) as conn:
             return await _approved_fixture(conn,scope,version_id,sha256)
 
     async def approved_set(self, scope, version_id, sha256):
         """Private trusted grader reader. The public/test runner gets visible_set."""
-        async with self._transaction(scope) as conn:
+        async with self._transaction(scope,reading=True) as conn:
             return await _approved_set(conn,scope,version_id,sha256)
 
     async def visible_set(self, scope, version_id, sha256):

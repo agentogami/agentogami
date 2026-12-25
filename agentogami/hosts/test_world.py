@@ -928,7 +928,7 @@ class TestWorldHost:
         """A named query's read of this world's made-up rows (its recorded sample of this exact call where the fixture pins one)."""
         async def read(action, declaration, selected=(binding, query), declared=candidate):
             try:
-                async with self.access(action) as (world, payload, recheck):
+                async with self.access(action, reading=True) as (world, payload, _):
                     bound, named = selected
                     if bound.tenant_id != self.scope.tenant_id:
                         raise GuardViolation('test world query scope changed')
@@ -1311,10 +1311,10 @@ class TestWorldHost:
 
     @asynccontextmanager
     async def _guard(self, record, *, mode, action=None, worker=None, generation=None, creator=None,
-            turn_run=None):
+            turn_run=None, reading=False):
         store = self._store_for(record, mode=mode, action=action, worker=worker,
             generation=generation, creator=creator, turn_run=turn_run)
-        async with store._transaction(self.scope, deleting=mode in {'cleanup', 'abandon'}) as conn:
+        async with store._transaction(self.scope, deleting=mode in {'cleanup', 'abandon'}, reading=reading) as conn:
             row = (await conn.execute(select(worlds).where(*_scope(worlds, self.scope),
                 worlds.c.world_id == record.world_id))).mappings().first()
             if row is None:
@@ -1327,7 +1327,13 @@ class TestWorldHost:
             yield current, recheck
 
     @asynccontextmanager
-    async def access(self, action):
+    async def access(self, action, *, reading=False):
+        """(world, fixture, recheck) for one live tool call. A write keeps its run, policy, task and quality locks until it is done.
+
+        `reading`: a read of the world (a query, a knowledge search with its embedding request over the network) changes nothing, so
+        it runs between two proofs of the same authority and holds none of those locks meanwhile: every other question, claim and
+        owner's page of the client waited for them. The world's own lock is held throughout, so it cannot be dropped under a read,
+        and a run cancelled or a person whose access ended during the read gets no result (the second proof)."""
         identity = self._live(action)
         observing = self._recovery_read(action)
         selected = self._active.get((identity.run_id, identity.generation))
@@ -1356,6 +1362,18 @@ class TestWorldHost:
                         raise GuardViolation('test world is not ready')
                     await self.resources.reattach(conn, current.resource_name, before_commit=recheck)
         async with self.resources.locked(record.resource_name) as conn:
+            if reading:
+                from agentogami.hosts.quality_starter import busy_retried
+
+                async def proved():
+                    async with self._guard(record, mode='live', action=action, reading=True) as (current, _):
+                        if current.phase != 'ready' or not await self.resources.exists(conn, current.resource_name):
+                            raise GuardViolation('test world is not ready')
+                        return current
+                yield await busy_retried(proved), payload, None
+                self._live(action)
+                await busy_retried(proved)   # a finished read is not lost to a busy lock
+                return
             async with self._guard(record, mode='observe' if observing else 'live', action=action) as (current, recheck):
                 if current.phase != 'ready' or not await self.resources.exists(conn, current.resource_name):
                     raise GuardViolation('test world is not ready')
@@ -1476,16 +1494,17 @@ class TestWorldHost:
         self._creating[record.world_id] = creator
         try:
             async with self.resources.locked(record.resource_name) as conn:
-                async with self._guard(record, mode='live', worker=lease.worker_id, generation=lease.generation) as (current, recheck):
+                # The tables, their rows and the copied documents are written first, uncommitted, holding none of the client's
+                # locks: the time they take grows with the client's sample. Nobody can see them, and a refusal below undoes them.
+                await self.resources.create(conn, record.resource_name, snapshot)
+                await copy_knowledge(conn, record.resource_name, self.scope, refs, workspace_id=self.scope.workspace_id)
+                async with self._guard(record, mode='live', worker=lease.worker_id, generation=lease.generation,
+                                       reading=True) as (current, _):
                     if current.phase != 'reserved':
                         raise GuardViolation('test world creation retired')
-                    await self.resources.create(conn, record.resource_name, snapshot)
-                    await copy_knowledge(conn, record.resource_name, self.scope, refs,
-                                         workspace_id=self.scope.workspace_id)
                     # Commit resource DDL while the SAME95 transaction still
-                    # retains run/policy/workspace locks, after its clock and
-                    # owner recheck. Never release authority before this COMMIT.
-                    await recheck()
+                    # retains run/policy/workspace locks, just after its clock and
+                    # owner proof. Never release authority before this COMMIT.
                     await conn.commit()
             # Resource DDL/seed COMMIT precedes ready publication.
             async with self.resources.locked(record.resource_name) as conn:
@@ -1628,7 +1647,7 @@ class TestWorldHost:
         action = authorized_action()
         if action.prepared.tool not in KNOWLEDGE_TOOL_NAMES:   # R5: the one list (retrieval/structure.py), not a copy of it
             raise GuardViolation('test world requires its exact knowledge call')
-        async with self.access(action) as (record, payload, recheck):
+        async with self.access(action, reading=True) as (record, payload, _):
             if scope != TenantScope(client_id=self.scope.client_id, tenant_id=self.scope.tenant_id):
                 raise GuardViolation('test world knowledge scope changed')
             if index not in {ref['index_name'] for ref in payload.knowledge_refs}:

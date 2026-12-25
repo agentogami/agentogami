@@ -729,3 +729,106 @@ def test_world_actual_build_context_receives_only_retrieval_facade(api_db, tmp_p
                     with pytest.raises(GuardViolation, match='knowledge index undeclared'):
                         port.for_index('not-declared', embedder=object())
     on_the_host(root, scenario())
+
+
+async def _locks_free(host, lease):
+    """Whether another transaction could take, now, the run's row and the client's policy lock (exclusively, as a publication does)."""
+    from sqlalchemy.exc import DBAPIError
+    from agentogami.kernel.policy.revisions import lock_name
+    from agentogami.kernel.state.advisory import advisory_key
+    async with host.engine.connect() as connection:
+        policy = (await connection.execute(text('SELECT pg_try_advisory_xact_lock(CAST(:key AS bigint))'),
+            {'key': advisory_key(lock_name(lease.client_id))})).scalar_one()
+        try:
+            await connection.execute(select(tables.runs.c.run_id).where(tables.runs.c.run_id == lease.run_id).with_for_update(nowait=True))
+        except DBAPIError:
+            return False
+        return policy
+
+
+@pytest.mark.postgres
+def test_a_world_is_filled_holding_no_lock_of_the_client_and_a_run_cancelled_meanwhile_gets_none(api_db, tmp_path, monkeypatch,
+        owned_world_resources):
+    """The tables and the client's sample were written while the run, policy and quality locks were held: the larger the sample, the longer
+    everything else of the client waited. They are written first now, and committed only under those locks."""
+    root, model = _world_client(tmp_path), CensusTransport('anthropic', [])
+    settings, client = settings_for(api_db, tmp_path, root), load_client(root, 'dev')
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=model) as http, bootstrap(settings, secrets=key_secrets(**token_values())) as host:
+            world, store = _world_parts(host, client)
+            async with open_kernel(host, client, http_client=http, _test_world=world) as kernel:
+                owner = (await world.authority.current(world.scope.client_id, 't1', 'u1')).principal
+                create, free, names, cancel = world.resources.create, [], [], []
+
+                async def creating(connection, name, snapshot):
+                    await create(connection, name, snapshot)
+                    names.append(name)
+                    free.append(await _locks_free(host, lease))
+                    for run_id in cancel:
+                        await kernel.runtime.cancel(run_id, owner)
+                monkeypatch.setattr(world.resources, 'create', creating)
+                await kernel.runtime._start_authenticated(owner, 'world-fill', 'Prepare the case', 'world-fill')
+                [lease] = await kernel.runtime._claim_for_worker('world-fill', 1)
+                record = await world.prepare_demo(lease)
+                assert free == [True] and record.phase == 'ready'
+
+                # the attack: the person cancels while the world is being written; nothing of it is committed
+                cancel.append(await kernel.runtime._start_authenticated(owner, 'world-fill-2', 'Prepare the case', 'world-fill-2'))
+                [lease] = await kernel.runtime._claim_for_worker('world-fill', 1)
+                with pytest.raises(GuardViolation, match='target lease expired'):
+                    await world.prepare_demo(lease)
+                assert await store.unfinished_worlds(world.scope) == (record,)
+                async with world.resources.locked(names[-1]) as connection:
+                    assert not await world.resources.exists(connection, names[-1])
+    on_the_host(root, scenario())
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize('cancelled', [False, True], ids=['read', 'cancelled-during-the-read'])
+def test_a_read_of_the_world_holds_no_lock_of_the_client_and_gives_no_result_once_its_run_is_cancelled(api_db, tmp_path, monkeypatch,
+        owned_world_resources, cancelled):
+    """A query or a knowledge search of a self-test (with its embedding request over the network) ran while the run, policy and quality
+    locks were held. It runs between two proofs of the same authority now. A write still keeps them to its end."""
+    from contextlib import asynccontextmanager
+    from agentogami.testing.census.models import ToolCall
+    root = _world_client(tmp_path, writing=True)
+    settings, client = settings_for(api_db, tmp_path, root), load_client(root, 'dev')
+    model = CensusTransport('anthropic', [ToolCall('search_products', {'query': 'shoe'}), Text('None found')])
+    seen = []
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=model) as http, bootstrap(settings, secrets=key_secrets(**token_values())) as host:
+            world, _ = _world_parts(host, client)
+            async with open_kernel(host, client, http_client=http, _test_world=world) as kernel:
+                owner = (await world.authority.current(world.scope.client_id, 't1', 'u1')).principal
+                access = world.access
+
+                @asynccontextmanager
+                async def reading(action):
+                    async with access(action):
+                        seen.append(('kept', await _locks_free(host, lease)))
+                    try:
+                        async with access(action, reading=True) as found:
+                            seen.append(('reading', await _locks_free(host, lease)))
+                            if cancelled:
+                                # as another host of the deployment records it: no word of it reaches this process's task
+                                async with host.engine.begin() as connection:
+                                    await connection.execute(tables.runs.update().where(
+                                        tables.runs.c.run_id == lease.run_id).values(cancel_requested=True))
+                            yield found
+                        seen.append('given')
+                    except GuardViolation as refused:
+                        seen.append(str(refused))
+                        raise
+                monkeypatch.setattr(world, 'access', reading)
+                await kernel.runtime._start_authenticated(owner, 'world-read', 'Which shoes are there?', 'world-read')
+                [lease] = await kernel.runtime._claim_for_worker('world-read', 1)
+                await world.prepare_demo(lease)
+                import asyncio
+                from contextlib import suppress
+                with suppress(asyncio.CancelledError):
+                    await kernel.runtime.execute(lease)
+                assert seen[:2] == [('kept', False), ('reading', True)], seen
+                assert len(seen) == 3 and (seen[2] == 'given') is not cancelled, seen
+    on_the_host(root, scenario())

@@ -1804,6 +1804,12 @@ server sends is untrusted text that goes into the model's tool list.
 | The note for the agent (`connections.MAX_NOTE_CHARS`) | **600** characters | **NET-NEW** | about five lines: what the system is for and how its tools fit together |
 | Other names of one system (`connections.MAX_ALSO_CALLED`) | **12** | **NET-NEW** | the vendor's domain, a product name or two and the plain words people use |
 
+## The outbox relay's stop (`hosts/wiring.py`)
+
+| Parameter | Value | Label | Reason |
+|---|---|---|---|
+| How long a stopping relay may finish the pass in flight (`wiring._RELAY_STOP_S`) | **2** s | **PROPOSED** | a pass is two short units and one export, so it normally ends at once; as long as a busy lock is waited for (`advisory.BUSY_WAIT_S`); an exporter that hangs is cut then and its batch is exported again |
+
 ## Next
 
 - [Architecture](ARCHITECTURE.md): the rules these numbers serve.

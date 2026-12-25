@@ -1273,15 +1273,23 @@ def _spill_of(agent: Any) -> ArtifactSpill:
     return capability.spill
 
 
+_RELAY_STOP_S = 2.0   # REFERENCE-PARAMETERS "The outbox relay's stop"
+
+
 async def _stop_relay(stop: asyncio.Event, task: asyncio.Task[None]) -> None:
-    """Stop the relay: `stop` set, the task cancelled (a pass in flight releases its lock on the cancel) and
+    """Stop the relay: `stop` set, and the pass in flight given `_RELAY_STOP_S` to end on its own (an idle relay wakes at once). Cancelled
+    straight away, a pass was cut inside a COMMIT whenever a question's own kernel closed: its events, already exported, were exported
+    again by the next relay. Past the time (an exporter that hangs) the task is cancelled (it releases its lock on the cancel) and
     awaited. `asyncio.wait` never raises the task's own end. A cancel of the caller while it waits is not
     swallowed, but the wait is finished first: the exit stack goes on to dispose the engine, and the relay must
     not be giving its lock back on a disposed engine. A relay that had already failed is logged by its error's
     type."""
     stop.set()
-    task.cancel()
     try:
+        try:
+            await asyncio.wait({task}, timeout=_RELAY_STOP_S)
+        finally:
+            task.cancel()   # once only: a second cancel would cut the release of its lock. Nothing for a task that has ended
         await asyncio.wait({task})
     except asyncio.CancelledError:
         await asyncio.wait({task})  # the same wait again; the task's own cancel was sent above
