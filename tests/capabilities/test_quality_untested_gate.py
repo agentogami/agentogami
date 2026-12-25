@@ -173,6 +173,17 @@ def test_a_real_failure_beside_it_is_still_a_regression():
     assert [row['id'] for row in card['regressions']] == [digest(mine[1])] and card['comparison']['net_passes'] == -1
 
 
+def test_the_change_in_passes_counts_only_the_questions_graded_in_both_tests():
+    """The page said "3 fewer passed than before" beside "2 questions that passed before did not pass now": the third had no verdict this
+    time. The change it shows is over the questions that got a verdict in both; the improvement loop's own number is as before."""
+    mod, manifest, mine, current = b00(untested=0, failed=0, passed=5)
+    now = with_grade(with_grade(current, mine[0], result='failed'), mine[1], result='indeterminate')
+    card = mod.rollup(sealed(mod.build_report(manifest, mine, now), 'eval-2'),
+                      sealed(mod.build_report(manifest, mine, _earlier(manifest, mine)), 'eval-1'), baseline_expected=True)
+    assert card['comparison']['net_graded'] == -1 and card['comparison']['not_graded_in_both'] == 1
+    assert card['comparison']['net_passes'] == -2, 'the bar of an improved version still counts the lost verdict'
+
+
 def test_a_question_that_could_not_run_before_and_passes_now_is_not_called_fixed():
     mod, manifest, mine, current = b00(untested=0, failed=0, passed=5)
     before = with_grade(_earlier(manifest, mine), mine[0], result='invalid', evidence=(GAP,), could_not_run=True)

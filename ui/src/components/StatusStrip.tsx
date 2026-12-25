@@ -21,7 +21,7 @@ import { useAttemptStore } from '../store/liveAttempt';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import { elapsed } from './RunActivity';
 import { askAgain, cardShown, jumpToCard } from './cardJump';
-import { besideHeader, keptForAgent, nextStep, openCards, type StripFacts, type Target, type Words } from './nextStep';
+import { besideHeader, keptForAgent, nextStep, openCards, saidWith, type StripFacts, type Target, type Words } from './nextStep';
 import { KEEP_ON_PHONE } from './testWords';
 import { Badge, Button } from './ui/primitives';
 import './StatusStrip.css';
@@ -99,7 +99,8 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
       canGoLive: Boolean(built.can_go_live), clicked: Boolean(built.clicked),
       test: { state: test?.state ?? 'none', passed: both ? passed : null,
         of: both || (test?.state === 'not_run' && of !== null && of > 0) ? of : null,
-        done: built.self_test?.done ?? null, total: built.self_test?.total ?? null, failed: both ? count(test?.failed) : null,
+        done: built.self_test?.done ?? null, total: built.self_test?.total ?? null, failed: both ? count(test?.failed) : null, untested: both ? count(test?.untested) : null,
+        checking: built.self_test?.checking === true,
         due: test?.due === true, ungraded: test?.ungraded ?? null, stop: test?.stop_reason ?? null },
       improving: Boolean(built.improving), changed: Boolean(built.changed) } : null,
     live: live ? { status: live.status, current: Boolean(live.current), version: live.version ?? null, canStart: Boolean(live.can_start),
@@ -297,7 +298,7 @@ export function StatusStrip({ workspaceId, onFill, goLiveInHeader = false }: { w
   const cardOnScreen = useCardShown(step.action?.kind === 'jump' ? step.action.target : null);
   const navigate = useNavigate();
   const location = useLocation();
-  const say = (words: Words) => t(words.key as MessageKey, words.vars);
+  const say = (words: Words) => saidWith((key, vars) => t(key as MessageKey, vars), words);
   // The clock of a working turn ticks once a second (the brain's own activity, the one thing that moves by itself here).
   const [, tick] = useState(0);
   useEffect(() => {

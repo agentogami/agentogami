@@ -131,6 +131,13 @@ def test_each_finished_self_test_makes_one_line_with_the_engines_own_counts():
     assert [item['id'] for item in lines] == ['record:eval:ev_b', 'record:eval:ev_a', 'record:eval:ev_d']
     # the third answer of ev_b has no verdict: it is not graded, so the line can say "2 of 3 graded", the pair the header says
     assert [item.get('graded') for item in lines] == [3, 8, None]
+    assert [item.get('untested') for item in lines] == [0, 0, None]
+    # one had no verdict, two could not run in the test: told apart, as the report does ("1 not graded · 2 could not run")
+    mixed = _report('ev_e', T0.isoformat(), ['passed', 'indeterminate', 'invalid', 'invalid'])
+    for case in mixed[2]['cases'][2:]:
+        case['could_not_run'] = True
+    [line] = evaluation_records([mixed])
+    assert (line['count'], line['graded'], line['of'], line['untested']) == (1, 1, 4, 2)
     assert lines[1]['at'] == (T0 + timedelta(minutes=4)).isoformat() and all(item['kind'] == 'record' for item in lines)
 
 

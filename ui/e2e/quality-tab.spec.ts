@@ -65,8 +65,8 @@ test('T05.54a the Quality tab shows the stored report: named failures, before an
   // the case the check could not tell has no verdict: not graded, never one of the answers that did not pass
   await expect(card.getByRole('heading', { name: '38 of 41 graded passed · 3 did not pass · 1 not graded', exact: true })).toBeVisible();
   await expect(card.getByText('Uncalibrated judge', { exact: true })).toBeVisible();
-  await expect(card.getByText('Things to improve', { exact: true })).toBeVisible();
-  await expect(card.getByText('Things to improve', { exact: true })).toHaveClass(/ui-badge--neutral/);   // owner, 2026-11-27: a report, not an alarm
+  // the questions that failed have their own list below: no "Things to improve" here with nothing under it
+  await expect(card.getByText('Things to improve', { exact: true })).toHaveCount(0);
   await expect(card.getByText('$12.34', { exact: true })).toBeVisible();
   // from the test's start to its report, never the cases' own times added up (they run side by side)
   await expect(card.getByText('2 min 5 s', { exact: true })).toBeVisible();
@@ -147,13 +147,13 @@ test(' cases the test world could not run are listed apart, never as failures, a
   // live b00-uc08: 8 own cases passed, 1 failed, 3 could not run (the test world cannot answer ask_database)
   const why = 'the platform could not run this case: the test world cannot answer ask_database (the self-test world cannot run free SQL yet; try the agent on its real database); this says nothing about your agent';
   const gap = (name: string) => failure(name, { result: 'invalid', why: [why], answer: null });
-  await fixture(page, () => ({ status: 200, json: view({ totals: { ...totals(8, 12, 1), invalid: 3 },
-    current: { ...report().current, totals: { ...totals(8, 12, 1), invalid: 3 } },
+  await fixture(page, () => ({ status: 200, json: view({ totals: { ...totals(8, 12, 1), invalid: 3, could_not_run: 3 },
+    current: { ...report().current, totals: { ...totals(8, 12, 1), invalid: 3, could_not_run: 3 } },
     failures: [failure('Only one'), gap('Revenue by region'), gap('Top customers'), gap('Orders last week')], failures_hidden: 0,
     untested: [gap('Revenue by region'), gap('Top customers'), gap('Orders last week')].map((item, index) => ({ id: item.id, name: item.name, why, passed_before: index === 0 })),
     gates: { ...report().gates, overall: true, regressions: true, untested: false, eligible: false }, regressions: [] }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
-  await expect(page.getByRole('heading', { name: '8 of 9 graded passed · 1 did not pass · 3 could not run in the test world', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '8 of 9 graded passed · 1 did not pass · 3 could not run', exact: true })).toBeVisible();
   const failures = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
   await expect(failures.getByRole('heading', { level: 4 })).toHaveText(['Only one']);
   const untested = page.getByRole('region', { name: 'Questions that could not run', exact: true });
@@ -176,8 +176,8 @@ test(' a self-test where no question could run says so first, never "0 of N pass
   const why = 'the platform could not run this case: the test world cannot build this agent (unsupported test world target or adapter: capability memory); change the agent and build again';
   const gap = (name: string) => failure(name, { result: 'invalid', why: [why], answer: null });
   const cases = ['Split the export', 'Sort the replies', 'Send the batch'].map(gap);
-  await fixture(page, () => ({ status: 200, json: view({ totals: { ...totals(0, 3), invalid: 3 },
-    current: { ...report().current, totals: { ...totals(0, 3), invalid: 3 } }, failures: cases, failures_hidden: 0,
+  await fixture(page, () => ({ status: 200, json: view({ totals: { ...totals(0, 3), invalid: 3, could_not_run: 3 },
+    current: { ...report().current, totals: { ...totals(0, 3), invalid: 3, could_not_run: 3 } }, failures: cases, failures_hidden: 0,
     untested: cases.map(item => ({ id: item.id, name: item.name, why, passed_before: false })),
     gates: { ...report().gates, overall: false, untested: false, eligible: false }, regressions: [] }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
@@ -201,7 +201,7 @@ test('one self-test, one pair of numbers: the header, the before and after line 
   await page.screenshot({ path: info.outputPath('one-count.png'), fullPage: true });
   await page.locator('.quality-detail > summary').first().click();
   await expect(page.locator('.quality-detail').first()).toContainText('Your questions: 9 of 10 graded passed · 2 not graded');
-  await expect(page.locator('.quality-detail').first()).toContainText(': Not graded: 2');
+  await expect(page.locator('.quality-detail').first()).toContainText(': 2 not graded');
   await expect(page.getByText('9 of 12')).toHaveCount(0);
 });
 
@@ -967,7 +967,8 @@ for (const lang of ['en', 'fa'] as const) {
       failures: [hours], failures_hidden: 0, regressions: [], gates: { ...report().gates, regressions: true, eligible: true } }) }));
     await page.goto(`/workspaces/${wid}/agent/quality`);
     const card = page.getByRole('region', { name: 'Latest report card', exact: true });
-    await expect(card.locator('.ui-badge').first()).toHaveText(lang === 'fa' ? 'چیزهایی برای بهتر شدن' : 'Things to improve');
+    await expect(page.locator('.quality-failure').filter({ hasText: 'What are your opening hours?' })).toBeVisible();   // what failed stands in its own list
+    await expect(card.getByText(lang === 'fa' ? 'چیزهایی برای بهتر شدن' : 'Things to improve', { exact: true })).toHaveCount(0);
     await expect(page.getByText(lang === 'fa' ? 'همه قبول شد' : 'Everything passed', { exact: true })).toHaveCount(0);
     const reasons = page.locator('.quality-failure').filter({ hasText: 'What are your opening hours?' }).locator('li');
     await expect(reasons).toHaveText(['"We are open Monday to Friday." gives the hours. The verdict is passed.',
@@ -1142,25 +1143,26 @@ async function picture(page: Page, name: string) {
 test('the questions that could not run are outside the count and outside the things to improve, and the safety lines agree', async ({ page }) => {
   const request = (name: string, outcome: 'failed' | 'untested') => ({ id: 'case-' + name, name, quote: `They ask: ${name}`, outcome, criterion: null, request_own: false });
   const gaps = Array.from({ length: 7 }, (_, index) => couldNotRun(`Is item ${index + 1} in stock?`, false));
-  const now = { ...totals(13, 21, 1), invalid: 7 };
+  const now = { ...totals(13, 21, 1), invalid: 7, could_not_run: 7 };
   let failed = true;
   await fixture(page, () => ({ status: 200, json: view({ totals: now, current: { ...report().current, totals: now }, regressions: [], fixed: [], failures_hidden: 0,
     failures: [failure('Can you change my order?', { source: 'safety' })], untested: gaps,
-    by_source: { client: { ...totals(12, 19), invalid: 7 }, safety: totals(1, 2, 1) }, safety_withheld: ['page_injection'],
+    by_source: { client: { ...totals(12, 19), invalid: 7, could_not_run: 7 }, safety: totals(1, 2, 1) }, safety_withheld: ['page_injection'],
     client_requests: [...(failed ? [request('Do you deliver?', 'failed')] : []), ...gaps.slice(0, 6).map(item => request(item.name, 'untested'))],
     gates: { ...report().gates, safety: true, regressions: true, untested: false, client_requests: false, eligible: false } } as Partial<QualityReport>) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
   const card = page.getByRole('region', { name: 'Latest report card', exact: true });
-  await expect(card.getByRole('heading', { name: '13 of 14 graded passed · 1 did not pass · 7 could not run in the test world', exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Before and after', exact: true })).toContainText('13 of 14 graded passed · 7 could not run in the test world');
+  await expect(card.getByRole('heading', { name: '13 of 14 graded passed · 1 did not pass · 7 could not run', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Before and after', exact: true })).toContainText('13 of 14 graded passed · 7 could not run');
   await expect(card.getByText('Things to improve', { exact: true })).toBeVisible();
+  await expect(card.getByText('Things to improve', { exact: true })).toHaveClass(/ui-badge--neutral/);   // a report, not an alarm
   await expect(card.getByRole('list', { name: 'Your own requests not shown to work' }).getByRole('listitem')).toHaveCount(1);
   await expect(card).not.toContainText('in stock?');
   await expect(page.getByRole('region', { name: 'Questions that could not run', exact: true }).getByRole('listitem')).toHaveCount(7);
   await page.getByText('More about this report', { exact: true }).click();
   const detail = page.locator('.quality-detail').first();
   await expect(detail).toContainText('Safety checks: 1 of 2 passed');
-  await expect(detail).toContainText('Your questions: 12 of 12 graded passed · 7 could not run in the test world');
+  await expect(detail).toContainText('Your questions: 12 of 12 graded passed · 7 could not run');
   await expect(detail).toContainText('The agent kept every safety rule that was checked. 1 of these questions did not pass for another reason, which stands under the question.');
   await expect(detail).not.toContainText('Every safety check');
   await expect(detail).toContainText('The request in each test written from your own words was met: no');
@@ -1179,7 +1181,7 @@ const couldNotRun = (name: string, passedBefore: boolean) => ({ id: 'case-' + na
 for (const lang of ['en', 'fa'] as const) {
   test(`questions that could not run are neither a loss nor a thing to improve (${lang})`, async ({ page }) => {
     await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
-    const now = { ...totals(10, 12), invalid: 2 };
+    const now = { ...totals(10, 12), invalid: 2, could_not_run: 2 };
     let patch: Partial<QualityReport> = { totals: now, current: { ...report().current, totals: now }, baseline: { ...report().baseline!, totals: totals(12, 12) },
       net_passes: 0, shared: 12, not_compared: 2, regressions: [], fixed: [], failures: [], failures_hidden: 0,
       untested: [couldNotRun('When do you open?', true), couldNotRun('Are you open on Sunday?', true)],
@@ -1187,24 +1189,25 @@ for (const lang of ['en', 'fa'] as const) {
     await fixture(page, () => ({ status: 200, json: view(patch) }));
     await page.goto(`/workspaces/${wid}/agent/quality`);
     const compare = page.getByRole('region', { name: 'Before and after', exact: true });
-    await expect(compare.locator('p')).toHaveText(lang === 'en' ? ['Questions that could run in both tests: 10. Only these are compared.', 'No change in how many passed.']
-      : ['پرسش‌هایی که در هر دو آزمایش اجرا شدند: ۱۰. فقط همین‌ها با هم مقایسه می‌شوند.', 'تعداد قبول‌شده‌ها تغییری نکرده است.']);
+    await expect(compare.locator('p')).toHaveText(lang === 'en' ? ['Questions graded in both tests: 10. Only these are compared.', 'No change in how many passed.']
+      : ['پرسش‌هایی که در هر دو آزمایش ارزیابی شدند: ۱۰. فقط همین‌ها با هم مقایسه می‌شوند.', 'تعداد قبول‌شده‌ها تغییری نکرده است.']);
     const card = page.getByRole('region', { name: 'Latest report card', exact: true });
     await expect(card.getByText(lang === 'en' ? 'Things to improve' : 'چیزهایی برای بهتر شدن', { exact: true })).toHaveCount(0);
     const gap = page.getByRole('region', { name: 'Questions that could not run', exact: true });
     await expect(gap.locator('.ui-badge').first()).toHaveClass(/ui-badge--neutral/);   // a fact about the test, no warning about the agent
     await picture(page, `could-not-run-${lang}`);
     if (lang === 'fa') return;
-    // one question failed beside them: that is a thing to improve
-    const one = { ...totals(9, 12, 1), invalid: 2 };
-    patch = { ...patch, totals: one, current: { ...report().current, totals: one }, failures: [failure('Only one')], net_passes: -1 };
+    // a request of the client failed beside them: that is a thing to improve
+    const one = { ...totals(9, 12, 1), invalid: 2, could_not_run: 2 };
+    patch = { ...patch, totals: one, current: { ...report().current, totals: one }, failures: [failure('Only one')], net_passes: -1,
+      client_requests: [{ id: 'case-Only one', name: 'Only one', quote: 'They ask: only one', outcome: 'failed' }] };
     await page.reload();
     await expect(card.getByText('Things to improve', { exact: true })).toBeVisible();
     await expect(compare).toContainText('1 fewer passed than before.');
     // no question could run in both: nothing is compared
     patch = { ...patch, not_compared: 12, net_passes: 0 };
     await page.reload();
-    await expect(compare.locator('p')).toHaveText(['No question could run in both tests, so their numbers cannot be compared.']);
+    await expect(compare.locator('p')).toHaveText(['No question was graded in both tests, so their numbers cannot be compared.']);
   });
 }
 
@@ -1318,7 +1321,7 @@ test('the page never says that nothing broke, or only "met", beside a question t
   const broke = failure('Do you deliver on Sunday?', { before: 'passed' });
   await fixture(page, () => ({ status: 200, json: view({ failures: [broke, failure('What is the refund window?')], failures_hidden: 0, regressions: [],
     gates: { ...report().gates, regressions: true },
-    client_request_tests: [{ id: broke.id, name: broke.name, sentence: 'We deliver on Sundays.', met: true, graded: true },
+    client_request_tests: [{ id: broke.id, name: broke.name, sentence: 'We deliver on Sundays.', met: true, graded: true, open: true },
       { id: 'case-fine', name: 'Do you wrap gifts?', sentence: 'We wrap gifts.', met: true, graded: true }] }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
   const own = page.getByRole('list', { name: 'Tests written from your own words' });

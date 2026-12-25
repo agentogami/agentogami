@@ -318,7 +318,7 @@
   "studio.knowledgeLeftSame": "{names}：同じ名前のファイルがエージェントにすでにあります。置き換えるには、「詳細」›「ファイル」を使ってください。",
   "studio.selfTestDone": "セルフテストが完了しました：{total}件中{passed}件に合格しました。",
   "studio.selfTestContinue": "Brainと続ける",
-  "studio.selfTestDoneGaps": "セルフテストが完了しました：採点済みのテスト{graded}件中{passed}件に合格、未採点{n}件。",
+  "studio.selfTestDoneGaps": "セルフテストが完了しました：採点済みのテスト{graded}件中{passed}件に合格 · {rest}。",
   "studio.autopilotWoke": "セルフテストが完了しました。Brainが自動で続けます。",
   "studio.selfTestReport": "セルフテストが完了しました。Brainが結果を報告します。",
   "studio.improveAfterBuild": "エージェントがビルドされ、使える状態です。Brainは、引き続き自動でテストと改善を行います。",

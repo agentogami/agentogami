@@ -14,7 +14,9 @@ import { newAttempt } from '../store/liveAttempt';
  * condition; `FinalTestView` with every field settled. */
 /** `failed`: the report's answers that failed (null from an older host); the rest of `of` that neither passed nor failed was not graded. */
 export type ReviewTest = { readonly state: NonNullable<FinalTestView['state']>; readonly passed: number | null; readonly of: number | null;
-  readonly failed?: number | null; readonly ungraded?: Ungraded | null;
+  readonly failed?: number | null;
+  /** of the rest, the ones the test could not run */
+  readonly untested?: number | null; readonly ungraded?: Ungraded | null;
   /** true while the platform is about to start this build's promised self-test by itself; said only with `none` */
   readonly due?: boolean };
 const UNGRADED: ReadonlyArray<string> = ['could_not_run', 'stopped', 'no_verdict'];
@@ -78,9 +80,10 @@ export function testOf(card: ReviewCard): ReviewTest {
   // no case ran (or none can): never a pass count, only how many questions could not run, when known
   if (test.state === 'not_run') return { state: 'not_run', passed: null, of: of !== null && of > 0 ? of : null, ungraded };
   const both = passed !== null && of !== null && of > 0 && passed <= of;
-  const failed = count(test.failed);
+  const failed = count(test.failed), untested = count(test.untested);
   return { state: test.state as ReviewTest['state'], passed: both ? passed : null, of: both ? of : null,
-    failed: both && failed !== null && failed <= of - passed ? failed : null, ungraded: both ? ungraded : null };
+    failed: both && failed !== null && failed <= of - passed ? failed : null,
+    untested: both && untested !== null && untested <= of - passed - (failed ?? 0) ? untested : null, ungraded: both ? ungraded : null };
 }
 
 const base = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/designer`;

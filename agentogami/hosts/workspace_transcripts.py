@@ -237,15 +237,16 @@ def _version_number(spec, status):
     return int(found.group(1)) if found else None
 
 
-def _record_line(event_id, record, at, *, version=None, count=None, of=None, graded=None):
+def _record_line(event_id, record, at, *, version=None, count=None, of=None, graded=None, untested=None):
     """One line; `at` is a datetime or the ledger's own UTC stamp (`YYYY-MM-DDTHH:MM:SSZ`), sent as ISO 8601 in UTC. `of` and
-    `graded` (a self-test's line only) are its questions and how many of them got a verdict: `count` passed of those."""
+    `graded` (a self-test's line only) are its questions and how many of them got a verdict: `count` passed of those, and
+    `untested` could not run in the test."""
     from datetime import datetime, timezone
     if isinstance(at, str):
         at = datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ")
     when = (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat()
     return {"kind": "record", "id": f"record:{event_id}", "record": record, "at": when, "version": version, "count": count,
-            **({"of": of, "graded": graded} if of is not None else {})}
+            **({"of": of, "graded": graded, "untested": untested} if of is not None else {})}
 
 
 def ledger_records(store, workspace_id, principal):
@@ -311,6 +312,7 @@ def evaluation_records(rows):
     completion stamp makes no line. Walk of 2026-12-14: the designer's "The self-test is queued... Results aren't available yet"
     stayed the last word after the test had passed; this line, after that message, says what the engine found."""
     from datetime import datetime
+    from agentogami.capabilities.quality.reporting import could_not_run
     lines = []
     for evaluation_id, _phase, report in rows:
         report = report if isinstance(report, dict) else {}
@@ -322,7 +324,7 @@ def evaluation_records(rows):
         passed = sum(case.get("result") == "passed" for case in cases)
         graded = passed + sum(case.get("result") == "failed" for case in cases)
         lines.append(_record_line(f"eval:{evaluation_id}", "self_test", at, count=passed if graded else None,
-                                  of=len(cases) if graded else None, graded=graded))
+                                  of=len(cases) if graded else None, graded=graded, untested=sum(could_not_run(case) for case in cases)))
     return lines
 
 

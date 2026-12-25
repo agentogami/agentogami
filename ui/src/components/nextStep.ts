@@ -7,12 +7,16 @@
  * The strip only navigates. An action is a jump to the card that decides (the strip shows no content, so it confirms nothing: invariant
  * 3), a link to another page, or a suggestion that fills the message box (the person sends it or writes their own). No action posts.
  * Its one import (testWords.ts, itself without imports) is compiled beside it by the node test (scripts/next-step.test.mjs). */
-import { stopWords, ungradedOf, ungradedWords, type Ungraded } from './testWords';
+import { restWords, stopWords, ungradedOf, ungradedWords, type Ungraded } from './testWords';
 
 export type Target = 'build' | 'question' | 'key' | 'pages' | 'golive' | 'version' | 'trouble';
 /** `failed`: the report's answers that failed (an older host: null). The rest of `of` that neither passed nor failed was not graded. */
 export type TestFacts = { state: 'none' | 'running' | 'passed' | 'issues' | 'not_run'; passed: number | null; of: number | null; done: number | null; total: number | null;
   failed?: number | null;
+  /** the questions the test could not run, of those with no verdict (the host's `test.untested`) */
+  untested?: number | null;
+  /** every question was asked: what is left is the checking of the answers (the host's `self_test.checking`) */
+  checking?: boolean;
   /** the platform is about to start the promised self-test by itself (the host's `test.due`) */
   due?: boolean;
   /** why a finished test graded nothing (the host's `test.ungraded`); absent from an older host */
@@ -85,7 +89,11 @@ export type StripFacts = {
   slotFull?: boolean;
 };
 
-export type Words = { key: string; vars?: Record<string, string | number> };
+/** `tail`: facts of the same line that stand after it, each in its own words ("… passed · 1 not graded · 8 could not run"). */
+export type Words = { key: string; vars?: Record<string, string | number>; tail?: Words[] };
+/** The words as one line, in the page's language (`say`). */
+export const saidWith = (say: (key: string, vars?: Record<string, string | number>) => string, words: Words): string =>
+  [words, ...(words.tail ?? [])].map(item => say(item.key, item.vars)).join(' · ');
 export type StripAction =
   | { kind: 'jump'; target: Target; label: Words }
   | { kind: 'link'; to: 'signin' | 'billing' | 'inbox' | 'unhappy' | 'team-chat' | 'public-chat' | 'public-link'; label: Words }
@@ -130,7 +138,7 @@ export function existsOf(f: StripFacts): Words[] {
     else if (t.state === 'none' && !f.working) out.push({ key: t.due ? 'strip.fact.testStarting' : 'strip.fact.notTested' });
     else if (t.state === 'none' && (t.done === null || t.total === null)) { /* the designer is at work, no test is known */ }
     // every question was asked: the answers that did not pass are asked and checked again for some minutes, and a full count would stand still
-    else if ((t.state === 'running' || t.state === 'none') && t.total !== null && t.done === t.total) out.push({ key: 'strip.fact.testChecking' });
+    else if ((t.state === 'running' || t.state === 'none') && t.total !== null && (t.done === t.total || t.checking)) out.push({ key: 'strip.fact.testChecking' });
     else if (t.state === 'running' || t.state === 'none') out.push(t.done !== null && t.total !== null ? { key: 'strip.fact.testing', vars: { done: t.done, total: t.total } } : { key: 'strip.fact.testingBare' });
     // a test none of whose questions ran, or a version the test world cannot build: not tested, never "0 of N" or "being tested"
     // a test that graded nothing says why (testWords.ts); an older host's not_run without a reason reads as before, "could not run"
@@ -140,8 +148,9 @@ export function existsOf(f: StripFacts): Words[] {
     else if (t.passed !== null && t.of !== null) {
       // cases a limit stopped before their verdict are not graded: counted apart, never as tests that did not pass
       // (gradedCounts.ts's rule, inline: this file has no imports)
-      const notGraded = t.failed === null || t.failed === undefined ? 0 : Math.max(0, t.of - t.passed - t.failed);
-      out.push(notGraded > 0 ? { key: 'strip.fact.testsGraded', vars: { passed: t.passed, graded: t.passed + t.failed!, n: notGraded } }
+      const untested = t.untested ?? 0, graded = t.failed === null || t.failed === undefined ? t.of - untested : t.passed + t.failed;
+      const rest = restWords(t.of - untested - graded, untested);
+      out.push(rest.length > 0 ? { key: 'strip.fact.testsGraded', vars: { passed: t.passed, graded }, tail: rest }
         : { key: 'strip.fact.tests', vars: { passed: t.passed, of: t.of } });
     }
     // a stop the person would not guess (the checker's model provider declined): said beside the count, as the Quality tab says it

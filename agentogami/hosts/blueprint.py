@@ -307,9 +307,12 @@ async def _test_step(units, quality, principal, wid, build, changed):
         return BlueprintStep(key='test', state='verified', summary=done)
     passed, of, rest = graded(totals)
     if rest:
-        # Cases with no verdict (a limit stopped them first) are not graded, never counted as answers that did not pass
+        # Cases with no verdict (a limit stopped them first) are not graded, and some could not run in the test: each said by its
+        # own word, never counted as answers that did not pass
+        untested = int(totals.get('could_not_run') or 0)
+        apart = [f'{rest - untested} not graded'] * (rest > untested) + [f'{untested} could not run'] * (untested > 0)
         return BlueprintStep(key='test', state='needs_you', summary=f"{passed} of {of} graded test questions "
-                             f"passed; {rest} {'was' if rest == 1 else 'were'} not graded. Open Quality to see why.")
+                             f"passed ({' · '.join(apart)}). Open Quality to see why.")
     return BlueprintStep(key='test', state='needs_you', summary=f'{done} Open Quality to see what did not pass.')
 
 

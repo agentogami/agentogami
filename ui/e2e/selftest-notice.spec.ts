@@ -67,7 +67,7 @@ async function host(page: Page, opts: { autopilot?: unknown; woken?: boolean | '
 const open = async (page: Page) => { await page.goto(`/workspaces/${wid}/studio`); await expect(page.getByText('I will report when it finishes.', { exact: true }).first()).toBeVisible(); };
 const seeded = { evaluation: 'eval-1', run: 'run-a', done: false };
 
-test('a self-test that finished after the designer\'s last message shows one notice with one button', async ({ page }) => {
+test('a self-test that finished after the designer\'s last message shows one notice with one button to go on, and one to close it', async ({ page }) => {
   await host(page, { seed: seeded });
   await open(page);
   await expect(page.getByText(DONE, { exact: true })).toBeVisible();
@@ -105,12 +105,13 @@ test('pressing it sends exactly the hand-off text as an ordinary message, once, 
   await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);
 });
 
-test('it is hidden while a designer run is working', async ({ page }) => {
+// it went away about 17 seconds after the end of a test, when the platform's report turn began, before anyone had read it
+test('it stays while a designer run is working, and its button waits', async ({ page }) => {
   await host(page, { seed: seeded, run: { ...finishedRun, status: 'running', output: null } });
   await page.goto(`/workspaces/${wid}/studio`);
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
-  await page.waitForTimeout(800);
-  await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(DONE, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with Brain', exact: true })).toBeDisabled();
 });
 
 test('it is hidden when the designer has spoken after the test (a newer run than the one noted)', async ({ page }) => {
@@ -152,7 +153,7 @@ test('in Persian the notice, the button and the hand-off are the exact Persian s
   expect(sent[0].input).toBe('خودآزمایی تمام شد. لطفاً ادامه دهید.');
 });
 
-test('a failed send that is kept as an attempt hides the notice and a press can never mark it done without sending', async ({ page }) => {
+test('a failed send that is kept as an attempt: the button of the notice waits, so a press can never mark it done without sending', async ({ page }) => {
   const sent = await host(page, { seed: seeded });
   await page.unroute('**/api/sessions/*/runs');
   let refuse = true;
@@ -165,7 +166,8 @@ test('a failed send that is kept as an attempt hides the notice and a press can 
   await page.getByRole('textbox', { name: 'Message Brain' }).fill('Something else first.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Retry sending', exact: true })).toBeVisible();   // the attempt is kept
-  await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(DONE, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with Brain', exact: true })).toBeDisabled();
   expect(sent.map(row => row.input)).toEqual(['Something else first.']);   // no hand-off went
   expect(JSON.parse(await page.evaluate(key => localStorage.getItem(key) ?? 'null', MARK)).done, 'not marked done').toBe(false);
   refuse = false;
@@ -279,7 +281,7 @@ test('a late failure never overwrites another tab\'s done', async ({ page }) => 
 
 //  (3): a self-test that finished with cases the checker could not grade is a finished self-test too (owner, production 2026-11-05:
 // 13 passed and 1 with no result showed no notice, so the owner typed "any update?" and the designer started a new paid self-test).
-const GAPS = 'The self-test has finished: 13 of 13 graded tests passed, 1 not graded.';
+const GAPS = 'The self-test has finished: 13 of 13 graded tests passed · 1 not graded.';
 const gapTotals = { passed: 13, failed: 0, indeterminate: 1, invalid: 0, incomplete: 1, of: 14 };
 const withGaps = (completedAt = new Date().toISOString()): QualityView => {
   const view = quality(completedAt) as unknown as { report: Record<string, unknown> & { current: Record<string, unknown>; gates: Record<string, unknown> } };
@@ -293,7 +295,7 @@ test('the notice counts what was not graded as the header does: 4 of 4 graded pa
   const view = withGaps() as unknown as { report: Record<string, unknown> & { current: Record<string, unknown> } };
   await host(page, { seed: seeded, view: () => ({ ...view, report: { ...view.report, totals, current: { ...view.report.current, totals } } }) as unknown as QualityView });
   await open(page);
-  await expect(page.getByText('The self-test has finished: 4 of 4 graded tests passed, 13 not graded.', { exact: true })).toBeVisible();
+  await expect(page.getByText('The self-test has finished: 4 of 4 graded tests passed · 13 not graded.', { exact: true })).toBeVisible();
   await expect(page.locator('.selftest-notice')).not.toContainText('9');
 });
 
@@ -345,7 +347,7 @@ test('Run the self-test again in the notice posts the client route once with one
 test('in Persian the incomplete notice and both buttons are the exact Persian strings', async ({ page }) => {
   await host(page, { seed: seeded, view: () => withGaps(), language: 'fa' });
   await page.goto(`/workspaces/${wid}/studio`);
-  await expect(page.getByText('خودآزمایی تمام شد: ۱۳ از ۱۳ آزمون ارزیابی‌شده قبول شد، ۱ ارزیابی نشد.', { exact: true })).toBeVisible();
+  await expect(page.getByText('خودآزمایی تمام شد: ۱۳ از ۱۳ آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'ادامه با مغز', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'اجرای دوبارهٔ خودآزمایی', exact: true })).toBeVisible();
 });
@@ -394,7 +396,7 @@ test('RF-21 inside an autopilot window the notice says the designer continues by
   expect(sent).toEqual([]);                                       // nothing was sent on the client's behalf
 });
 
-test('D-893 with no window the notice shows only the result, and the report of the Brain takes its place as an event and an ordinary answer', async ({ page }) => {
+test('D-893 with no window the notice shows only the result, and stays beside the report of the Brain, an event and an ordinary answer', async ({ page }) => {
   let started = false;
   const sent = await host(page, { seed: seeded, woken: 'self_test_report', autopilot: { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: 'report' },
     latestFn: () => (started ? 'run-w' : 'run-a') });
@@ -405,7 +407,7 @@ test('D-893 with no window the notice shows only the result, and the report of t
   started = true;
   await expect(page.getByText('The self-test finished. The Brain reports the result.', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(REPORT, { exact: true })).toBeVisible();
-  await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(DONE, { exact: true })).toBeVisible();   // until the person uses it, closes it or writes
   await expect(page.getByLabel('Your message')).toHaveCount(0);   // the event is never shown as the client's words
   await shots(page, 'self-test-report');
   expect(sent).toEqual([]);

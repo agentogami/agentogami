@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { review as builtReview, wid } from './agent-page-fixtures';
+import { gates, review as builtReview, wid } from './agent-page-fixtures';
 import { extraWorkspaceJson, isPageChoice, NO_SITE_MAP } from './api-fixtures';
 import { nextOf } from './next-fixture';
 
@@ -23,12 +23,16 @@ class Host {
   due = false; reviewDue = false;   // the self-test the build card promised is about to start, as the Tests read and as the review card says it
   notStarted: string | null = null;   // why the promised self-test did not start
   testing = false; evaluation: string | null = null; wake: 'report' | null = null;
+  holds = false; admitting = false;   // a pressed test the host has accepted and not begun: the review card says it runs, with no count yet
+  counts: Record<string, typeof totals> = {};   // the result of one evaluation, when it is not `totals`
+  slowQuality = 0;                    // how long a read of the report takes
+  header: unknown = null;             // what `/next` still answers, when it is behind the review card
   starts = 0; sent: string[] = []; reads: string[] = [];
   private ended: (() => void)[] = [];
   private gone: Turn[] = [];   // runs that are no turn of the conversation any more; their own result is still answered
 
   startTest(record = false) {
-    this.testing = true; this.due = false; this.reviewDue = false; this.notStarted = null;
+    this.testing = true; this.admitting = false; this.due = false; this.reviewDue = false; this.notStarted = null;
     if (record) this.records.push({ kind: 'record', id: 'record:started:j1', record: 'self_test_started', at: new Date().toISOString(), version: null, count: null });
   }
   records: Part[] = [];
@@ -53,21 +57,29 @@ class Host {
     return turn && { run_id: id, status: turn.status, output: turn.output, partial: null, limit_reason: null, verification_status: 'not_requested',
       pending_approvals: [], unresolved_operations: [], usage, ...(turn.host && turn.status === 'completed' ? { host_started: true } : {}) };
   }
-  review() { return builtReview({ ...(this.evaluation && !this.reviewDue ? {} : { gates: null }), ...(this.reviewDue ? { test: { state: 'none', passed: null, of: null, due: true } } : this.testing ? { test: { state: 'running', passed: null, of: null } } : {}),
-    self_test: this.testing ? { done: this.done, total: 15 } : null }); }
+  private counted() { return this.counts[this.evaluation ?? ''] ?? totals; }
+  /** As the host's: the newest report names its own evaluation, and there is none from the moment a newer test is accepted. */
+  review() {
+    const { passed, of, failed } = this.counted(), runs = this.testing || this.admitting;
+    return builtReview({ gates: this.evaluation && !this.reviewDue && !runs ? gates({ evaluation_id: this.evaluation, passed, of, failed }) : null,
+      ...(this.reviewDue ? { test: { state: 'none', passed: null, of: null, due: true } } : runs ? { test: { state: 'running', passed: null, of: null } }
+        : this.evaluation ? { test: { state: passed === of ? 'passed' : 'issues', passed, of, failed } } : {}),
+      self_test: this.testing ? { done: this.done, total: 15, checking: this.checking } : null });
+  }
+  checking = false;
   done = 3;
 
   answer(path: string) {
     if (path.endsWith('/quality')) return { report: this.evaluation && { evaluation_id: this.evaluation, phase: 'completed',
-      current: { version: 'v1', totals, cost: { settled: 0.1, held: 0, currency: 'USD' }, active_time_s: 5, completed_at: new Date().toISOString() },
-      baseline: null, net_passes: null, totals, by_source: {}, by_tile: {}, failures: [], failures_hidden: 0, regressions: [], fixed: [], untested_tiles: [],
+      current: { version: 'v1', totals: this.counted(), cost: { settled: 0.1, held: 0, currency: 'USD' }, active_time_s: 5, completed_at: new Date().toISOString() },
+      baseline: null, net_passes: null, totals: this.counted(), by_source: {}, by_tile: {}, failures: [], failures_hidden: 0, regressions: [], fixed: [], untested_tiles: [],
       incomplete: false, incomplete_reason: null, gates: { complete: true, safety: true, easy: true, overall: true, regressions: true, overall_percent: 90,
         accepted_exceptions: [], eligible: true }, judge: { model: 'judge', calibrated: false, label: 'uncalibrated' }, accepted_risks: [], requires_version_approval: false },
       coverage: { untested_tiles: [], untested_evidence_settings: null }, self_test_due: this.due,
       self_test: this.notStarted && { evaluation_id: null, state: 'not_started', reason: this.notStarted, retrying: false } };
     if (path.endsWith('/designer/review')) return this.review();
     if (path.endsWith('/designer/autopilot')) return { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: this.wake };
-    if (path.endsWith(`/${wid}/next`)) return nextOf(wid, { review: this.review(), version: 1, run: this.result(this.turns.at(-1)!.id) });
+    if (path.endsWith(`/${wid}/next`)) return nextOf(wid, { review: this.header ?? this.review(), version: 1, run: this.result(this.turns.at(-1)!.id) });
     if (path.endsWith('/brain/transcript')) return { session_id: `brain:${wid}`, latest_run_id: this.newest().id,
       messages: [...this.turns.flatMap(turn => turn.parts.map(({ role, part }, index) => ({ role, parts: [{ ...part, id: `${turn.id}:${index}:0` }] }))),
         ...this.records.map(part => ({ role: 'assistant', parts: [part] }))] };
@@ -83,10 +95,15 @@ class Host {
     await target.route('**/api/workspaces/**', async route => {
       const path = new URL(route.request().url()).pathname;
       this.reads.push(path);
+      if (this.slowQuality && path.endsWith('/quality')) {   // answered as it was when it was asked for
+        const answer = this.answer(path);
+        await new Promise(resolve => setTimeout(resolve, this.slowQuality));
+        return route.fulfill({ json: answer });
+      }
       if (this.slowTranscript && path.endsWith('/brain/transcript')) await new Promise(resolve => setTimeout(resolve, this.slowTranscript));
       if (isPageChoice(path)) return route.fulfill(NO_SITE_MAP);
       if (path.endsWith('/files/design/proposed-spec.json')) return route.fulfill({ status: 404, json: { error: 'No proposal' } });
-      if (path.endsWith('/quality/evaluations')) { this.starts++; this.startTest(); return route.fulfill({ status: 202, json: { evaluation_id: 'eval-again' } }); }
+      if (path.endsWith('/quality/evaluations')) { this.starts++; if (this.holds) this.admitting = true; else this.startTest(); return route.fulfill({ status: 202, json: { evaluation_id: 'eval-again' } }); }
       return route.fulfill({ json: this.answer(path) });
     });
     // The turn's own stream: open while it works, and its end arrives on it.
@@ -221,9 +238,11 @@ for (const [lang, line, checking] of [['en', 'The self-test has started. It is p
     host.evaluation = 'eval-before';                                     // the test of the version before
     await open(page);
     await expect.poll(() => host.readsOf('/quality')).toBeGreaterThan(0);
+    await expect(page.locator('.selftest-notice')).toBeVisible();
     host.reviewDue = true; host.due = true;                              // the build the person approved is made
     await page.evaluate(() => window.dispatchEvent(new Event('agentogami:credential-changed')));   // a change on the page: the review card is read again
     await expect(page.getByRole('region', { name: 'Where things stand' })).toContainText(lang === 'en' ? 'the self-test is starting' : 'خودآزمایی در حال آغاز است', { timeout: 15_000 });
+    await expect(page.locator('.selftest-notice'), 'the result of the test before is not said beside a test that starts').toHaveCount(0);
     await shot(page, `test-starting-${lang}`);
     host.startTest(true);
     await expect(page.getByText(line, { exact: true })).toBeVisible({ timeout: 15_000 });
@@ -357,4 +376,149 @@ test('while a self-test runs, one change on the page asks where the agent stands
   await expect.poll(() => host.readsOf('/designer/review'), { timeout: 25_000 }).toBeGreaterThanOrEqual(from + 3);
   expect(asked).toBeGreaterThan(0);
   expect(cancelled, 'reads cancelled by the page itself').toBeLessThan(4);   // five parts asked at each change: four of them were cancelled each time
+});
+
+/** Every time a piece of the page appears, also for one frame. */
+async function countAppearances(page: Page, name: string, selector: string, text: string) {
+  await page.evaluate(([key, where, words]) => {
+    const seen = window as unknown as Record<string, number>; seen[key] = 0;
+    new MutationObserver(() => { if ([...document.querySelectorAll(where)].some(node => node.textContent?.includes(words))) seen[key]++; })
+      .observe(document.body, { childList: true, subtree: true, characterData: true });
+  }, [name, selector, text] as const);
+}
+const appearances = (page: Page, name: string) => page.evaluate(key => (window as unknown as Record<string, number>)[key], name);
+const strip = (page: Page) => page.getByRole('region', { name: 'Where things stand' });
+const again = (page: Page) => page.getByRole('button', { name: 'Run the self-test again', exact: true });
+const TESTS = `/workspaces/${wid}/agent/quality`;
+
+// An owner pressed the button, and it was offered again seconds later until the page had seen the test start; the Tests page in another tab
+// offered it all along; and at the end it came back while the header still said the test ran.
+for (const [where, address, other] of [['conversation page', TALK, TESTS], ['Tests page', TESTS, TALK]] as const) {
+  test(`"Run the self-test again" stays away from the press to the end of the test, on both open pages (${where})`, async ({ page, context }) => {
+    test.setTimeout(90_000);
+    const host = new Host(); await host.serve(context);
+    host.counts['eval-1'] = { ...totals, passed: 12, failed: 1, indeterminate: 2 };   // the notice offers the button as well, beside no report card
+    host.evaluation = 'eval-1'; host.holds = true;
+    const second = await context.newPage();
+    await page.goto(address); await second.goto(other);
+    for (const tab of [page, second]) await expect(again(tab)).toBeVisible();
+    await again(page).click();
+    for (const tab of [page, second]) {
+      await expect(again(tab)).toHaveCount(0, { timeout: 2_000 });
+      await countAppearances(tab, 'offered', 'button', 'Run the self-test again');
+    }
+    await expect.poll(() => host.starts).toBe(1);
+    await page.waitForTimeout(12_000);   // accepted, not begun
+    host.startTest();
+    for (const tab of [page, second]) await expect(strip(tab)).toContainText('testing 3 of 15', { timeout: 20_000 });
+    host.header = host.review();         // the header's read is behind the review card's when the test ends
+    host.endTest('eval-again');
+    await page.waitForTimeout(7_000);
+    for (const tab of [page, second]) {
+      await expect(strip(tab)).toContainText('testing 3 of 15');
+      expect(await appearances(tab, 'offered')).toBe(0);
+    }
+    host.header = null;
+    for (const tab of [page, second]) await expect(again(tab)).toBeVisible({ timeout: 20_000 });
+    expect(host.starts, 'one press, one test').toBe(1);
+  });
+}
+
+// A notice belongs to one test: the result of the test before stood 24 seconds into the new one, and came back for a moment at its end.
+test('the notice of a finished test is gone when a newer one starts, and never says the result of the one before', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.counts['eval-1'] = { ...totals, passed: 15, failed: 0 };
+  host.evaluation = 'eval-1'; host.holds = true;
+  await open(page);
+  const notice = page.locator('.selftest-notice');
+  await expect(notice).toContainText('15 of 15 passed');
+  await again(page).click();
+  await expect.poll(() => host.starts).toBe(1);
+  await expect(notice).toHaveCount(0, { timeout: 2_000 });
+  await countAppearances(page, 'old', '.selftest-notice', '15 of 15');
+  host.startTest();
+  await running(page);
+  host.slowQuality = 1500;
+  host.endTest('eval-2');
+  await expect(notice).toContainText('14 of 15 passed', { timeout: 20_000 });
+  expect(await appearances(page, 'old')).toBe(0);
+});
+
+// The card in the conversation and the header counted from two reads, and the last minute of a test stood at one number with no word why.
+test('the conversation and the header say the same count, and the last part of the test has its name', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.startTest();
+  await open(page); await running(page);
+  host.header = host.review();
+  host.done = 9;
+  const reads = host.readsOf('/designer/review');
+  await expect.poll(() => host.readsOf('/designer/review'), { timeout: 20_000 }).toBeGreaterThan(reads + 1);
+  await expect(strip(page)).toContainText('testing 3 of 15');
+  await expect(page.getByText('Testing your agent: 3 of 15 cases', { exact: true })).toBeVisible();
+  host.header = null;
+  await expect(page.getByText('Testing your agent: 9 of 15 cases', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(strip(page)).toContainText('testing 9 of 15');
+  host.checking = true;   // every question was asked, six answers wait for the checker
+  await expect(page.getByText('Testing your agent: every question was asked. The answers are being checked now.', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(strip(page)).toContainText('checking the answers');
+});
+
+// The notice went away by itself some seconds after the test, when the Brain began to write its report of it.
+for (const lang of ['en', 'fa'] as const) {
+  test(`the notice stays while the Brain writes its report, until the person uses or closes it (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const host = new Host(); await host.serve(page);
+    host.startTest();
+    await page.goto(TALK);
+    await expect(page.locator('.selftest-progress')).toBeVisible({ timeout: 20_000 });
+    host.endTest('eval-1');
+    const notice = page.locator('.selftest-notice'), result = notice.locator('p').first();
+    await expect(notice).toBeVisible({ timeout: 20_000 });
+    const said = (await result.textContent())!;
+    const next = notice.getByRole('button', { name: lang === 'en' ? 'Continue with Brain' : 'ادامه با مغز', exact: true });
+    const close = notice.getByRole('button', { name: lang === 'en' ? 'Dismiss' : 'بستن', exact: true });
+    await expect(next).toBeEnabled();
+    host.startReport();
+    await expect.poll(() => host.readsOf('/brain/runs/run-report'), { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect(next).toBeDisabled();   // the Brain is writing: nothing can be handed to it now
+    await expect(result).toHaveText(said);
+    host.saveEvent();
+    await page.waitForTimeout(1000);
+    await expect(result).toHaveText(said);
+    await notice.scrollIntoViewIfNeeded();
+    await shot(page, `notice-while-the-brain-writes-${lang}`);
+    host.endReport();
+    await expect(page.getByText(REPORT, { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(next).toBeEnabled();
+    await expect(result).toHaveText(said);
+    await notice.scrollIntoViewIfNeeded();
+    await shot(page, `notice-beside-the-report-${lang}`);
+    await close.click();
+    await expect(notice).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText(REPORT, { exact: true })).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(notice).toHaveCount(0);
+    expect(host.sent, 'closing it sends nothing').toEqual([]);
+  });
+}
+
+test('after the report the notice still hands over with one press, and the person\'s own message ends it', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.startTest();
+  await open(page); await running(page);
+  await host.report();
+  await shownOnce(page);
+  const notice = page.locator('.selftest-notice');
+  await notice.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
+  await expect.poll(() => host.sent).toEqual(['The self-test has finished. Please continue.']);
+  await expect(notice).toHaveCount(0);
+  // another test; this time the person writes their own words
+  host.startTest(); await page.reload(); await running(page);
+  await host.report('eval-2', 'run-report-2', 'All good.');
+  await expect(notice).toBeVisible({ timeout: 15_000 });
+  await page.getByLabel('Message Brain').fill('Thanks, what does it cost?');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => host.sent.length).toBe(2);
+  await expect(notice).toHaveCount(0);
 });

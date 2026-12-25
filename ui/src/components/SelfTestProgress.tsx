@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { readReview } from '../api/designerFlowClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useText } from '../i18n';
+import { useHeaderTest } from '../hooks/useHeaderTest';
 import { useQualityView } from './SelfTestState';
 import './RunActivity.css';
 
@@ -23,12 +24,14 @@ export function SelfTestProgress({ workspaceId }: { workspaceId: string }) {
   // The review card's own P13 line ("The self-test stopped: ...") reads the same Quality view: when it says the test stopped (or never
   // started) nothing drives the job any more, so no count is shown beside it. Same cache entry as SpecReviewCard's.
   const quality = useQualityView(workspaceId, query.data?.spec != null);
-  const run = query.data?.self_test;
+  // the header's own number, so the two never disagree; the review card's only until the header has read one
+  const header = useHeaderTest(workspaceId);
+  const run = header.known ? header.count : query.data?.self_test;
   if (!run || quality.data?.self_test) return null;
   return <div className="run-activity selftest-progress" data-mode="working">
     <p className="run-activity-now"><span className="run-now-mark" aria-hidden="true" />
-      {/* a counted question may still be asked and checked again: a full count would stand still for minutes */}
-      <span>{run.done === run.total ? t('selftest.checking') : t('selftest.running', { done: run.done, total: run.total })}</span></p>
+      {/* every question was asked, and answers wait for the checker: the count would stand still for minutes, so the phase is named */}
+      <span>{run.done === run.total || run.checking ? t('selftest.checking') : t('selftest.running', { done: run.done, total: run.total })}</span></p>
     <progress className="selftest-bar" aria-label={t('selftest.runningName')} value={run.done} max={run.total} />
   </div>;
 }

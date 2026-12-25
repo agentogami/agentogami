@@ -1,4 +1,4 @@
-import { gradedCounts } from '../gradedCounts';
+import { gradedCounts, restLine } from '../gradedCounts';
 import { ungradedOf, ungradedWords } from '../testWords';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +8,7 @@ import { readReview, skipSource } from '../../api/designerFlowClient';
 import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
 import { useText, type MessageKey } from '../../i18n';
 import { jumpToCard } from '../cardJump';
-import { useHostText } from '../hostPhrases';
+import { useHostText, useNumber } from '../hostPhrases';
 import { openCards, type StripFacts, type Target } from '../nextStep';
 import { reviewInterval, useAgentNext, useStripFacts } from '../StatusStrip';
 import { nameRefs } from '../SpecReviewCard';
@@ -137,6 +137,7 @@ function useDockWords(facts: StripFacts) {
  * jumps to it, then what is done, from the same platform facts as the strip (never the designer's words). A row decides nothing. */
 export function NeedsSide({ workspaceId }: { workspaceId: string }) {
   const t = useText();
+  const num = useNumber();
   const facts = useStripFacts(workspaceId);
   // before the first read nothing is known of this agent: a skeleton, never "Nothing needs you now" of one that waits for a click
   const read = useAgentNext(workspaceId).data !== undefined;
@@ -153,8 +154,8 @@ export function NeedsSide({ workspaceId }: { workspaceId: string }) {
       && ungradedOf({ passed: test.passed, of: test.of, failed: test.failed, ungraded: test.ungraded }) !== null
       ? dockLine(ungradedWords(ungradedOf({ passed: test.passed, of: test.of, failed: test.failed, ungraded: test.ungraded })!, test.of, 'dock'))
       : test && test.passed !== null && test.of !== null && (test.state === 'passed' || test.state === 'issues')
-      ? (graded => graded.notGraded > 0 ? t('dock.done.testedGraded', { passed: test.passed!, graded: graded.graded, n: graded.notGraded })
-        : t('dock.done.tested', { passed: test.passed!, of: test.of! }))(gradedCounts(test.passed, test.of, test.failed))
+      ? (graded => graded.graded < test.of! ? `${t('dock.done.testedGraded', { passed: test.passed!, graded: graded.graded })} · ${restLine(t, num, graded.notGraded, test.untested ?? 0)}`
+        : t('dock.done.tested', { passed: test.passed!, of: test.of! }))(gradedCounts(test.passed, test.of, test.failed, test.untested ?? 0))
       : test?.state === 'not_run' ? test.of !== null ? dockLine(ungradedWords(test.ungraded ?? 'could_not_run', test.of, 'dock')) : t('dock.done.notTestable') : null,
     facts.live?.status === 'live' ? (facts.live.version !== null ? t('dock.done.liveN', { n: facts.live.version }) : t('dock.done.live')) : null,
   ].filter((line): line is string => line !== null);
