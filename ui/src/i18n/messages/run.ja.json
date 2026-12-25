@@ -182,6 +182,7 @@
   "run.step.inputPreview": "入力のプレビュー",
   "run.step.resultPreview": "結果のプレビュー",
   "selftest.running": "エージェントをテスト中：{total}件中{done}件",
+  "selftest.checking": "エージェントをテスト中：すべての質問が終わりました。回答を確認しています。",
   "selftest.runningName": "エージェントをテスト中",
   "run.time.s": "{n}秒",
   "run.time.ms": "{m}分{s}秒",

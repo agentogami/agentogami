@@ -76,6 +76,17 @@ def _read_them(payload) -> bool:
     return 'cases' in payload and set(payload.get('dropped') or ()) <= FINAL_DROPS
 
 
+def unanswerable_quotes(events, taken_out=frozenset()) -> list[str]:
+    """The client's sentences whose recorded question leaves a blank to fill in ("Is the [item] in stock?", from before the check of
+    blanks), oldest first: no answer can pass it, so its sentence has no test yet and the writer reads it once more. Not one a later
+    record tests, that the writer has read again (`again`), or whose question the client took out on its own card (`taken_out`, ids)."""
+    recorded = [case for payload in events for case in payload.get('cases') or () if case.get('quote')]
+    settled = {case['quote'] for case in recorded if writer.case_blank(case) is None}
+    settled |= {quote for payload in events if 'cases' in payload for quote in payload.get('again') or ()}
+    return list(dict.fromkeys(case['quote'] for case in recorded if writer.case_blank(case) and case['quote'] not in settled
+                              and digest(case) not in taken_out))
+
+
 def messages_read(events) -> int | None:
     """How many of the client's messages (oldest first) the writer has read for this workspace: `messages_read` of the
     newest record that read them (`_read_them`); 0 when records say so but none read them (a cap, no judge, an unusable reply, a
@@ -97,7 +108,7 @@ def recorded_cases(store, workspace_id, task=None) -> tuple[list[dict], str | No
     cases, seen = [], set()
     for payload in events:
         for case in payload.get('cases') or ():
-            if digest(case) not in seen:
+            if digest(case) not in seen and writer.case_blank(case) is None:   # never brought back with its blank
                 seen.add(digest(case))
                 cases.append(case)
     own = [payload for payload in events if task is not None and payload.get('task') == task]
@@ -161,8 +172,9 @@ class ClientRequestWriter:
         from agentogami.hosts.tried_values import tried_values
         return await tried_values(self.kernel, self.products, principal, workspace_id)
 
-    async def prepare(self, principal, workspace_id, run_id) -> tuple[str, float] | None:
-        """(the committed build's improvement task, the seconds the staging run has left), or None, with nothing recorded, while
+    async def prepare(self, principal, workspace_id, run_id, within=None) -> tuple[str, float] | None:
+        """(the committed build's improvement task, the seconds the staging run has left; `within`: the seconds the platform gives it
+        where no run asks, before the self-test it starts), or None, with nothing recorded, while
         nothing can pay for the writer yet. Review 1 (1): the task is made by the build's self-test admission, and a
         staging may not write it (a quality write's only control writes are its own run's, tests/hosts/test_quality_native's
         lost-response check), so before that admission the writer waits ("not yet") instead of recording a refusal."""
@@ -171,7 +183,7 @@ class ClientRequestWriter:
         from agentogami.hosts.task_schema import tasks
         from agentogami.kernel.policy import scope_of
         from agentogami.kernel.state.repositories import in_scope
-        if run_id is None:
+        if run_id is None and within is None:
             return None
         task = await committed_improvement_task(self.kernel, self.products, principal, workspace_id,
                                                 authority=self.kernel.composer._authority)
@@ -180,10 +192,10 @@ class ClientRequestWriter:
         async with self.kernel.host.units(scope_of(principal)) as uow:
             found = (await uow.session.execute(select(tasks.c.task_id).where(
                 *in_scope(tasks, uow.scope), tasks.c.task_id == task))).first()
-            run = await uow.runs.get(run_id)
+            run = None if within is not None else await uow.runs.get(run_id)
         if found is None:
             return None
-        return task, (run.scope.deadline - self.kernel.clock()).total_seconds()
+        return task, within if within is not None else (run.scope.deadline - self.kernel.clock()).total_seconds()
 
     async def tries(self, principal, task) -> tuple[int, int]:
         """(the writer's claims on `task` so far, each one governed request admitted and recorded; the claims it may make):
@@ -220,13 +232,24 @@ class ClientRequestWriter:
                 versions.c.state != 'approved'))).scalars().all())
         return [case for case, case_id in zip(cases, ids) if case_id not in gone]
 
+    async def taken_out(self, principal, workspace_id) -> frozenset[str]:
+        """The case versions the client took out of the test set on that question's own card (never those a build's card retired)."""
+        from sqlalchemy import select
+        from agentogami.capabilities.quality.tables import drafts
+        named = drafts.c.payload['args']['version_id'].astext
+        async with self.kernel.host.engine.connect() as conn:
+            return frozenset((await conn.execute(select(named).where(
+                drafts.c.client_id == principal.client_id, drafts.c.tenant_id == principal.tenant_id,
+                drafts.c.workspace_id == workspace_id, drafts.c.payload['args']['state'].astext.in_(('retired', 'quarantined')),
+                named.is_not(None)))).scalars().all())
+
     async def run(self, principal, task, child) -> str:
         """The one governed request, through the improvement host (`ImprovementHost.write_cases`, the one builder of critic runners)."""
         from agentogami.hosts.brain_improvement import ImprovementHost
         return await ImprovementHost(self.kernel, self.products, self.kernel.composer._authority).write_cases(principal, task, child)
 
     # the rule ------------------------------------------------------------------------------------------------------
-    async def ensure(self, principal, workspace_id, run_id=None) -> dict | None:
+    async def ensure(self, principal, workspace_id, run_id=None, *, within=None) -> dict | None:
         """The writer's record for the committed build, written now if there is none: at most one request per build, and none
         when the client's words are those of the last request (review 1 (5)) or the workspace holds MAX_LIVE_CASES live platform
         cases. None, with nothing recorded, when nothing can pay for it yet, the client has said nothing, or the request did not
@@ -238,7 +261,8 @@ class ClientRequestWriter:
         from agentogami.hosts.task_accounting import TaskUnresolvedWork
         from agentogami.kernel.gateway.errors import Fatal, Transient
         from pydantic_ai.exceptions import ContentFilterError
-        prepared = await self.prepare(principal, workspace_id, run_id)
+        prepared = await (self.prepare(principal, workspace_id, run_id) if within is None
+                          else self.prepare(principal, workspace_id, None, within))
         if prepared is None:
             return None
         task, left = prepared
@@ -256,17 +280,23 @@ class ClientRequestWriter:
                 return None   # nothing new from the client since the last request: the cases it has stay
             read = 0
         new = messages[read:]   # Only the messages new since the writer last read the client's words
-        if not writer.quotable(new):   # nothing new the client said could be quoted (a new document alone is not): no request
+        # A sentence whose question left a blank is read once more, before the new words (`unanswerable_quotes`)
+        again = unanswerable_quotes(events)
+        again = again and unanswerable_quotes(events, await self.taken_out(principal, workspace_id))
+        reread = tuple(dict.fromkeys(text for text in messages[:read] if any(writer.says(text, quote) for quote in again)))
+        asked = (*reread, *new)
+        if not writer.quotable(asked):   # nothing new the client said could be quoted (a new document alone is not): no request
             return None
         recorded = [case for payload in events for case in payload.get('cases') or ()]
-        room = MAX_LIVE_CASES - len(await self.live(principal, workspace_id, recorded))
+        answerable = [case for case in recorded if writer.case_blank(case) is None]
+        room = MAX_LIVE_CASES - len(await self.live(principal, workspace_id, answerable))
         timeout = min(WRITER_TIMEOUT_S, left - STAGING_MARGIN_S)
         if room <= 0 or timeout <= 0:
             return None
-        covered = [case['quote'] for case in recorded if case.get('quote')]
+        covered = [case['quote'] for case in answerable if case.get('quote')]
         # The workspace's first request may fill its room; a later one writes a few
         at_most = writer.FIRST_CASES if not recorded else writer.WRITER_CASES
-        brief = writer.brief_for(new, documents, covered=covered, at_most=at_most)
+        brief = writer.brief_for(asked, documents, covered=covered, at_most=at_most)
         if any(payload.get('words_sha256') == brief.evidence_sha256 and writer.DROPPED_MANY not in (payload.get('dropped') or ())
                for payload in events[-1:]):
             # The same unread words and documents as the last request are not asked again until the client says or gives
@@ -276,7 +306,8 @@ class ClientRequestWriter:
         # Beside their words only values for the questions, so none is left blank; which words are new is decided without them
         examples = await self.example_values(principal, workspace_id)
         # The messages read are those read before and those of `new` the writer's window held, never one past it
-        payload = {'task': task, 'words_sha256': brief.evidence_sha256, 'messages_read': read + writer.read_count(new)}
+        payload = {'task': task, 'words_sha256': brief.evidence_sha256, 'messages_read': read + max(0, writer.read_count(asked) - len(reread)),
+                   **({'again': again} if reread else {})}
         key = self._key(principal, workspace_id, task)
         tried, allowed = await self.tries(principal, task)
         if tried >= allowed:   # The build's claims for the writer are used; each was a paid, recorded request
@@ -285,7 +316,7 @@ class ClientRequestWriter:
         else:
             try:
                 raw = await asyncio.wait_for(self.run(principal, task, CriticChild(brief=writer.brief_for(
-                    new, documents, covered=covered, at_most=at_most, examples=examples), tools=())), timeout)
+                    asked, documents, covered=covered, at_most=at_most, examples=examples), tools=())), timeout)
             except GovernanceBypass:
                 raise
             except CriticBusy:
@@ -307,7 +338,7 @@ class ClientRequestWriter:
                 return self._not_yet(key, 'it did not finish')
             else:
                 from agentogami.hosts.quality_driver import host_probe_mode   # The deployment's mode decides what is dropped
-                cases, dropped = writer.read_reply(raw, new, documents, covered=covered, room=room, at_most=at_most,
+                cases, dropped = writer.read_reply(raw, asked, documents, covered=covered, room=room, at_most=at_most,
                                                    mode=host_probe_mode(getattr(self, 'kernel', None)))
                 payload.update(cases=cases, dropped=dropped)
         payload = json.loads(canonical(payload))

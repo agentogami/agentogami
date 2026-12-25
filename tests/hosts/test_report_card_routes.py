@@ -17,6 +17,7 @@ from agentogami.capabilities.quality.models import digest, normalize_case
 from agentogami.capabilities.quality.service import QualityService, version_key
 from agentogami.capabilities.quality.tables import evaluation_jobs, versions, workspaces
 from agentogami.contracts import NotFound, Principal, PrincipalKind
+from agentogami.hosts import report_card_routes
 from agentogami.hosts.auth import Authenticator
 from agentogami.hosts.product import ProductServices
 from agentogami.hosts.report_card_routes import report_card_router
@@ -159,6 +160,29 @@ def test_t0554a_an_answer_read_from_the_owned_run_is_shown_truncated(state_db, t
         by_name = {item['name']: item for item in (await get(app, f'/api/workspaces/{wid}/quality')).json()['report']['failures']}
         assert len(by_name['Q1 hard']['answer']) == 1500
         assert by_name['Q3 hard']['answer'] is None, 'a blank stored answer is not shown'
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
+def test_the_questions_that_passed_are_on_the_page_too_each_with_its_answer(state_db, tmp_path, monkeypatch):
+    """"See every question" of a test where all passed listed the client's sentences and no question and no answer."""
+    async def scenario(engine):
+        holder = {}
+        app, products, store, wid = rig(tmp_path, engine, answers=holder)
+        committed(monkeypatch, store, wid, None)
+        pins = Pins(scope=dict(client_id='c1', tenant_id='t1', workspace_id=wid, subject_id='u1'))
+        _, _, stored = await evaluate(engine, pins, V1, {1: 'failed', 2: 'indeterminate'})
+        rows = stored.report['cases']
+        holder.update({row['run_id']: 'The answer to ' + row['name'] for row in rows})
+        report = (await get(app, f'/api/workspaces/{wid}/quality')).json()['report']
+        good = [row for row in rows if row['result'] == 'passed']
+        assert [item['id'] for item in report['passed']] == [row['id'] for row in good] and len(good) == report['totals']['passed']
+        assert report['passed'][0] == {'id': good[0]['id'], 'name': good[0]['name'], 'source': good[0]['source'],
+                                       'answer': 'The answer to ' + good[0]['name']}
+        assert not {item['id'] for item in report['passed']} & {item['id'] for item in report['failures']}
+        monkeypatch.setattr(report_card_routes, 'MAX_PASSED_ANSWERS', 1)
+        cut = (await get(app, f'/api/workspaces/{wid}/quality')).json()['report']['passed']
+        assert len(cut) == len(good) and cut[0]['answer'] and cut[1]['answer'] is None, 'every question stays; the answers are bounded'
     state_db.run(scenario)
 
 

@@ -91,7 +91,7 @@ def judge(card, baseline_pins, best_net, best_full=None) -> Verdict:
         return dropped('not_comparable')
     if not raw['complete']:
         return dropped('incomplete')
-    if comparison['regressions'] > 0:
+    if comparison['regressions'] + comparison.get('stopped_running', 0) > 0:   # a question it made impossible to run is no gain
         return dropped('breaks_passing_case')
     if net <= best_net or (best_full is not None and full < best_full):
         return dropped('no_improvement')

@@ -4076,6 +4076,11 @@
       "additionalProperties": false,
       "description": "The committed build's latest final test in one line for Studio, from the engine's records (never the brain's words):\n`none` (no test of this build yet), `running` (one is admitted or running), `passed` (its stored report met every gate) or\n`issues` (its stored report is complete or final and some gate was missed); `passed` and `of` are that report's case counts.\n(proof round 2: \"0 of 17 passed\" for a test none of whose cases ran): `not_run` when no case of its stored report has a\nresult (`of` its cases, `passed` None, never a zero), or, with no report and none running, when the test world cannot build this\nversion at all (`of` None), so no self-test will come.",
       "properties": {
+        "due": {
+          "default": false,
+          "title": "Due",
+          "type": "boolean"
+        },
         "failed": {
           "anyOf": [
             {
@@ -6166,6 +6171,7 @@
         "test": {
           "$ref": "#/$defs/FinalTestView",
           "default": {
+            "due": false,
             "failed": null,
             "of": null,
             "passed": null,
@@ -7941,6 +7947,43 @@
       "title": "QualityOffPurpose",
       "type": "object"
     },
+    "QualityPassed": {
+      "additionalProperties": false,
+      "description": "A question that passed, with the answer the agent gave (None: not kept, or beyond MAX_PASSED_ANSWERS).",
+      "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "source"
+      ],
+      "title": "QualityPassed",
+      "type": "object"
+    },
     "QualityRecheck": {
       "additionalProperties": false,
       "description": "P116 (review item 2): the report is of a re-check after added knowledge: the added sources by name and how many cases whose\nlast result was a pass were not run again (the cases it ran are `totals.of`).",
@@ -8131,6 +8174,11 @@
           ],
           "title": "Net Passes"
         },
+        "not_compared": {
+          "default": 0,
+          "title": "Not Compared",
+          "type": "integer"
+        },
         "off_purpose": {
           "anyOf": [
             {
@@ -8146,6 +8194,21 @@
           "default": 0,
           "title": "Own Safety Withheld",
           "type": "integer"
+        },
+        "passed": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/QualityPassed"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Passed"
         },
         "phase": {
           "enum": [
@@ -9167,6 +9230,7 @@
         "test": {
           "$ref": "#/$defs/FinalTestView",
           "default": {
+            "due": false,
             "failed": null,
             "of": null,
             "passed": null,

@@ -190,6 +190,7 @@
   "run.step.inputPreview": "معاينة المُدخَل",
   "run.step.resultPreview": "معاينة النتيجة",
   "selftest.running": "جارٍ اختبار وكيلك: {done} من {total} حالة",
+  "selftest.checking": "جارٍ اختبار وكيلك: طُرحت كل الأسئلة. يجري الآن التحقق من الإجابات.",
   "selftest.runningName": "جارٍ اختبار وكيلك",
   "run.time.s": "{n} ث",
   "run.time.ms": "{m} د {s} ث",

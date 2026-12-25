@@ -515,6 +515,25 @@ test('a built agent never tested: the Tests panel offers "Test my agent first", 
   expect(state.posts).toEqual([]);
 });
 
+/** The build card promised a self-test and the platform starts it a few seconds after the build: the panel said "not tested yet" and offered
+ * to start one in that window. */
+for (const [lang, words, first] of [['en', 'The self-test is about to start by itself. You can go live now or wait for the result.', 'Test my agent first'],
+  ['fa', 'خودآزمایی به‌زودی خودبه‌خود آغاز می‌شود. می‌توانید همین حالا آن را فعال کنید یا منتظر نتیجه بمانید.', 'ابتدا دستیار مرا آزمایش کنید']] as const) {
+  test(`while the promised self-test is about to start, the Tests panel says so and offers no second start (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const state = await journeyHost(page, 'built');
+    moveTo(state, 'built');
+    state.review = { ...state.review, test: { state: 'none', passed: null, of: null, due: true }, gates: null };
+    await page.goto(`${design}?sheet=tests`);
+    await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+    const card = page.locator('#origami-sheet [data-card="golive"]').first();
+    await expect(card).toContainText(words);
+    await expect(page.getByRole('button', { name: first })).toHaveCount(0);
+    await expect(card.getByRole('button').first()).toBeEnabled();   // Go live stays open
+    if (process.env.SHOT_DIR) { mkdirSync(process.env.SHOT_DIR, { recursive: true }); await page.screenshot({ path: join(process.env.SHOT_DIR, `test-starting-panel-${lang}.png`) }); }
+  });
+}
+
 /** Final pass round 7: a never-tested version that went live, or was stopped after its Go live, showed in the Tests panel only the live
  * card, with no way to a first self-test. The Tests panel now says it was not tested and offers the same "Test my agent first". */
 for (const [name, live] of [['live', null], ['stopped', { status: 'stopped', can_start: true }]] as const) {

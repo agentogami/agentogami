@@ -75,6 +75,8 @@ class QualityEvaluationScan:
         self._tasks, self._failures = {}, {}
         self._wake_failures = {}   # RF-21: (task id, mark) -> the wakes that failed in this process (autopilot.wake_due)
         self._promise_refused = {}   # approval id -> why the start gate admitted no promised self-test (promised_test.start_due)
+        self.client_requests = None   # the platform's case writer (wiring.py), asked before a promised start too
+        self._renewals = {}   # approval id -> the renewal of the build's test questions before that start (set_renewal.renewed)
         self._reasons = {}   # P13: the last failure of each job's drive, as a fact for the status line and report card
         self._unexpected = set()   # The jobs whose reason above names an unexpected error (said as UNEXPECTED_STOP)
 
@@ -165,7 +167,7 @@ class QualityEvaluationScan:
         """The self-test a build card promised starts for each recent approved build nobody tested (hosts/promised_test.py). The
         scanner calls it after `continue_designers`, so a turn that may still test the build by itself comes first."""
         from agentogami.hosts.promised_test import start_due
-        return await start_due(self.kernel, self.products, self._promise_refused)
+        return await start_due(self.kernel, self.products, self._promise_refused, self._renewals)
 
     async def wake_on_feedback(self):
         """A live agent with new raised or flagged answers gets one designer turn of the platform, at most once a day
@@ -338,7 +340,7 @@ class QualityEvaluationScan:
 
     async def stop(self):
         """Cancel the drives still going and wait for them (the kernel is closing)."""
-        running = [task for task in self._tasks.values() if not task.done()]
+        running = [task for task in (*self._tasks.values(), *self._renewals.values()) if not task.done()]
         for task in running:
             task.cancel()
         await asyncio.gather(*running, return_exceptions=True)

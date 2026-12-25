@@ -223,10 +223,11 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
     {/* the questions this approval also retires: one approval for a change of mind, so each is named with his words */}
     {card.retires && <section className="build-part" aria-label={t('buildcard.retires')}>
       <h4>{t('buildcard.retires')}</h4>
-      <p>{t('buildcard.retires.lead', { n: card.retires.length })}</p>
+      {/* a question with a blank in it leaves for that reason, not for the new design */}
+      <p>{t(card.retires.some(item => item.blank) ? 'buildcard.retires.leadAny' : 'buildcard.retires.lead', { n: card.retires.length })}</p>
       <ul>{card.retires.map((item, index) => <li key={index}>
         <strong translate="no" dir="auto" className="bidi-auto">{item.question}</strong>
-        {item.quote && <>{' '}{t('buildcard.retires.from', { quote: item.quote })}</>}</li>)}</ul></section>}
+        {item.quote && <>{' '}{t('buildcard.retires.from', { quote: item.quote })}</>}{item.blank && <>{' '}{t('buildcard.retires.blank')}</>}</li>)}</ul></section>}
     {/* the conditions the designer assumed; in the manifest this approval binds, so a changed list is a new card */}
     {card.assumed && <section className="build-part" aria-label={t('buildcard.assumed')}>
       <h4>{t('buildcard.assumed')}</h4>

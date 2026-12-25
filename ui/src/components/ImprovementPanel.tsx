@@ -5,6 +5,7 @@ import type { RunningWork } from '../api/generated';
 import { readImprovement, readWeekly, readWeeklyAlerts, switchWeekly } from '../api/improvementClient';
 import { randomKey } from '../chat/api';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useQualityView } from './SelfTestState';
 import { VersionCard } from './VersionCard';
 import { money } from './money';
 import { Badge, Button } from './ui/primitives';
@@ -51,6 +52,8 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   const alerts = useQuery({ queryKey: ['improvement-alerts', revision, workspaceId], retry: false,
     queryFn: ({ signal }) => readWeeklyAlerts(workspaceId, signal) });
   const [asked, setAsked] = useState(false);
+  // the self-test the build card promised is about to start by itself: said here, and nothing else is offered meanwhile
+  const starting = useQualityView(workspaceId).data?.self_test_due === true;
   const weeklyKey = ['quality-weekly', revision, workspaceId] as const;
   const weekly = useQuery({ queryKey: weeklyKey, retry: false, queryFn: ({ signal }) => readWeekly(workspaceId, signal) });
   const [switching, setSwitching] = useState(false);
@@ -75,7 +78,7 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   // says and offers what the Go live card does for it (one sentence, "Test my agent first"), never a "Start improving" that cannot start
   const untested = decision.action === 'nothing' && reasonKey === 'quality.improve.reason.noSet';
   const testFirst = decision.action === 'evaluate_baseline' || untested;
-  const reason = running ? runningSentence(t, language, running) : untested ? t('review.built.untestedAsk') : reasonKey ? t(reasonKey) : decision.reason;
+  const reason = running ? runningSentence(t, language, running) : starting ? t('quality.improve.reason.starting') : untested ? t('review.built.untestedAsk') : reasonKey ? t(reasonKey) : decision.reason;
   const runningNote = running ? reason : null;
   const candidates = data.candidates ?? [];
   const label = testFirst ? t('quality.improve.testFirst') : t('quality.improve.start');
@@ -85,7 +88,7 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
     <h3>{t('quality.improve.title')}</h3>
     <p role="status" dir="auto" className="bidi-auto">{reason}</p>
     <div className="spec-review-actions">
-      <Button disabled={running !== null || !(testFirst || decision.action === 'start_improvement') || asked} onClick={ask}>{label}</Button>
+      <Button disabled={running !== null || starting || !(testFirst || decision.action === 'start_improvement') || asked} onClick={ask}>{label}</Button>
     </div>
     <p>{data.weekly_scheduled ? t('quality.improve.weekly') : t('quality.improve.noWeekly')}</p>
     {/* the offer is one weekly run of the approved set (at most the card's cap); with no approved set nothing is sized */}

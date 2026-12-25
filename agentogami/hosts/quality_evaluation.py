@@ -1139,8 +1139,9 @@ class _BoundEvaluation:
                 from agentogami.hosts.build_approval import NO_BUILD
                 raise QualityRefused('evaluation '+NO_BUILD,code='no_committed_build')
             from agentogami.hosts.build_task import current_fixture_pin, current_set_pin
+            from agentogami.hosts.current_set_cases import current_set_case_versions
             pinned=await current_set_pin(uow.session,scope)
-            if pinned is None:
+            if pinned is None or not await current_set_case_versions(uow.session,scope):   # or every question of it was taken out
                 raise QualityRefused('evaluation: the workspace has no approved test set that can be named exactly; '
                                      'publish one for the committed build first',code='no_test_set')
             world=await current_fixture_pin(uow.session,scope)

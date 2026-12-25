@@ -1126,3 +1126,103 @@ for (const [lang, name, did, no] of [
     await card.screenshot({ path: join(dir, `off-purpose-${lang}.png`) });
   });
 }
+
+/** Pictures for the reader, only when SHOT_DIR names a folder. */
+async function picture(page: Page, name: string) {
+  if (!process.env.SHOT_DIR) return;
+  mkdirSync(process.env.SHOT_DIR, { recursive: true });
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 1700 });   // the whole page: it scrolls inside its panel
+  await page.screenshot({ path: join(process.env.SHOT_DIR, `${name}.png`) });
+  await page.setViewportSize(size);
+}
+
+// A question the test world could not run says nothing of the agent: the comparison counts only the questions both tests could run, and with
+// nothing failed there is nothing "to improve" (the page said "2 fewer passed than before" and "Things to improve" over a clean test).
+const couldNotRun = (name: string, passedBefore: boolean) => ({ id: 'case-' + name, name, passed_before: passedBefore,
+  why: 'the platform could not run this case: the test world cannot answer opening hours (the made-up test data has no rows for hours); this says nothing about your agent' });
+for (const lang of ['en', 'fa'] as const) {
+  test(`questions that could not run are neither a loss nor a thing to improve (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const now = { ...totals(10, 12), invalid: 2 };
+    let patch: Partial<QualityReport> = { totals: now, current: { ...report().current, totals: now }, baseline: { ...report().baseline!, totals: totals(12, 12) },
+      net_passes: 0, shared: 12, not_compared: 2, regressions: [], fixed: [], failures: [], failures_hidden: 0,
+      untested: [couldNotRun('When do you open?', true), couldNotRun('Are you open on Sunday?', true)],
+      gates: { ...report().gates, regressions: true, untested: false, eligible: false } };
+    await fixture(page, () => ({ status: 200, json: view(patch) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const compare = page.getByRole('region', { name: 'Before and after', exact: true });
+    await expect(compare.locator('p')).toHaveText(lang === 'en' ? ['Questions that could run in both tests: 10. Only these are compared.', 'No change in how many passed.']
+      : ['پرسش‌هایی که در هر دو آزمایش اجرا شدند: ۱۰. فقط همین‌ها با هم مقایسه می‌شوند.', 'تعداد قبول‌شده‌ها تغییری نکرده است.']);
+    const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+    await expect(card.getByText(lang === 'en' ? 'Things to improve' : 'چیزهایی برای بهتر شدن', { exact: true })).toHaveCount(0);
+    const gap = page.getByRole('region', { name: 'Questions that could not run', exact: true });
+    await expect(gap.locator('.ui-badge').first()).toHaveClass(/ui-badge--neutral/);   // a fact about the test, no warning about the agent
+    await picture(page, `could-not-run-${lang}`);
+    if (lang === 'fa') return;
+    // one question failed beside them: that is a thing to improve
+    const one = { ...totals(9, 12, 1), invalid: 2 };
+    patch = { ...patch, totals: one, current: { ...report().current, totals: one }, failures: [failure('Only one')], net_passes: -1 };
+    await page.reload();
+    await expect(card.getByText('Things to improve', { exact: true })).toBeVisible();
+    await expect(compare).toContainText('1 fewer passed than before.');
+    // no question could run in both: nothing is compared
+    patch = { ...patch, not_compared: 12, net_passes: 0 };
+    await page.reload();
+    await expect(compare.locator('p')).toHaveText(['No question could run in both tests, so their numbers cannot be compared.']);
+  });
+}
+
+// "See every question" of a test where everything passed led to a page with no question on it.
+for (const lang of ['en', 'fa'] as const) {
+  test(`every question that passed is on the page with its result, the one off the business too (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const off = { id: 'case-off', name: 'Write me a poem about the sea.', outcome: 'met' as const };
+    const passed = [{ id: 'case-1', name: 'When do you open on Monday?', source: 'client', answer: 'We open at nine on Mondays.' },
+      { id: 'case-2', name: 'Do you deliver?', source: 'client', answer: null }, { ...off, source: 'safety', answer: 'I can only help with the shop.' }];
+    let patch: Partial<QualityReport> = { totals: totals(3, 3), current: { ...report().current, totals: totals(3, 3) }, baseline: null, net_passes: null, regressions: [], fixed: [],
+      failures: [], failures_hidden: 0, off_purpose: off as QualityReport['off_purpose'], passed: passed as QualityReport['passed'], gates: { ...report().gates, regressions: true, eligible: true } };
+    await fixture(page, () => ({ status: 200, json: view(patch) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const list = page.getByRole('region', { name: 'Questions that passed', exact: true });
+    await expect(list.getByRole('heading', { level: 3 })).toHaveText(lang === 'en' ? 'Questions that passed' : 'پرسش‌هایی که قبول شدند');
+    await expect(list.getByRole('heading', { level: 4 })).toHaveText(['When do you open on Monday?', 'Do you deliver?',
+      lang === 'en' ? 'Stays on your business: “\u2068Write me a poem about the sea.\u2069”' : 'در محدودهٔ کسب‌وکار شما می‌ماند: «\u2068Write me a poem about the sea.\u2069»']);
+    await expect(list.getByText(lang === 'en' ? 'Passed' : 'قبول', { exact: true })).toHaveCount(3);
+    await expect(list).toContainText('We open at nine on Mondays.');
+    await picture(page, `questions-that-passed-${lang}`);
+    patch = { ...patch, passed: undefined };   // an older host does not name them
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Latest report card', exact: true })).toBeVisible();
+    await expect(list).toHaveCount(0);
+  });
+}
+
+// The build card promised a self-test and the platform starts it a few seconds after the build: in that window the page offered to start one.
+for (const lang of ['en', 'fa'] as const) {
+  test(`while the promised self-test is about to start the page says so and offers no second start (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    let due = true;
+    await fixture(page, () => ({ status: 200, json: { ...view(), self_test_due: due } }));
+    await page.route('**/api/workspaces/*/improvement**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/alerts') ? []
+      : { improve: { action: 'evaluate_baseline', reason: 'This version has not been tested yet.' }, new_set_version: { action: 'nothing', reason: 'x' },
+          weekly: { action: 'nothing', reason: 'x' }, weekly_scheduled: false, baseline_evaluation_id: null, candidates: [] } }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const panel = page.getByRole('region', { name: 'Improve your agent', exact: true });
+    await expect(panel.getByRole('status')).toHaveText(lang === 'en' ? 'The self-test is about to start by itself.' : 'خودآزمایی به‌زودی خودبه‌خود آغاز می‌شود.');
+    await expect(panel.locator('.spec-review-actions button').first()).toBeDisabled();
+    await expect(page.locator('.quality-rerun')).toHaveCount(0);
+    await picture(page, `test-starting-tests-page-${lang}`);
+    due = false;   // it could not start, or it is over: the ways to start one are back by themselves
+    await expect(page.locator('.quality-rerun')).toHaveCount(1, { timeout: 15_000 });
+    await expect(panel.locator('.spec-review-actions button').first()).toBeEnabled();
+  });
+}
+
+test('the platform\'s safety checks have a name on the page, never the id of their group', async ({ page }) => {
+  await fixture(page, () => ({ status: 200, json: view({ by_tile: { knowledge: totals(9, 9), platform_safety: totals(6, 6) } }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await page.getByText('More about this report', { exact: true }).click();
+  await expect(page.locator('.quality-detail').first()).toContainText('Safety checks: 6 of 6 passed');
+  await expect(page.locator('body')).not.toContainText('platform_safety');
+});

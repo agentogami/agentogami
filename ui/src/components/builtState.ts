@@ -6,8 +6,9 @@ import type { MessageKey } from '../i18n';
  * `improving` while the designer prepares a new version (the design or the build is out of date), `changed` when it is not working and
  * the change is not built, else the test's own state, with
  * `none` (no test of this build yet) read as `untested` once the designer is not working, and as `finishing` while it is working or not
- * known: a first build does not start a test by itself, so the card never says one is running unless the host's own state says so. */
-export type BuiltState = 'testing' | 'issues' | 'passed' | 'improving' | 'changed' | 'not_run' | 'untested' | 'finishing';
+ * known: a first build does not start a test by itself, so the card never says one is running unless the host's own state says so.
+ * `starting`: the build card promised a self-test and the platform is about to start it (the host's `due`); nothing offers a second one. */
+export type BuiltState = 'testing' | 'issues' | 'passed' | 'improving' | 'changed' | 'not_run' | 'untested' | 'finishing' | 'starting';
 
 export function builtState(card: ReviewCard, designerWorking: boolean | null = null): BuiltState {
   // the designer works on the built version by itself now (the host's run rows, `improving`)
@@ -16,11 +17,11 @@ export function builtState(card: ReviewCard, designerWorking: boolean | null = n
   // or its turn over, leaves a change that no version carries yet
   if (card.phases.some(item => (item.phase === 'design' || item.phase === 'build') && item.status === 'out_of_date'))
     return designerWorking === false ? 'changed' : 'improving';
-  const { state } = testOf(card);
+  const { state, due } = testOf(card);
   // No test state yet. A running test has its own state (`running`), so nothing is being tested here. While the designer is working (or
   // its state is not known: an older host, a read not answered yet) only the build is known: it is finishing its turn. Once it waits for
   // the person or has finished with none, nothing is being tested: said as it is.
-  if (state === 'none') return designerWorking === false ? 'untested' : 'finishing';
+  if (state === 'none') return due && designerWorking !== true ? 'starting' : designerWorking === false ? 'untested' : 'finishing';
   return state === 'running' ? 'testing' : state;
 }
 

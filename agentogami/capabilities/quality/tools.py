@@ -244,10 +244,10 @@ def _named_sha(kind,args):
 async def _no_blanks(publication,action):
     """Refuse a set whose question leaves a blank to fill in (`client_requests.blank_in`): the agent could only ask back what it means,
     and an agent that works would be graded as failing. The refusal names values the client's systems answered."""
-    from .client_requests import blank_in
+    from .client_requests import case_blank
     payload = (getattr(getattr(action,'prepared',None),'args',None) or {}).get('payload') or {}
     found = [(index,blank) for index,case in enumerate(payload.get('cases') or ())
-             for blank in [next(filter(None,map(blank_in,(case.get('input'),*(case.get('turns') or ())))),None)] if blank]
+             for blank in [case_blank(case)] if blank]
     if not found:
         return
     reader = getattr(publication,'tried_values',None)

@@ -1178,6 +1178,24 @@ class _KernelBuildDestination(BrainBuildDestination):
                 f"spec_hash {spec_hash} is not the current proposal. The current proposal's hash is {current} (the "
                 f"last propose_spec result). Call brain.build_agent again with spec_hash={current}.")
 
+    def _blank_tests(self, named):
+        """The questions of the current test set nobody can answer (`build_retire.unanswerable_tests`), which the platform puts on the
+        card beside the ones the Brain `named`. They never hold a build: what cannot be read is not listed."""
+        from agentogami.hosts.build_retire import unanswerable_tests
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if self._loop is None or running is self._loop:
+            return []
+        try:
+            found = asyncio.run_coroutine_threadsafe(
+                unanswerable_tests(self.routes.units, self.principal, self.workspace_id), self._loop).result(timeout=10)
+            return self._retires([item for item in found if item not in named])
+        except Exception as error:   # noqa: BLE001 - the questions stay in the set; the build goes on
+            logging.getLogger(__name__).warning("the test questions with a blank were not listed (%s)", type(error).__name__)
+            return []
+
     def _retires(self, ids):
         """The test questions this build retires (`build_retire.listed_tests`), read like `_published_cases`; an id that is no such
         question, or a read that is not possible from here, refuses the call before any card."""
@@ -1199,6 +1217,7 @@ class _KernelBuildDestination(BrainBuildDestination):
     def preconditions(self, workspace_id, spec_hash=None, retire_tests=()):
         from agentogami.buildspec_schema import BuildSpecError
         retires = self._retires(retire_tests)
+        blank = [] if spec_hash is None else self._blank_tests(retire_tests)
         with self.store.writer(self.workspace_id):
             self.products.owned(self.principal, workspace_id)
             status = self._status(workspace_id)
@@ -1223,6 +1242,7 @@ class _KernelBuildDestination(BrainBuildDestination):
                     refusal = PreparationRefused(untried_refusal(items, folded))
                     refusal.code = UNTRIED
                     raise refusal
+                retires = [*retires, *blank]
             found = {"expected_spec_version": status.get("spec_current"),
                 "expected_agent_id": status.get("client_agent_id"),
                 "expected_spec_ref": status.get("spec_ref"), "build_manifest": manifest,
@@ -1290,7 +1310,7 @@ class _KernelBuildDestination(BrainBuildDestination):
             at_once = [item["name"] for item in actions if item["runs"] == "at_once"]
             called = tool_names(manifest, self.client.root)
             before = at_once_before(committed, self.client.root, called)
-            retires = [{"question": item["question"], "quote": item["quote"]} for item in preconditions.get("retires") or ()]
+            retires = [{key: item[key] for key in ("question", "quote", "blank") if key in item} for item in preconditions.get("retires") or ()]
             card = {**_own_words(self, build_card(manifest)), **({"retires": retires} if retires else {}), **({"actions": actions} if actions else {}),
                     "changes": build_changes(committed, manifest, (before, at_once),
                                              connection_changes(committed, manifest, self.client.root)),
@@ -1352,7 +1372,8 @@ class _KernelBuildDestination(BrainBuildDestination):
                     expected["build_manifest"], self.client.root)):
                 raise WorkspaceError("an action that goes through at once is confirmed only by the client's approval of the build card")
             # The test questions it retires: only those the client read on this card, unchanged since; no card, no retirement
-            if args.retire_tests or expected.get("retires"):
+            # (those the Brain named; a question with a blank that the platform listed holds no build: `_blank_tests`)
+            if args.retire_tests or any(not item.get("blank") for item in expected.get("retires") or ()):
                 from agentogami.hosts.build_retire import CHANGED, ONLY_ON_THE_CARD
                 if action.approval_id is None:
                     raise WorkspaceError(ONLY_ON_THE_CARD)
@@ -1360,7 +1381,8 @@ class _KernelBuildDestination(BrainBuildDestination):
                     now = self._retires(args.retire_tests)
                 except PreparationRefused:
                     now = None
-                if now is None or now != expected.get("retires"):
+                if now is None or now != [item for item in expected.get("retires") or ()
+                                          if item["version_id"] in args.retire_tests or not item.get("blank")]:
                     raise WorkspaceError(CHANGED)
             if (status.get("spec_current"), status.get("client_agent_id"), status.get("spec_ref")) != (
                     expected["expected_spec_version"], expected["expected_agent_id"], expected["expected_spec_ref"]):
@@ -1503,9 +1525,10 @@ class _KernelBuildDestination(BrainBuildDestination):
                 await self._improvement_task(action, receipt)
         except Exception as error:
             logging.getLogger(__name__).warning("build card projections not recorded (%s)", type(error).__name__)
-        if not listed:
-            return receipt
-        return {**receipt, "retired_tests" if retired else "tests_not_retired": [item["question"] for item in listed]}
+        from agentogami.hosts.build_retire import BLANK_NOTE
+        named, blank = ([item["question"] for item in listed if bool(item.get("blank")) is kind] for kind in (False, True))
+        return {**receipt, **({"retired_tests" if retired else "tests_not_retired": named} if named else {}),
+                **({"retired_unanswerable_tests": {"questions": blank, "note": BLANK_NOTE}} if blank and retired else {})}
 
     async def _retire(self, action, listed):
         """Retire the test questions of the owner's approved card, in one unit of the quality tables' own writer; a failure leaves them

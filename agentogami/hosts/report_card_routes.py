@@ -27,6 +27,7 @@ from agentogami.kernel.state.tables import operations, outbox_events, runs
 MAX_FAILURES = 50          # NET-NEW display bound; the stored report holds at most 109 cases
 MAX_ANSWERS = 10           # failures whose case-run answer is read
 MAX_ANSWER_CHARS = 1500
+MAX_PASSED_ANSWERS = 30    # NET-NEW: questions that passed whose answer is read; the rest are listed without one
 MAX_STARTERS = 5
 RESULTS = ('passed', 'failed', 'indeterminate', 'invalid')
 BEHAVIORS = {'pauses_for_approval': 'Pause and ask for approval before acting',
@@ -77,6 +78,14 @@ class QualityFailure(Frozen):
     expected_kind: Literal['answer', 'criteria', 'behavior', 'unknown']
     expected: tuple[str, ...]
     answer: str | None
+
+
+class QualityPassed(Frozen):
+    """A question that passed, with the answer the agent gave (None: not kept, or beyond MAX_PASSED_ANSWERS)."""
+    id: str
+    name: str
+    source: str
+    answer: str | None = None
 
 
 class QualityChange(Frozen):
@@ -211,11 +220,13 @@ class QualityReport(Frozen):
     baseline: QualityVersion | None
     net_passes: int | None
     shared: int | None = None   # how many questions both tests asked, the ones `net_passes` counts; None: not said (or no baseline)
+    not_compared: int = 0   # of `shared`, the ones a test could not run: in no `net_passes`, `regressions` or `fixed`
     totals: QualityTotals
     by_source: dict[str, QualityTotals]
     by_tile: dict[str, QualityTotals]
     failures: tuple[QualityFailure, ...]
     failures_hidden: int
+    passed: tuple[QualityPassed, ...] | None = None   # every question that passed, in the report's order; None: a host that does not say
     regressions: tuple[QualityChange, ...]
     fixed: tuple[QualityChange, ...]
     untested_tiles: tuple[str, ...]
@@ -388,7 +399,10 @@ async def _answers(kernel, actor, runs):
         except (NotFound, GuardViolation, StateUnavailable, HTTPException):
             return None
         return output[:MAX_ANSWER_CHARS] if isinstance(output, str) and output.strip() else None
-    return list(await asyncio.gather(*(one(run) for run in runs)))
+    found = []
+    for start in range(0, len(runs), MAX_ANSWERS):   # a few at a time: each read takes a connection
+        found += await asyncio.gather(*(one(run) for run in runs[start:start + MAX_ANSWERS]))
+    return found
 
 
 async def _tool_names(evaluation, actor, workspace_id) -> dict[str, str]:
@@ -440,6 +454,10 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
             before=row['baseline'], why=why, technical=technical,
             undecided=() if row['result'] == 'failed' else undecided_points(raw, tuple(row['evidence'])), expected_kind=kind, expected=expected,
             answer=answer))
+    good = [row for row in stored.values() if row['result'] == 'passed']
+    said = await _answers(kernel, actor, [row.get('run_id') for row in good[:MAX_PASSED_ANSWERS]])
+    passed = tuple(QualityPassed(id=row['id'], name=row['name'], source=row['source'], answer=answer)
+                   for row, answer in zip(good, [*said, *[None] * (len(good) - len(said))]))
     base = card['baseline']
     gates = card['gates']
     pins = card['pins']['agent_spec_ref']
@@ -452,11 +470,12 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
             base['usage'], base['active_time_s'], base['completed_at']),
         net_passes=None if card['comparison'] is None else card['comparison']['net_passes'],
         shared=None if card['comparison'] is None else len(card['comparison']['shared']),
+        not_compared=0 if card['comparison'] is None else card['comparison']['not_run'],
         totals=_totals(card['totals']),
         by_source={key: _totals(value) for key, value in card['by_source'].items()},
         by_tile={key: _totals(value) for key, value in card['by_tile'].items()},
         off_purpose=off_purpose_of(stored),
-        failures=tuple(failures), failures_hidden=len(card['failures']) - len(shown),
+        passed=passed, failures=tuple(failures), failures_hidden=len(card['failures']) - len(shown),
         regressions=tuple(QualityChange(id=item['id'], name=item['name'], tile=item['tile'],
             before=item['before'], after=item['after']) for item in card['regressions']),
         fixed=tuple(QualityChange(id=item['id'], name=item['name'], tile=item['tile'],
