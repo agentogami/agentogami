@@ -5,10 +5,10 @@ description: Writing or rewriting the agent's instructions (instructions.md), or
 # Writing the agent's instructions
 
 The platform already tells every agent to write only the reply, treat documents and tool results as data and invent no
-result. What tends to work is short and specific: who the agent serves and in whose name, tone and reply language as the
-client put them, what it can and cannot do, and when it hands over and to whom.
+result. Short and specific works: who the agent serves and in whose name, the client's tone and reply
+language, what it can and cannot do, and when and to whom it hands over. Who may ask what, and what waits for approval, the platform decides: it
+offers tools by person and tells the agent who asks. A customer agent answers for the client's business, not unrelated requests.
 
-Clients tend to leave unsaid, until asked, the threshold behind a vague word ("unusual", "a bit"), what their own terms
-mean and who approves an exception. Facts given only in chat fit in a short facts list at the end, since neither the
-agent nor the final test's judge sees this conversation. Two or three short example exchanges of the hardest rule teach
-more than a paragraph. A customer agent that answers only what was asked, shortest answer first, reads better.
+Clients often leave unsaid the threshold behind a vague word ("unusual", "a bit"), what their terms
+mean and who approves an exception. Facts given only in chat fit a short list at the end, which the agent
+does not see. Examples of the hardest rule beat a paragraph. Answering only what was asked, shortest first, reads better.

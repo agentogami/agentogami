@@ -267,6 +267,7 @@
   "card.test.askFix": "Ask Brain to fix",
   "card.test.askFixPrompt": "Please review the missed self-test questions and update the agent to handle them.",
   "console.resetChat": "Reset chat",
+  "console.newChat": "Your next message starts a new chat. The agent does not know the messages above.",
   "approval.args.region": "Action parameters",
   "connect.mcp.download": "Download .mcp.json",
   "studio.chooseCsvColumns": "Choose CSV columns",

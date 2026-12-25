@@ -266,6 +266,7 @@
   "card.test.askFix": "از مغز بخواهید برطرف کند",
   "card.test.askFixPrompt": "لطفاً پرسش‌های ناموفق خودآزمایی را بررسی کن و دستیار را طوری به‌روزرسانی کن که به آن‌ها درست پاسخ دهد.",
   "console.resetChat": "شروع گفتگوی تازه",
+  "console.newChat": "پیام بعدی شما گفتگوی تازه‌ای را شروع می‌کند. دستیار پیام‌های بالا را نمی‌داند.",
   "approval.args.region": "پارامترهای کار",
   "connect.mcp.download": "دانلود .mcp.json",
   "studio.chooseCsvColumns": "انتخاب ستون‌های CSV",

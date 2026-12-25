@@ -260,6 +260,7 @@
   "card.test.askFix": "Brainに修正を依頼",
   "card.test.askFixPrompt": "セルフテストで正解できなかった質問を確認して、それらに対応できるようにエージェントを更新してください。",
   "console.resetChat": "チャットをリセット",
+  "console.newChat": "次のメッセージから新しいチャットが始まります。エージェントは上のメッセージを知りません。",
   "approval.args.region": "アクションのパラメーター",
   "connect.mcp.download": ".mcp.jsonをダウンロード",
   "studio.chooseCsvColumns": "CSVの列を選択",
