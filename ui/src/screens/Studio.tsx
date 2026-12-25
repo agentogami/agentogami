@@ -215,13 +215,15 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const newest = history.data?.latestRunId ?? '';
   const hadOnScreen = useRef(new Set<string>());
   useEffect(() => {
+    if (runId) hadOnScreen.current.add(runId);   // also while the conversation is being read: a person who goes Back in that moment stays there
     if (!newest || !historyReady) return;
     if (newest !== runId) {
-      if (terminalRun !== runId || (!following && hadOnScreen.current.has(newest))) return;
+      // the platform's own start of a self-test leaves the conversation when it ends: the turn before it comes back
+      const gone = following && !history.data?.messages.some(message => message.id.startsWith(`${runId}:`));
+      if (terminalRun !== runId || (hadOnScreen.current.has(newest) && !gone)) return;
       setFollowed({ over: named, run: newest });
     }
-    hadOnScreen.current.add(newest);
-  }, [newest, historyReady, runId, terminalRun, following, named]);
+  }, [newest, historyReady, runId, terminalRun, named, following, history.data]);
   const [endedHere, setEndedHere] = useState('');   // the turn that ended while this page was open
   const blueprint = useBlueprint(workspaceId, endedHere);
   const blueprintChanges = useBlueprintChanges(blueprint.data);

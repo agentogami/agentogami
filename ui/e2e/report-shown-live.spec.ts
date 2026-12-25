@@ -360,6 +360,7 @@ test('the person goes on after the report, and Back still opens the earlier turn
   await page.goBack();
   await expect(page).toHaveURL(/brain_run=run-said-0/);
   await expect.poll(() => host.readsOf('/brain/runs/run-said-0') + host.readsOf('/brain/runs/run-report')).toBeGreaterThan(0);
+  await page.waitForTimeout(3000);   // also once the earlier turn and the conversation are read
   expect(host.readsOf('/brain/runs/run-said-1'), 'the newest turn does not take the page back').toBe(0);
   expect(host.sent).toEqual(['Thank you.', 'Fix it.']);
 });
