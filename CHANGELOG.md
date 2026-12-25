@@ -6,8 +6,9 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
-- Fix: the self-test's checker no longer calls it an invented rule when the agent points to a contact its sources name or says an approved
-  rule in more general words, and an answer that says "I couldn't check" has not done what the client asked for.
+- Fix: the self-test's checker no longer fails an answer for sending a visitor to the contact the agent was given, for saying an approved
+  rule in other words, or for "that depends on the repair". An invented contact, price, person or time limit still fails. An answer that
+  says "I couldn't check" has not done what the client asked for.
 - Fix: a request in the client's own words is no longer reported as met by an answer that could not look. When the self-test's made-up data
   could not answer the one lookup the question needs, an honest "I could not check" was graded as passed and shown as "met"; the question
   is now one that the test could not run.
