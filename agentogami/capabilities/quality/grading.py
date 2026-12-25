@@ -1031,7 +1031,7 @@ def prepare_judge(case, observed: RunEvidence, *, settings: SetSettings,
     (each turn run's saved answer, where the run's end placed a reply tool's text; the host reads them). They are untrusted data
     beside `answer` (EARLIER_NOTE); a case of one turn has none and its request is byte for byte as before.
     `client_messages` are what the person typed to the designer before the test started (the host reads them,
-    `hosts/quality_judge.QualityJudgeStarter._client_messages`), at most CLIENT_MESSAGES_CHARS in all, never cut: untrusted data
+    `hosts/quality_judge.QualityJudgeStarter._client_messages`), at most CLIENT_MESSAGES_CHARS in all, never cut here: untrusted data
     for the platform criteria (CLIENT_MESSAGES_NOTE), so only with the agent's instructions, and the first thing left out when
     the request is too large.
     `approved_assumptions` are the assumptions listed on the card of the build the client approved, read by the host from that approval
