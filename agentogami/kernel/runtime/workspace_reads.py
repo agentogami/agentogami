@@ -7,9 +7,11 @@ imports, file receipts, table writes, or authority from a session spelling.
 import hashlib
 import json
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from pydantic import ValidationError
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, select, union_all
 
 from agentogami.contracts import TERMINAL_RUN_STATUSES, GuardViolation, NotFound
 from agentogami.kernel.policy import scope_of
@@ -363,6 +365,55 @@ async def check_workspace_history(uow, principal, session_id, run_id, workspace,
             raise GuardViolation("workspace contributing history has another attribution")
 
 
+_PAGE_READ: ContextVar[dict | None] = ContextVar("workspace_page_read", default=None)
+
+
+@contextmanager
+def one_page_read():
+    """Until the block ends, `associated_workspace_runs` finds and verifies the runs of one workspace for one person once.
+
+    One request of the agent's page (the status line, the review card) shows a dozen facts, and each asked again which runs belong to
+    the workspace. For a request that only reads: what it found is dropped with the request, so the next one checks everything anew."""
+    if _PAGE_READ.get() is not None:
+        yield   # part of a larger page read
+        return
+    token = _PAGE_READ.set({})
+    try:
+        yield
+    finally:
+        _PAGE_READ.reset(token)
+
+
+@contextmanager
+def outside_page_read():
+    """For a step inside a page read that may write: `associated_workspace_runs` asks the database each time, as for any write."""
+    token = _PAGE_READ.set(None)
+    try:
+        yield
+    finally:
+        _PAGE_READ.reset(token)
+
+
+def _root_candidates(uow, owner, workspace_ids):
+    """`owner`'s root runs in the designer conversation of one of these workspaces, or whose admission names one of them.
+
+    It starts from the few rows that name a workspace (two index reads), not from every run the person ever made."""
+    runs, events, erased = tables.runs, tables.outbox_events, tables.erased_runs
+    named = union_all(
+        select(runs.c.run_id).where(*in_scope(runs, uow.scope), runs.c.session_id.in_([f"brain:{each}" for each in workspace_ids])),
+        select(events.c.run_id).where(*in_scope(events, uow.scope), events.c.type == "run.admitted",
+                                      tables.admitted_workspace_id.in_(workspace_ids)))
+    return select(runs).where(
+        *in_scope(runs, uow.scope), runs.c.run_id.in_(named), runs.c.principal["subject_id"].astext == owner,
+        # S8: a run of a workspace whose retirement committed has its receipt from that COMMIT on; its payload
+        # rows may still wait for their purge, and no reader may associate them with the workspace meanwhile.
+        ~exists(select(erased.c.run_id).where(
+            erased.c.client_id == runs.c.client_id, erased.c.tenant_id == runs.c.tenant_id,
+            erased.c.run_id == runs.c.run_id)),
+        runs.c.parent_run_id.is_(None), runs.c.root_run_id == runs.c.run_id,
+    ).order_by(runs.c.created_at, runs.c.run_id)
+
+
 async def associated_workspace_runs(uow, actor, workspace_id, *, subject_id=None, source_session=None, reads=None):
     """Canonical attributed roots shared by transcript and admin usage reads.
 
@@ -379,35 +430,27 @@ async def associated_workspace_runs(uow, actor, workspace_id, *, subject_id=None
     owner = actor.subject_id if subject_id is None else subject_id
     if owner != actor.subject_id and OPERATOR_SCOPE not in actor.scopes:
         raise NotFound("no workspace transcript")
-    runs, events = tables.runs, tables.outbox_events
-    erased = tables.erased_runs
-    candidates = (await uow.session.execute(select(runs).where(
-        *in_scope(runs, uow.scope), runs.c.principal["subject_id"].astext == owner,
-        # S8: a run of a workspace whose retirement committed has its receipt from that COMMIT on; its payload
-        # rows may still wait for their purge, and no reader may associate them with the workspace meanwhile.
-        ~exists(select(erased.c.run_id).where(
-            erased.c.client_id == runs.c.client_id, erased.c.tenant_id == runs.c.tenant_id,
-            erased.c.run_id == runs.c.run_id)),
-        runs.c.parent_run_id.is_(None), runs.c.root_run_id == runs.c.run_id,
-        or_(runs.c.session_id == f"brain:{workspace_id}", exists(select(events.c.event_id).where(
-            *in_scope(events, uow.scope), events.c.run_id == runs.c.run_id,
-            events.c.type == "run.admitted", events.c.payload["workspace"]["workspace_id"].astext == workspace_id,
-        ))),
-    ).order_by(runs.c.created_at, runs.c.run_id))).mappings().all()
-    associated = []
-    await prime_reads(uow, reads, {row["session_id"] for row in candidates})
-    for row in candidates:
-        run = run_from_row(row)
-        if subject_id is None and run.principal.kind != actor.kind:
-            raise NotFound("no owned workspace source")
-        sources = set()
-        binding = await verified_workspace(uow, run, source_sessions=sources, reads=reads)
-        if binding is not None and binding.workspace_id == workspace_id:
-            if source_session is not None:
-                if not _matches_source_session(sources, source_session):
-                    continue
-            associated.append((run, binding))
-    return associated
+    page = _PAGE_READ.get()
+    key = (uow.scope, actor.client_id, actor.tenant_id, actor.subject_id, actor.kind, subject_id, workspace_id)
+    if page is not None and key in page:
+        verified, known = page[key]
+        reads.update(known)
+    else:
+        candidates = (await uow.session.execute(_root_candidates(uow, owner, [workspace_id]))).mappings().all()
+        verified = []
+        await prime_reads(uow, reads, {row["session_id"] for row in candidates})
+        for row in candidates:
+            run = run_from_row(row)
+            if subject_id is None and run.principal.kind != actor.kind:
+                raise NotFound("no owned workspace source")
+            sources = set()
+            binding = await verified_workspace(uow, run, source_sessions=sources, reads=reads)
+            if binding is not None and binding.workspace_id == workspace_id:
+                verified.append((run, binding, frozenset(sources)))
+        if page is not None:
+            page[key] = (verified, dict(reads))
+    return [(run, binding) for run, binding, sources in verified
+            if source_session is None or _matches_source_session(sources, source_session)]
 
 
 async def associated_workspaces_runs(uow, actor, workspace_ids, *, reads=None):
@@ -423,22 +466,11 @@ async def associated_workspaces_runs(uow, actor, workspace_ids, *, reads=None):
     wanted = list(dict.fromkeys(workspace_ids))
     if not wanted:
         return {}
-    runs, events, erased = tables.runs, tables.outbox_events, tables.erased_runs
-    named_in_event = events.c.payload["workspace"]["workspace_id"].astext
-    candidates = (await uow.session.execute(select(runs).where(
-        *in_scope(runs, uow.scope), runs.c.principal["subject_id"].astext == actor.subject_id,
-        ~exists(select(erased.c.run_id).where(
-            erased.c.client_id == runs.c.client_id, erased.c.tenant_id == runs.c.tenant_id,
-            erased.c.run_id == runs.c.run_id)),
-        runs.c.parent_run_id.is_(None), runs.c.root_run_id == runs.c.run_id,
-        or_(runs.c.session_id.in_([f"brain:{workspace_id}" for workspace_id in wanted]), exists(select(events.c.event_id).where(
-            *in_scope(events, uow.scope), events.c.run_id == runs.c.run_id,
-            events.c.type == "run.admitted", named_in_event.in_(wanted),
-        ))),
-    ).order_by(runs.c.created_at, runs.c.run_id))).mappings().all()
+    events = tables.outbox_events
+    candidates = (await uow.session.execute(_root_candidates(uow, actor.subject_id, wanted))).mappings().all()
     named = {}
     if candidates:
-        for run_id, workspace_id in (await uow.session.execute(select(events.c.run_id, named_in_event).where(
+        for run_id, workspace_id in (await uow.session.execute(select(events.c.run_id, tables.admitted_workspace_id).where(
                 *in_scope(events, uow.scope), events.c.run_id.in_([row["run_id"] for row in candidates]),
                 events.c.type == "run.admitted"))).all():
             named.setdefault(run_id, set()).add(workspace_id)
