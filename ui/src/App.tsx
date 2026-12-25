@@ -1,7 +1,7 @@
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { getApiAuthRevision, savedTokenDroppedEvent, setRefusalWords } from './api/client';
+import { getApiAuthRevision, savedTokenDroppedEvent, setRefusalWords, subscribeWrites } from './api/client';
 import { homeClient } from './api/homeClient';
 import { useApiAuthRevision } from './hooks/useApiAuthRevision';
 import { useAuth } from './hooks/useAuth';
@@ -90,10 +90,23 @@ export default function App() {
   </>;
 }
 
+// NET-NEW (presentation only): how long a part of the page that opens later uses what another part has just read, instead of reading it again
+// (the time the Agents list already had). A poll, an event and a click ask whatever the age.
+const SHARED_MS = 15_000;
 type SignInError = { code: string | null; dismiss: () => void };
 function AuthSession({ authRevision, onAuthStatus, signInError }: { authRevision: number; onAuthStatus: (status: AuthStatus) => void; signInError: SignInError }) {
   const inheritedClient = useQueryClient();
-  const [queryClient] = useState(() => new QueryClient({ defaultOptions: inheritedClient.getDefaultOptions() }));
+  const [queryClient] = useState(() => {
+    const { queries, ...rest } = inheritedClient.getDefaultOptions();
+    return new QueryClient({ defaultOptions: { ...rest, queries: { ...queries, staleTime: SHARED_MS,
+      // back online: what was read before the connection went may be old, whatever its age (a read that is kept for good stays)
+      refetchOnReconnect: query => (query.options as { staleTime?: unknown }).staleTime === Infinity ? false : 'always' } } });
+  });
+  // After a write every read is out of date for whoever opens next; what is on screen is read again by the click's own code. A read that is
+  // kept for good (`staleTime: Infinity`) says itself when it is asked again.
+  useEffect(() => subscribeWrites(() => {
+    void queryClient.invalidateQueries({ refetchType: 'none', predicate: query => (query.options as { staleTime?: unknown }).staleTime !== Infinity });
+  }), [queryClient]);
   useEffect(() => () => {
     if (getApiAuthRevision() !== authRevision) queryClient.clear();
   }, [authRevision, queryClient]);

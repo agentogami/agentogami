@@ -97,6 +97,24 @@ class QualityChange(Frozen):
     after: str
 
 
+class QualityAgain(Frozen):
+    """A question two tests of one version graded differently, and whether the agent's answer was the same text (None: one of the two
+    answers cannot be read)."""
+    id: str
+    name: str
+    before: Literal['passed', 'failed']
+    after: Literal['passed', 'failed']
+    same_answer: bool | None = None
+
+
+class QualitySameVersion(Frozen):
+    """The test before of the SAME version, beside the one shown. For reading only: the gates compare versions."""
+    completed_at: str | None
+    totals: QualityTotals
+    graded: int   # the questions with a verdict in both tests, the ones `changed` is about
+    changed: tuple[QualityAgain, ...]
+
+
 class QualityGates(Frozen):
     complete: bool
     safety: bool
@@ -262,6 +280,7 @@ class QualityReport(Frozen):
     depth: Literal['short', 'full'] = 'full'
     off_purpose: QualityOffPurpose | None = None   # None: an agent for the client's own team, or a test from before the question
     took_s: float | None = None   # from the start of the test to its report: the time the client waited
+    same_version: QualitySameVersion | None = None   # None: this version's first test (or a host that does not say)
 
 
 class QualityCoverage(Frozen):
@@ -393,8 +412,35 @@ async def _took_s(units, actor, workspace_id, evaluation_id, completed_at) -> fl
     return max(0.0, (datetime.fromisoformat(completed_at) - started).total_seconds())
 
 
-async def _answers(kernel, actor, runs):
-    """The stored answer of each case run the owner can read through the existing run result, else None."""
+async def _same_version(kernel, actor, workspace_id, card, stored, completed_at) -> QualitySameVersion | None:
+    """What changed since the test before of the version the shown report (`card`, its case rows `stored`) tested, or None. A case id is
+    the digest of the whole case, so the same id is the same question with the same expectation."""
+    from agentogami.capabilities.quality import evaluation_rows
+    from agentogami.capabilities.quality.reporting import shown_tally
+    scope = QualityScope(client_id=actor.client_id, tenant_id=actor.tenant_id, workspace_id=workspace_id,
+        subject_id=actor.subject_id)
+    body = evaluation_reports.c.report
+    async with kernel.host.units(scope_of(actor)) as uow:
+        found = (await uow.session.execute(select(evaluation_reports.c.evaluation_id, body['completed_at'].astext).where(
+            *_scope(evaluation_reports, scope), body['pins']['agent_spec_ref'] == card['pins']['agent_spec_ref']))).all()
+        shown = (completed_at or '', card['evaluation_id'])   # the order `latest_evaluation_id` ranks by
+        earlier = [key for evaluation_id, at in found if (key := (at or '', evaluation_id)) < shown]
+        if not earlier:
+            return None
+        before = (await evaluation_rows.read_report(uow.session, scope, max(earlier)[1])).report
+    graded = [(row, stored[row['id']]) for row in before['cases'] if row['id'] in stored
+              and {row['result'], stored[row['id']]['result']} <= {'passed', 'failed'}]
+    changed = [(old, new) for old, new in graded if old['result'] != new['result']]
+    said = await _answers(kernel, actor, [row.get('run_id') for pair in changed[:MAX_ANSWERS] for row in pair], limit=None)
+    said += [None] * (2 * len(changed) - len(said))
+    return QualitySameVersion(completed_at=before.get('completed_at'), totals=_totals(shown_tally(before['cases'])), graded=len(graded),
+        changed=tuple(QualityAgain(id=new['id'], name=new['name'], before=old['result'], after=new['result'],
+                                   same_answer=None if one is None or two is None else one.split() == two.split())
+                      for (old, new), one, two in zip(changed, said[::2], said[1::2])))
+
+
+async def _answers(kernel, actor, runs, *, limit=MAX_ANSWER_CHARS):
+    """The stored answer of each case run the owner can read through the existing run result, else None. `limit`: None reads it whole."""
     async def one(run_id):
         if not run_id:
             return None
@@ -402,7 +448,7 @@ async def _answers(kernel, actor, runs):
             output = (await kernel.runtime.result(run_id, actor)).output
         except (NotFound, GuardViolation, StateUnavailable, HTTPException):
             return None
-        return output[:MAX_ANSWER_CHARS] if isinstance(output, str) and output.strip() else None
+        return output[:limit] if isinstance(output, str) and output.strip() else None
     found = []
     for start in range(0, len(runs), MAX_ANSWERS):   # a few at a time: each read takes a connection
         found += await asyncio.gather(*(one(run) for run in runs[start:start + MAX_ANSWERS]))
@@ -470,6 +516,7 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
     report = QualityReport(evaluation_id=card['evaluation_id'], phase=card['phase'],
         current=_version(pins['version'], card['totals'], card['usage'], card['active_time_s'], completed_at),
         took_s=await _took_s(kernel.host.units, actor, workspace_id, evaluation_id, completed_at),
+        same_version=await _same_version(kernel, actor, workspace_id, card, stored, completed_at),
         baseline=None if base is None else _version(base['agent_version']['version'], base['totals'],
             base['usage'], base['active_time_s'], base['completed_at']),
         net_passes=None if card['comparison'] is None else card['comparison']['net_graded'],

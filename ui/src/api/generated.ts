@@ -167,6 +167,7 @@ export type SelfTestRun = {
   readonly done: number
   readonly total: number
   readonly checking?: boolean
+  readonly evaluation_id?: string | null
 }
 export type NextLive = {
   readonly status: string
@@ -1237,6 +1238,13 @@ export type PurposeState = {
   readonly confirmed: boolean
   readonly event_id: string | null
 }
+export type QualityAgain = {
+  readonly id: string
+  readonly name: string
+  readonly before: "passed" | "failed"
+  readonly after: "passed" | "failed"
+  readonly same_answer?: boolean | null
+}
 export type QualityCarried = {
   readonly copy_id: string
   readonly completed_at?: string | null
@@ -1356,6 +1364,7 @@ export type QualityReport = {
   readonly depth?: "short" | "full"
   readonly off_purpose?: QualityOffPurpose | null
   readonly took_s?: number | null
+  readonly same_version?: QualitySameVersion | null
 }
 export type QualityVersion = {
   readonly version: string
@@ -1400,6 +1409,12 @@ export type QualityRequestTest = {
   readonly graded?: boolean
   readonly could_not_run?: boolean
   readonly open?: boolean
+}
+export type QualitySameVersion = {
+  readonly completed_at: string | null
+  readonly totals: QualityTotals
+  readonly graded: number
+  readonly changed: ReadonlyArray<QualityAgain>
 }
 export type QualitySelfTest = {
   readonly evaluation_id?: string | null

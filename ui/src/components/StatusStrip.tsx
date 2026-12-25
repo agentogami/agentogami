@@ -3,7 +3,7 @@ import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AgentAvatar } from '@agentogami/brand';
 import { ArrowRight, CircleAlert, ExternalLink } from 'lucide-react';
-import { testOf, type ReviewCard } from '../api/designerFlowClient';
+import { readAgain } from '../api/readAgain';
 import { readNext, type AgentNext } from '../api/nextClient';
 import { teamChatPath } from '../api/goLiveClient';
 import { credentialChangedEvent } from '../api/credentialClient';
@@ -12,6 +12,7 @@ import type { DayLimit } from '../api/generated';
 import { readNumbers } from '../api/conversationsClient';
 import { useLiveView } from './LivePanel';
 import { paymentNeededEvent, type PaymentNeeded } from '../api/paymentNeeded';
+import { useReviewFollowsNext } from '../hooks/useReview';
 import { useLiveSlot } from '../hooks/useLiveSlot';
 import { outOfCredits, usePaymentState } from '../api/paymentState';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
@@ -28,13 +29,6 @@ import './StatusStrip.css';
 
 const DAY_LIMIT_READ_MS = 30_000;   // How often a live agent stopped at its day limit is read again
 const TROUBLE: Record<string, StripFacts['trouble']> = { failed: 'failed', limit_reached: 'limit', needs_reconciliation: 'unknown', interrupted: 'interrupted' };
-
-/** The review card's own polling rule (SpecReviewCard): while a self-test runs, every 3 s; a built version not clicked live, every 15 s. */
-export function reviewInterval(card: ReviewCard | undefined): number | false {
-  if (!card || card.spec === null || card.deliver.clicked) return false;
-  if (card.deliver.available && ['passed', 'issues', 'not_run'].includes(testOf(card).state)) return false;
-  return card.gates === null || card.self_test ? 3000 : 15000;
-}
 
 const GOING = new Set(['starting', 'waiting', 'stopping']);
 const ENDED = new Set(['failed', 'stopped']);   // how an attempt before the person's click ended: not the new attempt's state
@@ -53,7 +47,7 @@ export function nextInterval(next: AgentNext | undefined): number | false {
   if ((next.run && !TERMINAL.has(next.run.status)) || (next.live && GOING.has(next.live.status))) return 3000;
   if (!built || built.clicked) return false;
   const test = built.test?.state ?? 'none';
-  if (built.self_test || test === 'running' || test === 'none') return 3000;
+  if (built.self_test || test === 'running' || test === 'none' || built.test?.due) return 3000;
   return built.can_go_live ? false : 15000;
 }
 
@@ -162,8 +156,10 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
       const key = event.query.queryKey;
       if (event.type === 'updated' && event.action.type === 'success' && watched.has(String(key[0])) && key.includes(workspaceId)
         && !(seen.has(event.query.queryHash) && seen.get(event.query.queryHash) === event.query.state.data)) {
+        // A first answer is what the page opened with, as `/next` is: only an answer that differs from the one before is a change
+        const first = seen.get(event.query.queryHash) === undefined;
         seen.set(event.query.queryHash, event.query.state.data);
-        setChanged(value => value + 1);
+        if (!first) setChanged(value => value + 1);
       }
     });
   }, [client, workspaceId]);
@@ -202,7 +198,7 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   useEffect(() => {
     if (!follow || !turnRun) return;
     const seen = ended.current;
-    if (seen.runId === turnRun.run_id && seen.live && turnOver) void client.invalidateQueries({ queryKey: ['designer-review', revision, workspaceId] });
+    if (seen.runId === turnRun.run_id && seen.live && turnOver) void readAgain(client, ['designer-review', revision, workspaceId]);
     ended.current = { runId: turnRun.run_id, live: !turnOver };
   }, [follow, turnRun?.run_id, turnOver, client, revision, workspaceId]);
   const serving = next.data?.live?.status === 'live';
@@ -244,7 +240,10 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   const answered = useAttemptStore(state => state.answered[workspaceId]);
   const read = answered !== undefined && next.data?.live && ENDED.has(next.data.live.status) && next.dataUpdatedAt < answered
     ? { ...next.data, live: { ...next.data.live, status: 'starting', can_start: false } } : next.data;
-  return factsOf(read, {
+  // the person's Stop: said from the click, and until this read has caught up with the live view the click was answered with
+  const stop = useAttemptStore(state => state.stopping[workspaceId]);
+  const over = live.data && ((stop !== undefined && live.dataUpdatedAt < stop) || live.dataUpdatedAt > next.dataUpdatedAt) && (live.data.status === 'stopping' || live.data.status === 'stopped') ? live.data : null;
+  return factsOf(over && read?.live ? { ...read, live: { ...read.live, status: over.status, can_start: over.can_start, still_serving: null } } : read, {
     // Only a real refusal says "sign in" (the host refusing the read): a first visit with no token whose reads the host still serves is
     // not signed out for the strip (release gate 2026-10-29: the host is the authority).
     signedIn: !isAuthFailure(next.error),
@@ -291,7 +290,9 @@ export function StatusStrip({ workspaceId, onFill, goLiveInHeader = false }: { w
   const t = useText();
   const { language } = useLanguage();
   const facts = useStripFacts(workspaceId, { follow: true });
-  const next = useAgentNext(workspaceId).data;
+  const one = useAgentNext(workspaceId);
+  const next = one.data;
+  useReviewFollowsNext(workspaceId, one.isPlaceholderData ? undefined : next, one.isError);
   const read = next !== undefined;
   const step = goLiveInHeader ? besideHeader(nextStep(facts)) : nextStep(facts);
   // The card that decides is already on screen: its button is the page's one primary, and the strip's jump steps back to a pointer.
@@ -347,7 +348,7 @@ export function StatusStrip({ workspaceId, onFill, goLiveInHeader = false }: { w
   }
   const action = step.action;
   const label = action ? say(action.label) : '';
-  const clock = step.row === 6 && facts.working?.seconds != null ? elapsed(facts.working.seconds, language) : null;
+  const clock = step.row === 6 && (facts.working?.seconds ?? 0) >= 1 ? elapsed(facts.working!.seconds!, language) : null;   // no "0s"
   const dock = openCards(facts);
   return <div className="status-strip" role="region" aria-label="Where things stand" data-tone={step.tone} data-row={step.row}>
     <Badge tone={step.state === 'live' ? 'success' : step.state === 'going-live' ? 'ai' : 'neutral'} mark={step.state === 'live'}>{t(`strip.state.${step.state}` as MessageKey)}</Badge>

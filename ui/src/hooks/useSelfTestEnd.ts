@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { readAutopilot, readReview, testOf } from '../api/designerFlowClient';
+import { readAgain } from '../api/readAgain';
 import { useQualityView } from '../components/SelfTestState';
 import { useApiAuthRevision } from './useApiAuthRevision';
 
@@ -24,7 +25,7 @@ export function useSelfTestEnd(workspaceId: string) {
   const revision = useApiAuthRevision();
   const cache = useQueryClient();
   const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false,
-    queryFn: ({ signal }) => readReview(workspaceId, signal), refetchInterval: current => current.state.data && (current.state.data.self_test || testOf(current.state.data).due) ? EVERY_MS : false });
+    queryFn: ({ signal }) => readReview(workspaceId, signal) });
   const quality = useQualityView(workspaceId, review.data?.spec != null);
   const evaluation = quality.data?.report?.evaluation_id ?? null;
   const wake = useSelfTestWake(workspaceId, evaluation, evaluation !== null);
@@ -32,7 +33,7 @@ export function useSelfTestEnd(workspaceId: string) {
   const wasRunning = useRef(false);
   useEffect(() => {
     if (running) wasRunning.current = true;
-    else if (wasRunning.current) { wasRunning.current = false; void quality.refetch(); }   // the count ended: read the report now
+    else if (wasRunning.current) { wasRunning.current = false; void readAgain(cache, ['quality', revision, workspaceId]); }   // the count ended: read the report now
   }, [running]);   // eslint-disable-line react-hooks/exhaustive-deps
   const before = useRef<string | null | undefined>(undefined);   // the report the page had: undefined until its first read
   const waiting = useRef(false);
@@ -55,14 +56,25 @@ export function useSelfTestEnd(workspaceId: string) {
   // otherwise learn of the test only when it is over.
   const reviewDue = review.data !== undefined && testOf(review.data).due === true;
   const starts = reviewDue || quality.data?.self_test_due === true, qualityAt = quality.dataUpdatedAt;
-  const started = useRef(false);
+  const started = useRef(false), read = useRef(false);
+  const settled = !review.isPending && !quality.isLoading;
   useEffect(() => {
+    if (!settled) return;
+    const opened = !read.current;   // what the page opened with was read together: nothing of it is asked again
+    read.current = true;
+    if (opened) { started.current = starts; return; }
     if (!starts && !started.current) return;
     started.current = starts;
-    for (const key of ['designer-history', 'designer-review']) void cache.invalidateQueries({ queryKey: [key, revision, workspaceId] }, { cancelRefetch: !starts });
-  }, [qualityAt, starts, cache, revision, workspaceId]);
-  const refetchQuality = quality.refetch;
-  useEffect(() => { if (reviewDue) void refetchQuality(); }, [reviewDue, refetchQuality]);
+    for (const key of ['designer-history', 'designer-review']) void readAgain(cache, [key, revision, workspaceId]);
+  }, [settled, qualityAt, starts, cache, revision, workspaceId]);
+  const says = quality.data?.self_test_due === true;
+  useEffect(() => { if (reviewDue && settled && !says) void readAgain(cache, ['quality', revision, workspaceId]); }, [reviewDue, settled]);   // eslint-disable-line react-hooks/exhaustive-deps
   // the test runs now, however the page learned of it: the line of its start is in the conversation
-  useEffect(() => { if (running) void cache.invalidateQueries({ queryKey: ['designer-history', revision, workspaceId] }); }, [running, cache, revision, workspaceId]);
+  const ran = useRef<boolean | undefined>(undefined);   // undefined until the first read: a test already running then is in the conversation read with it
+  const reviewed = review.data !== undefined;
+  useEffect(() => {
+    if (!reviewed) return;
+    if (running && ran.current === false) void readAgain(cache, ['designer-history', revision, workspaceId]);
+    ran.current = running;
+  }, [reviewed, running, cache, revision, workspaceId]);
 }

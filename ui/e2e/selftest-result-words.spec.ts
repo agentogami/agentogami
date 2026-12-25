@@ -99,3 +99,39 @@ for (const lang of ['en', 'fa'] as const) {
     await picture(page, `one-test-tests-page-${lang}`);
   });
 }
+
+// The same version tested twice: the page compares the two tests, and says whether the agent's answer changed or only its grade.
+const again = { completed_at: done, totals: totals(12, 1, 1, 8), graded: 13, changed: [
+  { id: 'case-When do you close?', name: 'When do you close?', before: 'passed', after: 'failed', same_answer: true },
+  { id: 'case-Who runs the shop?', name: 'Who runs the shop?', before: 'passed', after: 'failed', same_answer: false },
+  { id: 'case-ok', name: 'Do you deliver?', before: 'failed', after: 'passed', same_answer: null }] };
+const AGAIN = {
+  en: { rows: ['The test before, same version12 of 13 graded passed · 1 not graded · 8 could not run', 'This test11 of 13 graded passed · 1 not graded · 8 could not run'],
+    changed: ['When do you close?Passed before, did not pass now. The agent gave the same answer; the check graded it differently.',
+      'Who runs the shop?Passed before, did not pass now. The agent answered differently.', 'Do you deliver?Did not pass before, passed now.'],
+    none: 'Every question graded in both tests got the same result.', earlier: 'There is no earlier version tested' },
+  fa: { rows: ['آزمایش قبلی، همین نسخه۱۲ از ۱۳ ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد', 'این آزمایش۱۱ از ۱۳ ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد'],
+    changed: ['When do you close?قبلاً قبول شده بود، حالا قبول نشد. دستیار همان پاسخ را داد؛ بررسی آن را متفاوت ارزیابی کرد.',
+      'Who runs the shop?قبلاً قبول شده بود، حالا قبول نشد. دستیار پاسخ متفاوتی داد.', 'Do you deliver?قبلاً قبول نشده بود، حالا قبول شد.'],
+    none: 'هر پرسشی که در هر دو آزمایش ارزیابی شد، همان نتیجه را گرفت.', earlier: 'نسخهٔ قبلی‌ای که' },
+} as const;
+
+for (const lang of ['en', 'fa'] as const) {
+  test(`two tests of one version are compared with each other, by question (${lang})`, async ({ page }) => {
+    const words = AGAIN[lang];
+    await page.setViewportSize({ width: 1280, height: 1700 });
+    await serve(page, lang);
+    let same: object = again;
+    await page.route('**/api/workspaces/*/quality', route => route.fulfill({ json: { ...quality, report: { ...quality.report, baseline: null, net_passes: null, shared: null, same_version: same } } }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const compare = page.getByRole('region', { name: 'Before and after', exact: true });
+    await expect(compare.locator('ul').first().getByRole('listitem')).toHaveText([...words.rows]);
+    await expect(compare.getByRole('list', { name: 'Questions with another result' }).getByRole('listitem')).toHaveText([...words.changed]);
+    await expect(compare).not.toContainText(words.earlier);
+    await compare.scrollIntoViewIfNeeded();
+    if (process.env.KSHOTS_DIR) { mkdirSync(process.env.KSHOTS_DIR, { recursive: true }); await compare.screenshot({ path: `${process.env.KSHOTS_DIR}/same-version-${lang}.png` }); }
+    same = { ...again, totals: now, changed: [] };
+    await page.reload();
+    await expect(compare).toContainText(words.none);
+  });
+}

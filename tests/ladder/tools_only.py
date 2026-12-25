@@ -440,14 +440,17 @@ class Designer:
     # 4. the result, read off the platform's status line (P18)
     def _report(self, view):
         context = _context_text(view.messages)
-        # P32: disjoint counts (passed, failed, undecided, no result, invalid only when there is one), "finished" for a run with gaps
+        # P32: disjoint counts, "finished" for a run with gaps
         # review 1 of the fact names its build ("Self-test evaluation <id> of build v2: ...")
-        # The facts block's line ("Last self-test: evaluation <id> of build v2, completed; passed ...")
-        found = re.search(r'Last self-test: evaluation (\w+)(?: of build v\d+)?, (\w+); passed (\d+), failed (\d+), undecided (\d+), '
-                          r'no result (\d+)(?:, invalid (\d+))? of (\d+) cases[.:]', context)
+        # The facts block's line, in the Tests page's words: "Last self-test: evaluation <id> of build v2, completed; 4 of 5 passed, 1
+        # failed; asked: ...", or "3 of 4 graded passed, 1 failed · 1 not graded (undecided 1) · 1 could not run" when not all were graded
+        found = re.search(r'Last self-test: evaluation (\w+)(?: of build v\d+)?, (\w+)[^;]*; (\d+) of (\d+) (?:graded )?passed'
+                          r'(?:, \d+ failed)?((?: · \d+ (?:not graded|could not run)[^·;.]*)*)', context)
         if not found:
             raise Stuck(f'the status line carries no self-test result: {context[-800:]}')
-        evaluation_id, phase, passed, failed, unknown, _, _, of = found.groups()
+        evaluation_id, phase, passed, graded, rest = found.groups()
+        failed, unknown = int(graded) - int(passed), sum(map(int, re.findall(r' · (\d+) ', rest)))
+        of = int(graded) + unknown
         self.reported = {'evaluation_id': evaluation_id, 'phase': phase, 'passed': int(passed), 'of': int(of)}
         return Text(f'The self-test {evaluation_id} is {phase}: {passed} of {of} cases passed, {failed} failed, '
                     f'{unknown} could not be judged.')

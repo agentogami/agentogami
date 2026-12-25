@@ -44,7 +44,7 @@ export function agentStatus(agent: HomeAgent, state: StateWord | null, advanced:
   const liveVersion = agent.live_version === undefined ? agent.version : agent.live_version;
   // stopped by its owner after its Go live: the agent page's word ("Stopped"), and "Start again" as an ordinary link, not a "needs you"
   const stopped = agent.status !== 'live' && (agent.stopped === true || state === 'stopped');
-  const word = stopped ? t('strip.state.stopped') : agent.status === 'live'
+  const word = stopped ? t('strip.state.stopped') : state === 'stopping' ? t('strip.state.stopping') : agent.status === 'live'
     ? agent.version === null ? t('home.status.unavailable')
       : advanced && liveVersion !== null ? t('home.status.liveVersion', { version: liveVersion }) : t('home.status.live')
     : t(`home.status.${agent.status}` as MessageKey);

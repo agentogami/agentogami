@@ -50,7 +50,8 @@ BOUNDS = {'home': 0.9, 'inbox': 0.6, 'approvals': 0.45, 'blueprint': 0.75}
 STATEMENTS = {'home': 35, 'inbox': 25, 'approvals': 16, 'blueprint': 100}
 # One idle scanner pass with 30 waiting cards (it issues 17; before the fix it read every waiting run's history: about 600).
 SCAN_STATEMENTS = 28
-RELAY = ('outbox_events.seq', 'pg_try_advisory_lock', 'pg_advisory_unlock', 'min(outbox_events.ts)')   # the outbox relay's own reads
+# the outbox relay's own statements: its look every second, and its mark on what it has just exported
+RELAY = ('outbox_events.seq', 'pg_try_advisory_lock', 'pg_advisory_unlock', 'min(outbox_events.ts)', 'UPDATE outbox_events SET exported_at')
 
 
 def spec_text(n):
@@ -64,7 +65,7 @@ def foreign(client_id, subject='u2'):
 
 @contextmanager
 def statements(kernel):
-    """The SQL statements the host issues meanwhile (the outbox relay's own reads left out)."""
+    """The SQL statements the host issues meanwhile (the outbox relay's own left out)."""
     seen = []
     engine = kernel.host.engine.sync_engine
 

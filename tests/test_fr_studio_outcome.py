@@ -42,7 +42,9 @@ def test_the_studio_uses_the_same_labels() -> None:
     assert re.search(r"import\s*\{\s*runOutcome\s*\}\s*from\s*['\"]\.\./runOutcome['\"]", src)
     assert re.search(r"runOutcome\(data\.status,\s*\{\s*output:\s*data\.output,\s*partial:\s*data\.partial", src)
     # 75f4c7f2 (e2e-b M-series): the words come through statusWords(t, ...) so the run chrome is translated.
-    assert "statusWords(t, data.status, data.limit_reason, outcome.text)" in src and "outcome.saved &&" in src
+    # a run whose card expired says so, in place of the limit it stopped on
+    assert "statusWords(t, data.status, expired ? 'card_expired' : data.limit_reason, outcome.text)" in src
+    assert "outcome.saved &&" in src
     assert "source: 'result_get'" in src
 
 

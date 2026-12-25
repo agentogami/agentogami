@@ -292,7 +292,7 @@ def test_the_budget_fills_changed_tests_first_then_named_after_then_importers_ch
     assert "1 are not run here" in plan.notice and "full suite" in plan.notice
     # deterministic: the same change gives the same plan
     again = repo.plan(budget=300)
-    assert (again.main, again.heavy, again.omitted) == (plan.main, plan.heavy, plan.omitted)
+    assert (again.main, again.omitted) == (plan.main, plan.omitted)
 
 
 def test_a_dependent_that_does_not_fit_is_omitted_but_still_collected(repo):
@@ -301,22 +301,40 @@ def test_a_dependent_that_does_not_fit_is_omitted_but_still_collected(repo):
     repo.estimate(test_plain_import=500)
     plan = repo.plan(budget=100)
     assert "tests/test_plain_import.py" in plan.omitted and "tests/test_plain_import.py" in plan.collect
-    assert "tests/test_plain_import.py" not in plan.main + plan.heavy
+    assert "tests/test_plain_import.py" not in plan.main
 
 
-def test_a_changed_test_over_the_budget_goes_to_the_heavy_job_and_over_that_it_is_reported(repo):
+def test_a_changed_test_bigger_than_the_remaining_budget_still_runs(repo, tmp_path, capsys):
+    """The change's own tests are the ones that must run: they were left to a job the workflow does not have, so none ran them."""
+    repo.write("agentogami/x/y.py", "VALUE = 99\n")
     repo.write("tests/test_slow_one.py", TEST_BODY)
-    repo.write("tests/test_slower.py", TEST_BODY)
     repo.write("tests/test_small.py", TEST_BODY)
     repo.commit()
-    repo.estimate(test_slow_one=800, test_slower=900, test_small=5)
-    plan = repo.plan(budget=420, heavy_budget=1000)
-    assert plan.main == ["tests/test_small.py"]
-    assert plan.heavy == ["tests/test_slow_one.py"]  # 800 fits 1000; 900 more does not
-    assert plan.omitted == ["tests/test_slower.py"]
-    assert plan.notice and "python-heavy" in plan.notice and "1 are not run here" in plan.notice
-    areas = repo.areas()
-    assert areas["heavy"] == "true"
+    repo.estimate(test_slow_one=800, test_small=5)
+    out = tmp_path / "out"
+    assert sel.main(["main", "feature", "--root", str(repo.path), "--outdir", str(out)]) == 0
+    stdout, stderr = capsys.readouterr()
+    assert stdout.split() == [*SMOKE, "tests/test_slow_one.py", "tests/test_small.py"]
+    plan = repo.plan()
+    assert "tests/test_plain_import.py" in plan.omitted  # the changed ones took the budget: nothing is added beside them
+    for text in (stderr, (out / "summary.md").read_text()):
+        assert "2 of them are tests this pull request changes, and all of those run" in text and "not run here" in text
+
+
+def test_changed_tests_over_the_cap_fail_the_check_and_say_what_to_do(repo, capsys):
+    for name in ("a", "b", "c"):
+        repo.write(f"tests/test_big_{name}.py", TEST_BODY)
+    repo.commit()
+    repo.estimate(test_big_a=sel.CHANGED_CAP_S - 100, test_big_b=100)
+    _git(repo.path, "rm", "-q", "tests/test_big_c.py")
+    repo.commit()
+    assert repo.plan().main == ["tests/test_big_a.py", "tests/test_big_b.py"], "exactly at the cap still runs"
+    repo.estimate(test_big_b=101)
+    with pytest.raises(SystemExit) as failed:
+        sel.main(["main", "feature", "--root", str(repo.path)])
+    text = str(failed.value)
+    assert text.startswith("::error::") and "1 of them would not run" in text and f"{sel.CHANGED_CAP_S} s" in text and "Split" in text
+    assert capsys.readouterr().out == "", "no selection that leaves changed tests out"
 
 
 def test_a_new_test_file_without_an_estimate_costs_the_mean(repo):
@@ -326,18 +344,18 @@ def test_a_new_test_file_without_an_estimate_costs_the_mean(repo):
     assert plan.main_s == sel.UNKNOWN_S
 
 
-def test_nothing_hides_when_it_is_over_budget_a_syntax_error_in_an_omitted_test_fails_collection(repo, tmp_path):
-    """41 changed test files, one with a syntax error that is not run: the collect-only pass still fails."""
+def test_a_syntax_error_in_any_changed_test_fails_however_many_there_are(repo, tmp_path):
+    """41 changed test files, more than the budget, one with a syntax error: it is in the run list, and running that list fails."""
     for i in range(40):
         repo.write(f"tests/test_many_{i:02d}.py", TEST_BODY)
     repo.write("tests/test_zz_broken.py", "def test_it(:\n    pass\n")
     repo.commit()
     repo.estimate(**{f"test_many_{i:02d}": 10 for i in range(40)}, test_zz_broken=99)
-    plan = sel.plan_for(repo.path, "main", "feature", budget=150, heavy_budget=0)
-    assert len(plan.collect) == 41 and "tests/test_zz_broken.py" in plan.omitted
+    plan = sel.plan_for(repo.path, "main", "feature", budget=150)
+    assert len(plan.collect) == 41 and "tests/test_zz_broken.py" in plan.main
     out = tmp_path / "out"
     assert sel.main(["main", "feature", "--budget", "150", "--root", str(repo.path), "--outdir", str(out)]) == 0
-    collect = (out / "collect.txt").read_text().split()
+    collect = [n for n in (out / "selection.txt").read_text().split() if n not in SMOKE]
     assert len(collect) == 41 and "tests/test_zz_broken.py" in collect
     done = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", *collect],
                           cwd=repo.path, capture_output=True, text=True)
@@ -359,8 +377,7 @@ def test_the_outputs_and_the_summary_name_what_was_left_out(repo, tmp_path, caps
     assert stdout.split() == (out / "selection.txt").read_text().split()
     assert stdout.split()[: len(SMOKE)] == SMOKE
     summary = (out / "summary.md").read_text()
-    assert "tests/test_plain_import.py" in summary and "Not run here" in summary and "collected" in summary
-    assert (out / "heavy.txt").read_text() == ""
+    assert "tests/test_plain_import.py" in summary and "Not run here" in summary
 
 
 # --- deleted files, exclusions, smoke -----------------------------------------------------------------------------------
@@ -383,6 +400,7 @@ def test_test_files_that_need_a_local_docker_image_or_temp_tree_are_never_select
     repo.commit()
     plan = repo.plan()
     assert plan.main == ["tests/test_unrelated.py"] and excluded not in plan.collect
+    assert f"a hosted runner cannot run them (EXCLUDED in scripts/select_pr_tests.py):\n- `{excluded}`" in sel.summary_markdown(plan)
     # also when it is a dependent, not a changed file
     repo.write(excluded, "from agentogami.x.y import VALUE\n")
     repo.commit()
@@ -438,31 +456,33 @@ def test_an_empty_selection_fails_instead_of_falling_back_to_testpaths(repo):
 # --- release-sized pull requests, exclusions and durations from the head ----------------------------------------------------
 
 
-def test_a_release_pull_request_runs_the_smoke_set_and_collects_everything(repo):
-    repo.write("agentogami/x/y.py", "VALUE = 99\n")
-    repo.write("tests/test_changed.py", TEST_BODY)
+def test_a_release_pull_request_is_not_stopped_by_the_cap_and_names_what_it_leaves_out(repo, tmp_path, capsys):
+    """It cannot be split, and each of its changed tests ran in the pull request that brought it."""
+    repo.write("tests/test_big.py", TEST_BODY)
+    repo.write("tests/test_small.py", TEST_BODY)
     repo.commit()
-    repo.estimate(test_changed=900)  # would be a heavy-job file in a normal pull request
-    normal = repo.plan()
-    assert normal.mode == "normal" and normal.heavy == ["tests/test_changed.py"]
-    plan = repo.plan(release=True)
-    assert plan.mode == "release" and plan.main == [] and plan.heavy == [] and plan.main_s == 0
-    assert "tests/test_changed.py" in plan.omitted and set(plan.collect) == set(normal.collect)
-    assert "full-suite logs" in plan.notice and "" in plan.notice and "main" in plan.notice
-    assert repo.areas()["heavy"] == "true"
-    assert sel.areas(repo.path, "main", "feature", release=True)["heavy"] == "false", "no python-heavy job on a release PR"
+    repo.estimate(test_big=sel.CHANGED_CAP_S, test_small=5)
+    with pytest.raises(SystemExit):
+        sel.main(["main", "feature", "--root", str(repo.path)])
+    out = tmp_path / "out"
+    assert sel.main(["main", "feature", "--root", str(repo.path), "--outdir", str(out), "--release"]) == 0
+    stdout, stderr = capsys.readouterr()
+    assert stdout.split() == [*SMOKE, "tests/test_small.py"]
+    assert "::warning::" in stderr and "tests/test_big.py" in (out / "summary.md").read_text()
+    assert "all of those run" not in stderr
 
 
-def test_a_pull_request_touching_more_than_the_threshold_is_treated_the_same(repo, monkeypatch):
+def test_a_pull_request_touching_more_than_the_threshold_runs_its_changed_tests_and_no_dependents(repo, monkeypatch):
     for i in range(5):
         repo.write(f"tests/test_wide_{i}.py", TEST_BODY)
+    repo.write("scripts/tool.py", "X = 2\n")  # two tests depend on it
     repo.commit()
-    assert repo.plan().mode == "normal"
-    monkeypatch.setattr(sel, "RELEASE_FILES", 4)
+    assert repo.plan().mode == "normal" and len(repo.plan().main) == 7
+    monkeypatch.setattr(sel, "RELEASE_FILES", 6)
     plan = repo.plan()
-    assert plan.mode == "wide" and plan.main == [] and plan.heavy == [] and len(plan.collect) == 5
-    assert "5 test files are touched, more than 4" in plan.notice and "" in plan.notice
-    monkeypatch.setattr(sel, "RELEASE_FILES", 5)
+    assert plan.mode == "wide" and plan.main == [f"tests/test_wide_{i}.py" for i in range(5)] and len(plan.collect) == 7
+    assert "7 test files, more than 6" in plan.notice and "all of those run" in plan.notice
+    monkeypatch.setattr(sel, "RELEASE_FILES", 7)
     assert repo.plan().mode == "normal", "exactly at the threshold is still a normal pull request"
 
 
@@ -471,18 +491,19 @@ def test_the_threshold_comes_with_its_measurement():
     assert sel.RELEASE_FILES == 600 and "NET-NEW" in text[text.index("RELEASE_FILES = 600") - 600: text.index("RELEASE_FILES = 600")]
 
 
-def test_main_passes_release_and_manual_through(repo, tmp_path, capsys):
-    repo.write("tests/test_slow_one.py", TEST_BODY)
-    repo.commit()
-    repo.estimate(test_slow_one=800)
-    out = tmp_path / "out"
-    assert sel.main(["main", "feature", "--root", str(repo.path), "--outdir", str(out), "--manual"]) == 0
-    _, err = capsys.readouterr()
-    assert "manual run" in err and (out / "heavy.txt").read_text() == ""
-    assert "tests/test_slow_one.py" in (out / "summary.md").read_text()  # listed as not run
-    assert sel.main(["main", "feature", "--root", str(repo.path), "--outdir", str(out), "--release"]) == 0
-    assert "release pull request" in capsys.readouterr().err
-    assert (out / "selection.txt").read_text().split() == SMOKE
+def test_nothing_the_selector_writes_promises_a_step_the_workflow_does_not_run():
+    text = (ROOT / "scripts" / "select_pr_tests.py").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "heavy" not in text.lower() and "still collected" not in text and "are collected" not in text
+    # what it does promise: the summary is shown, a release is told apart, and the job outlasts the cap on a slow runner
+    assert 'cat /tmp/sel/summary.md >> "$GITHUB_STEP_SUMMARY"' in workflow
+    assert "github.base_ref == 'main' && github.head_ref == 'dev' && '--release'" in workflow
+    # the merge commit's first parent, the dev it was merged into: the event's base sha can be older, and then every test that
+    # landed on dev since counts as this pull request's own
+    assert 'select_pr_tests.py "${{ github.sha }}^1" "${{ github.sha }}"' in workflow
+    checks = workflow[workflow.index("  checks:"):workflow.index("  studio:")]
+    minutes = int(re.search(r"timeout-minutes: (\d+)", checks).group(1))
+    assert minutes * 60 > 1.4 * (200 + sel.CHANGED_CAP_S) + 120
 
 
 def test_exclusions_added_by_the_head_copy_are_honoured_and_named(repo, tmp_path, capsys):
@@ -510,26 +531,10 @@ def test_the_durations_table_can_come_from_another_file(repo, tmp_path, capsys):
     repo.estimate(test_one=10)  # the checkout's (head's) table, written after the commit: never read from the diff
     other = tmp_path / "base_durations.json"
     other.write_text(json.dumps({"tests/test_one.py": 900}))
-    assert repo.plan().main == ["tests/test_one.py"]
-    assert repo.plan(durations_file=other).heavy == ["tests/test_one.py"]  # the base's table says it is slow
+    assert repo.plan().main_s == 10
+    assert repo.plan(durations_file=other).main_s == 900  # the base's table says it is slow
     assert sel.main(["main", "feature", "--root", str(repo.path), "--durations", str(other), "--outdir", str(tmp_path / "o")]) == 0
-    assert (tmp_path / "o" / "heavy.txt").read_text() == "tests/test_one.py\n"
-
-
-def test_the_heavy_flag_uses_the_durations_table_it_is_given_not_the_pull_requests_own(repo, tmp_path, capsys):
-    # Regression (review): areas() ignored --durations, so a PR that wrote "1 s" for a slow test in its own table made the
-    # changes job say heavy=false while the python job, reading the base table, listed the file as heavy: it ran nowhere.
-    repo.write("tests/test_quality_recovery_like.py", TEST_BODY)
-    repo.commit()
-    repo.estimate(test_quality_recovery_like=1)  # the head's (the pull request's) table
-    base_table = tmp_path / "base_durations.json"
-    base_table.write_text(json.dumps({"tests/test_quality_recovery_like.py": 823}))
-    assert sel.areas(repo.path, "main", "feature")["heavy"] == "false"
-    assert sel.areas(repo.path, "main", "feature", durations_file=base_table)["heavy"] == "true"
-    assert sel.main(["--areas", "main", "feature", "--root", str(repo.path), "--durations", str(base_table)]) == 0
-    assert "heavy=true" in capsys.readouterr().out.split()
-    # and the plan the python job makes with the same table agrees with the flag
-    assert repo.plan(durations_file=base_table).heavy == ["tests/test_quality_recovery_like.py"]
+    assert "estimated 900 s" in (tmp_path / "o" / "summary.md").read_text()
 
 
 # --- areas (the `changes` job) ------------------------------------------------------------------------------------------
@@ -583,7 +588,7 @@ def test_one_file_that_needs_python_among_skippable_ones_runs_it(repo):
 def test_area_flags_ui_site_workflows(repo):
     repo.write("site/a.astro", "x")
     repo.commit()
-    assert repo.areas() == {"python": "false", "ui": "false", "site": "true", "workflows": "false", "heavy": "false"}
+    assert repo.areas() == {"python": "false", "ui": "false", "site": "true", "workflows": "false"}
     repo.land()
     repo.write("ui/src/index.css", "x")
     repo.write(".github/workflows/pr-checks.yml", "x")
@@ -646,10 +651,10 @@ def test_the_explicit_python_exceptions_are_listed():
 
 def test_the_protocol_line_is_the_one_the_workflow_looks_for():
     text = (ROOT / "scripts" / "select_pr_tests.py").read_text(encoding="utf-8")
-    assert re.search(r"^PROTOCOL = 3$", text, re.M) and sel.PROTOCOL == 3
+    assert re.search(r"^PROTOCOL = 4$", text, re.M) and sel.PROTOCOL == 4
     pr_wf = ROOT / ".github/workflows/pr-checks.yml"
     if pr_wf.is_file():
-        assert "grep -qx 'PROTOCOL = 3'" in pr_wf.read_text(encoding="utf-8")
+        assert "grep -qx 'PROTOCOL = 4'" in pr_wf.read_text(encoding="utf-8")
     else:
         assert (ROOT / ".github/workflows/ci.yml").is_file()
 

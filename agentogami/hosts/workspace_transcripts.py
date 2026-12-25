@@ -502,6 +502,17 @@ async def _credential_requests(kernel, products, principal, workspace_id, rows):
     return await asyncio.to_thread(verified)
 
 
+async def connection_needs(kernel, products, principal, workspace_id) -> dict[str, dict]:
+    """{ref: the need of its newest key card} for the cards the designer opened in this workspace's conversation, as the transcript shows
+    them. Only the messages that hold such a call or its answer are projected: the projection checks every text it passes on, and a
+    page that wants to know which keys are asked for needs none of the rest of a long conversation."""
+    _, _, rows = await read_workspace_transcript(kernel.host.units, principal, workspace_id)
+    requests = await _credential_requests(kernel, products, principal, workspace_id, rows)
+    asked = [row for row in rows if any((row[0], getattr(part, "tool_call_id", None)) in requests for part in row[2].parts)]
+    return {part["need"]["ref"]: part["need"] for message in _wire_transcript(asked, requests)
+            for part in message["parts"] if part["kind"] == "credential_request"}   # the latest request supersedes an older one
+
+
 def _with_destinations(kernel, principal, requests):
     """Each API key card shows where its key is sent: the origin of the connector that names the ref now (the lookup its
     test and its storing use), as the card's `destination`. The host adds it; the model's request never carries one. Blocking."""

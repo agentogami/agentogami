@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import functools
+import gc
 import html
 import json
 import tempfile
@@ -415,6 +416,8 @@ def test_j1_draft_read_only(brain_api_db, brain_client, tmp_path, monkeypatch):
             active_host.append(host)
             assert kernel.spec.profile == "operator"  # 05.20: the packaged brain is the operator profile
             await eventually(lambda: _client_exported(host, settings.client_id), "setup events to be relayed")
+            # An earlier test's garbage removes its temporary folder when the collector reaches it: do that now, not between the two looks
+            gc.collect()
             before = [_tree(root) for root in roots], await _tables(host)
             admitted = await _start(api, session, need)
             assert admitted.status_code == 202

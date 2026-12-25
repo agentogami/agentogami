@@ -3,16 +3,17 @@
 
 Usage:
   python scripts/select_pr_tests.py <base> <head> [--budget S] [--root DIR] [--outdir DIR] [--durations FILE]
-                                    [--release] [--manual]                              print the pytest selection
-  python scripts/select_pr_tests.py --areas <base> <head> [--root DIR] [--release]       print `python=true|false` lines
+                                    [--release]                                         print the pytest selection
+  python scripts/select_pr_tests.py --areas <base> <head> [--root DIR]                   print `python=true|false` lines
 
 Standard library only. `<base>` and `<head>` are refs or SHAs; the diff is `git diff base...head`. Run it from a checkout
 of `head` (CI checks out the pull request's merge commit): the files read for imports are the ones on disk.
 
-SELECTION. Stdout lists, one path per line, the SMOKE set and then the files that fit a time BUDGET of estimated test
-seconds (scripts/test_durations.json: the home server's last full run, seconds per file). Files are taken in this order,
-the cheapest first inside each tier, so the same change always gives the same selection:
-  1. every test file the change added or modified (still existing);
+SELECTION. Stdout lists, one path per line, the SMOKE set, then every test file the change added or modified, then the
+files that depend on the change while they fit a time BUDGET of estimated test seconds that the changed ones count towards
+(scripts/test_durations.json: the home server's last full run, seconds per file). Files are taken in this order, the
+cheapest first inside each tier, so the same change always gives the same selection:
+  1. every test file the change added or modified (still existing), whatever the budget;
   2. `tests/**/test_<leaf>*.py` for every changed module (`agentogami/x/y.py` -> `test_y*`, `scripts/z.py` -> `test_z*`);
   3. the test files that read a changed module by its path (`"agentogami/x/y.py"`, the same path in quoted parts joined
      with `/`, or a folder of it and then the rest: `HOSTS = ROOT / "agentogami/hosts"` and `HOSTS / "y.py"`): they check
@@ -22,30 +23,27 @@ the cheapest first inside each tier, so the same change always gives the same se
      changed test helper (`tests/**/x.py`, imported as `tests.**.x`) its importers; for a changed `conftest.py` every test
      beside or below it; for any other changed file under agentogami/, clients/, scripts/, tests/ or .github/, the tests
      that name its path (scripts and workflows: its file name).
-A changed test that does not fit the budget goes to the heavy list (`--outdir`: heavy.txt), which the `python-heavy` job
-runs with a longer timeout; any other file that does not fit, or does not fit the heavy budget either, is OMITTED and
-named in summary.md and on stderr. Files that need what a hosted runner lacks are never listed (EXCLUDED).
+A dependent file that does not fit is OMITTED: it is named in summary.md, which the workflow puts on the run's page, and
+counted on stderr. Files that need what a hosted runner lacks are never listed (EXCLUDED); a changed one
+is named in the summary.
 
-RELEASE-SIZED. With `--release` (the workflow passes it for a pull request from `dev` into `main`, the release pull request;
-a hotfix branch into `main` is a normal one) or when more than
-RELEASE_FILES test files are touched, the budget is 0 and there is no heavy list: only the smoke set runs, every touched
-test is still collected, and the summary says the home server's full-suite logs are the gate. `--manual` (a
-manual run of the workflow, which has no python-heavy job) lists changed tests that did not fit as not run.
+THE CAP. The changed tests run up to CHANGED_CAP_S estimated seconds together, so the job ends before its timeout. Over the
+cap the script fails, and the check with it, and says to split the pull request: a green check means the changed tests ran,
+but for what the summary names (EXCLUDED files, and tests marked `docker`).
+With `--release` (the workflow passes it for a pull request from `dev` into `main`) the ones over the cap are named instead:
+a release cannot be split, and each of those tests ran in the pull request that brought it.
 
-NOTHING IS HIDDEN. `--outdir` also writes collect.txt, every changed test and every dependent (omitted ones included):
-the workflow runs `pytest --collect-only` over all of it, so a syntax or import error in any of them fails the job even
-when the file is not run. The script exits 1 when a SMOKE path is missing or the selection is empty.
+WIDE. When more than RELEASE_FILES test files are touched, the changed tests run and no dependents: the budget would cover
+too few of them to mean anything.
+
+The script exits 1 when a SMOKE path is missing or the selection is empty.
 
 This is a fast tripwire, not the gate: the full suite, the browser journeys and Docker Compose run on the home server
 before a `dev` -> `main` pull request (CLAUDE.md, "Release flow").
 
-SELF-GATING. The workflow runs this script, and reads scripts/test_durations.json, from the BASE ref when the base has the
-script at this PROTOCOL, so a pull request cannot weaken its own checks by editing them (the base copy decides; only the
-first pull request that adds it, or a change of PROTOCOL, falls back to the head's copy with a notice). Two things still
-follow the head, visibly: a smoke path the pull request deletes or renames is dropped with a warning (the renamed test is a
-changed test and runs anyway), and the head copy's EXCLUDED entries are added to the base's, the head-only ones named in
-the summary. The workflow YAML itself still comes from the pull request;
-the owner's review of the `dev` -> `main` pull request is the backstop for that.
+THE GATE ITSELF. The workflow runs the pull request's own copy of this script, so a pull request that edits it changes its
+own check: say so in its description. A smoke path the pull request deletes or renames is dropped with a warning (the
+renamed test is a changed test and runs anyway).
 
 Benchmark: CI aggregator and base-ref gate script <- deepagents@4394bcd .github/workflows/ci.yml:ci_success (L681-840).
 """
@@ -61,8 +59,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Bump when the command line or the outputs change: the workflow only runs the base ref's copy when it has this exact line.
-PROTOCOL = 3
+# Bump when the command line or the outputs change: a workflow that runs the base ref's copy can check this exact line.
+PROTOCOL = 4
 
 # Always run. Each needs nothing but the checkout and git history (no Docker, no image, no network) and is fast; about
 # 3 minutes together on the home server (full-run seconds: import contracts 0.9, red board 0.5, docs links 0.4, API surface
@@ -89,25 +87,23 @@ SMOKE = (
     "tests/kernel/state/test_erasure_scan_exemption.py",
     # about 9 s; it guards an approval rule (a copy's click decides no card) by reading the source of whoever reaches that code
     "tests/hosts/test_agent_copy_scan.py",
+    # 0.1 s; it walks the workflow folder, so a new workflow file breaks it and no path names it
+    "tests/test_workflow_contexts.py",
 )
 
 # NET-NEW (docs/REFERENCE-PARAMETERS.md has no CI parameters). Estimated seconds of test time for the selection (smoke
-# excluded). The python job's timeout is 25 minutes: install from the pip cache 2-3, checks and the collect-only pass 1-2,
-# smoke about 3 to 5 on a hosted runner, which leaves about 15 minutes; 420 s of home-server time stays well inside that on a
-# slower runner. Measured basis: 40 random files outside the heaviest 65 take 322 s at the median and 448 s at the 95th
-# percentile of the full run (5000 draws).
+# excluded): changed tests first, then dependents while they fit. Measured basis: 40 random files outside the heaviest 65 take
+# 322 s at the median and 448 s at the 95th percentile of the full run (5000 draws).
 BUDGET_S = 420
-# NET-NEW. The python-heavy job (30 minute timeout) takes changed tests that do not fit BUDGET_S, up to this much
-# estimated time: its 30 minutes less install (3) and collect (2) and a slower runner's margin. A changed test that fits
-# neither is reported, not run.
-HEAVY_BUDGET_S = 1200
+# NET-NEW. The most estimated time the changed tests may take together. The largest of the last 45 pull requests changed 1246 s
+# of tests. A slow hosted runner took 1.4 times the estimate, so smoke (about 190) and this take at most 35 of the job's 45 minutes.
+CHANGED_CAP_S = 1300
 # NET-NEW. Estimate for a test file the table does not know (a new file): the full run's mean per file.
 UNKNOWN_S = 19.0
 
-# NET-NEW. A pull request that touches more test files than this is release-sized: the smoke set plus a collect-only pass,
-# and the home server's full suite is the gate. Measured on the last 40 first-parent merges of main (changed + dependent
-# test files per merge): median 190, p75 about 310, p90 about 610; at 600 the time budget covers under a third of the
-# touched tests and the collect pass alone is a minute, so the checks stop pretending to cover it.
+# NET-NEW. A pull request that touches more test files than this runs its changed tests and no dependents. Measured on 40
+# first-parent merges of main (changed + dependent test files per merge): median 190, p75 about 310, p90 about 610; at 600 the
+# time budget covers under a third of the touched tests, so the check does not pretend to cover them.
 RELEASE_FILES = 600
 
 DURATIONS_FILE = "scripts/test_durations.json"
@@ -344,20 +340,20 @@ def head_exclusions(root: Path) -> frozenset[str]:
 
 
 class Plan:
-    """What the change selects. `main` fits the budget (the python job), `heavy` is changed tests that did not fit (the
-    python-heavy job), `omitted` is run by no job here, `collect` is every changed test and dependent, collected as a check."""
+    """What the change selects. `main` runs (every changed test, then the dependents that fit the budget), `omitted` does not,
+    `over_cap` is the changed ones among those, `collect` is every changed test and dependent."""
 
     def __init__(self, smoke: list[str]) -> None:
         self.smoke = smoke
         self.main: list[str] = []
-        self.heavy: list[str] = []
         self.omitted: list[str] = []
+        self.over_cap: list[str] = []
+        self.cannot_run: list[str] = []  # changed tests on the exclusion list
+        self.changed_s = 0.0  # the changed tests' estimate, whether they fit the cap or not
         self.collect: list[str] = []
         self.warnings: list[str] = []  # visible changes to the gate itself (smoke dropped, head-only exclusions)
-        self.mode = "normal"  # "release" (dev -> main) or "wide" (more than RELEASE_FILES touched): smoke + collect only
-        self.manual = False
+        self.mode = "normal"  # or "wide" (more than RELEASE_FILES touched): the changed tests and no dependents
         self.main_s = 0.0
-        self.heavy_s = 0.0
         self.wanted = 0  # how many files the change touches, before the budget
         self.notice: str | None = None
 
@@ -412,9 +408,6 @@ def plan_for(
     base: str,
     head: str,
     budget: float = BUDGET_S,
-    heavy_budget: float = HEAVY_BUDGET_S,
-    release: bool = False,
-    manual: bool = False,
     durations_file: Path | None = None,
 ) -> Plan:
     changed, deleted = changed_files(root, base, head)
@@ -424,7 +417,8 @@ def plan_for(
 
     head_only = head_exclusions(root) - EXCLUDED
     excluded = EXCLUDED | head_only
-    direct = {n for n in changed if n.startswith("tests/") and TEST_FILE.search(n) and n not in deleted} - excluded
+    touched = {n for n in changed if n.startswith("tests/") and TEST_FILE.search(n) and n not in deleted}
+    direct = touched - excluded
     leaf_named, by_path, by_import = _dependents(root, changed, deleted, tests)
     leaf_named = (leaf_named - excluded) - direct
     by_path = (by_path - excluded) - direct - leaf_named
@@ -448,7 +442,7 @@ def plan_for(
 
     plan = Plan(smoke)
     plan.warnings = warnings
-    plan.manual = manual
+    plan.cannot_run = sorted(touched & excluded)
     ordered: list[tuple[int, str]] = []
     seen: set[str] = set()
     for tier, files in enumerate((direct, leaf_named, by_path, by_import)):
@@ -458,75 +452,57 @@ def plan_for(
             seen.add(name)
             ordered.append((tier, name))
     plan.wanted = len(ordered)
-    if release:
-        plan.mode = "release"
-    elif plan.wanted > RELEASE_FILES:
+    if plan.wanted > RELEASE_FILES:
         plan.mode = "wide"
-    if manual:
-        heavy_budget = 0
+    changed_tests = [name for tier, name in ordered if tier == 0]
+    plan.changed_s = sum(map(estimate, changed_tests))
     for tier, name in ordered:
         plan.collect.append(name)
         est = estimate(name)
-        if plan.mode != "normal":
-            plan.omitted.append(name)
-        elif plan.main_s + est <= budget:
+        fits = plan.main_s + est <= (CHANGED_CAP_S if tier == 0 else budget)
+        if fits and (tier == 0 or plan.mode == "normal"):
             plan.main.append(name)
             plan.main_s += est
-        elif tier == 0 and plan.heavy_s + est <= heavy_budget:
-            plan.heavy.append(name)
-            plan.heavy_s += est
         else:
             plan.omitted.append(name)
+            if tier == 0:
+                plan.over_cap.append(name)
     plan.main.sort()
-    plan.heavy.sort()
     plan.collect.sort()
-    if plan.mode != "normal":
+    if plan.omitted:
+        ran = "all of those run" if not plan.over_cap else f"{len(plan.over_cap)} of those are over the {CHANGED_CAP_S} s cap"
         why = (
-            "this is a dev -> main release pull request"
-            if plan.mode == "release"
-            else f"{plan.wanted} test files are touched, more than {RELEASE_FILES}"
+            f"The change touches {plan.wanted} test files, more than {RELEASE_FILES}, so no dependent ones are added"
+            if plan.mode == "wide"
+            else f"Dependent ones are added while the estimate stays within {budget:.0f} s"
         )
         plan.notice = (
-            f"select_pr_tests: {why}: only the smoke set runs here and all {plan.wanted} touched test files are collected "
-            "(an import or syntax error fails). The home server's full-suite logs in the dev -> main pull request "
-            "description are the gate."
+            f"select_pr_tests: {plan.wanted} test files touch this change. {len(changed_tests)} of them are tests this pull "
+            f"request changes, and {ran}. {why}: {len(plan.main)} run here (estimated {plan.main_s:.0f} s), "
+            f"{len(plan.omitted)} are not run here. The home server's full suite runs them before the dev -> main pull request."
         )
-    elif plan.heavy or plan.omitted:
-        parts = [
-            f"select_pr_tests: {plan.wanted} test files touch this change; {len(plan.main)} fit the {budget:.0f} s budget "
-            f"(estimated {plan.main_s:.0f} s)"
-        ]
-        if plan.heavy:
-            parts.append(f"{len(plan.heavy)} changed ones run in the python-heavy job (estimated {plan.heavy_s:.0f} s)")
-        if plan.omitted:
-            parts.append(f"{len(plan.omitted)} are not run here (still collected, so an import or syntax error fails)")
-        plan.notice = (
-            "; ".join(parts) + ". The home server's full suite covers the rest before the dev -> main pull request."
-        )
-        if manual:
-            plan.notice += " This is a manual run: it has no python-heavy job, so changed tests that did not fit are not run."
     return plan
 
 
 def summary_markdown(plan: Plan) -> str:
     lines = ["### Test selection", ""]
     lines.append(
-        f"{plan.wanted} test files touch this change: {len(plan.main)} run here (estimated {plan.main_s:.0f} s of "
-        f"{BUDGET_S} s), {len(plan.heavy)} in python-heavy (estimated {plan.heavy_s:.0f} s of {HEAVY_BUDGET_S} s), "
-        f"{len(plan.omitted)} not run. All {len(plan.collect)} are collected, so an import or syntax error in any fails the job."
+        f"{plan.wanted} test files touch this change: {len(plan.main)} run here (estimated {plan.main_s:.0f} s), "
+        f"{len(plan.omitted)} not run."
     )
     for warning in plan.warnings:
         lines += ["", f"> **Gate change:** {warning}"]
     if plan.notice:
         lines += ["", f"> {plan.notice}"]
+    if plan.cannot_run:
+        lines += ["", "Changed by this pull request, but a hosted runner cannot run them (EXCLUDED in scripts/select_pr_tests.py):"]
+        lines += [f"- `{n}`" for n in plan.cannot_run]
     if plan.omitted:
         lines += ["", "Not run here (the home server's full suite runs them):"]
         lines += [f"- `{n}`" for n in plan.omitted[:60]]
         if len(plan.omitted) > 60:
             lines.append(f"- ... and {len(plan.omitted) - 60} more")
     lines += ["", "Run: " + ", ".join(f"`{p}`" for p in plan.smoke + plan.main)]
-    if plan.heavy:
-        lines += ["", "Heavy: " + ", ".join(f"`{p}`" for p in plan.heavy)]
     return "\n".join(lines) + "\n"
 
 
@@ -540,9 +516,7 @@ def check_closed(root: Path, plan: Plan) -> None:
         raise SystemExit("select_pr_tests: the selection is empty")
 
 
-def areas(
-    root: Path, base: str, head: str, release: bool = False, durations_file: Path | None = None
-) -> dict[str, str]:
+def areas(root: Path, base: str, head: str) -> dict[str, str]:
     changed, deleted = changed_files(root, base, head)
     importers: list[Importers] = []
 
@@ -553,11 +527,7 @@ def areas(
         return any(importers[0].naming(n) for n in needles)
 
     flags = area_flags(changed, names_a_test)
-    out = {k: str(v).lower() for k, v in flags.items()}
-    out["heavy"] = "false"
-    if flags["python"]:
-        out["heavy"] = str(bool(plan_for(root, base, head, release=release, durations_file=durations_file).heavy)).lower()
-    return out
+    return {k: str(v).lower() for k, v in flags.items()}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -567,18 +537,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("head")
     parser.add_argument("--budget", type=float, default=BUDGET_S, help="estimated seconds of test time for the selection")
     parser.add_argument("--root", type=Path, default=ROOT, help="the repository (default: this checkout)")
-    parser.add_argument("--outdir", type=Path, help="also write selection.txt, heavy.txt, collect.txt and summary.md here")
+    parser.add_argument("--outdir", type=Path, help="also write selection.txt, collect.txt and summary.md here")
     parser.add_argument("--durations", type=Path, help="the durations table to use (default: the checkout's own)")
-    parser.add_argument("--release", action="store_true", help="a dev -> main release pull request: smoke set and collect only")
-    parser.add_argument("--manual", action="store_true", help="a manual run: there is no python-heavy job")
+    parser.add_argument("--release", action="store_true", help="a dev -> main release pull request: changed tests over the cap are named, not a failure")
     args = parser.parse_args(argv)
     if args.areas:
-        for key, value in areas(args.root, args.base, args.head, args.release, args.durations).items():
+        for key, value in areas(args.root, args.base, args.head).items():
             print(f"{key}={value}")
         return 0
-    plan = plan_for(args.root, args.base, args.head, args.budget, release=args.release, manual=args.manual,
-                    durations_file=args.durations)
+    plan = plan_for(args.root, args.base, args.head, args.budget, durations_file=args.durations)
     check_closed(args.root, plan)
+    if plan.over_cap:
+        over = (
+            f"the tests this pull request changes take an estimated {plan.changed_s:.0f} s, more than the {CHANGED_CAP_S} s this "
+            f"check runs. {len(plan.over_cap)} of them would not run"
+        )
+        if not args.release:
+            raise SystemExit(
+                f"::error::select_pr_tests: {over}. Split the pull request, or correct {DURATIONS_FILE} when an estimate is wrong."
+            )
+        print(f"::warning::select_pr_tests: {over}: {', '.join(plan.over_cap)}", file=sys.stderr)
     for warning in plan.warnings:
         print(f"select_pr_tests: gate change: {warning}", file=sys.stderr)
     if plan.notice:
@@ -587,7 +565,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.outdir:
         args.outdir.mkdir(parents=True, exist_ok=True)
         (args.outdir / "selection.txt").write_text("\n".join(selection) + "\n", encoding="utf-8")
-        (args.outdir / "heavy.txt").write_text("".join(f"{n}\n" for n in plan.heavy), encoding="utf-8")
         (args.outdir / "collect.txt").write_text("".join(f"{n}\n" for n in plan.collect), encoding="utf-8")
         (args.outdir / "summary.md").write_text(summary_markdown(plan), encoding="utf-8")
     print("\n".join(selection))

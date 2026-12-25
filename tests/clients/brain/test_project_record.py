@@ -218,8 +218,8 @@ def test_absent_records_give_no_facts():
     stopped = {**REPORT, "phase": "incomplete", "report": {**REPORT["report"], "incomplete_reason": "cap_reached",
         "cases": [{"result": "passed"}] * 3 + [{"result": "indeterminate", "incomplete": True, "mode": "missing"}]}}
     facts, _, _ = assemble(_part(), [BUILD], [stopped])
-    assert "stopped before the end: 3 of 3 graded tests passed, 1 not graded (no result 1)." in [f for f in facts.timeline if f.kind == "selftest"][0].text
-    assert facts.self_test == "3 of 3 graded tests passed, 1 not graded (no result 1), stopped before the end (build v1, eval_77)"
+    assert "stopped before the end: 3 of 3 graded passed · 1 not graded (no result 1)." in [f for f in facts.timeline if f.kind == "selftest"][0].text
+    assert facts.self_test == "3 of 3 graded passed · 1 not graded (no result 1), stopped before the end (build v1, eval_77)"
 
 
 def test_a_self_test_that_ran_every_case_is_finished_with_the_cases_without_a_result_named():
@@ -231,9 +231,9 @@ def test_a_self_test_that_ran_every_case_is_finished_with_the_cases_without_a_re
          "evidence": ["its run failed twice (ModelAPIError); the case is incomplete"]}] * 2}}
     facts, _, _ = assemble(_part(), [BUILD], [ran])
     [fact] = [f for f in facts.timeline if f.kind == "selftest"]
-    assert fact.text == "Self-test of build v1 finished: 14 of 14 graded tests passed, 2 not graded (no result 2)."
+    assert fact.text == "Self-test of build v1 finished: 14 of 14 graded passed · 2 not graded (no result 2)."
     assert "stopped before the end" not in fact.text
-    assert facts.self_test == "14 of 14 graded tests passed, 2 not graded (no result 2), finished (build v1, eval_77)"
+    assert facts.self_test == "14 of 14 graded passed · 2 not graded (no result 2), finished (build v1, eval_77)"
     assert fact.data["finished"] is False, "the stored phase stays what it is: incomplete, so the gate is still unmet"
 
 

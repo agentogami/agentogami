@@ -6,6 +6,36 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the self-test's checker is given everything the client told the Brain about the agent. It did not get what they wrote at Home
+  before the message that made the agent, nor what they wrote on a card with "Request changes"; in a long conversation it lost their
+  first message, and one very long message took all the others with it. A phone number or a rule given there was called invented.
+- Fix (Studio): "Start again" and "Stop" put their line into the open conversation without a reload. A turn that runs while the page is
+  still opening its live stream reads "Working", not "Activity paused", and no "0s" is shown. A request that was not met says "What was
+  checked and not met". The test report shows a loading line until the tested version is known, and "Start improving" waits while a
+  self-test runs.
+- Fix: a request in the client's own words is no longer reported as met by an answer that could not look. When the self-test's made-up data
+  could not answer the one lookup the question needs, an honest "I could not check" was graded as passed and shown as "met"; the question
+  is now one that the test could not run.
+- Fix (Studio): the line on whether each request from your own words was met counts the met ones beside the ones that could not run ("2 of
+  2 (1 could not run)"). It said "not measured" for all of them.
+- Fix: the Brain's file of the last self-test no longer says that questions which could not run "did not pass".
+- Fix (Studio): a second self-test of the same version is compared with the first. "Before and after" showed only an earlier version, or
+  said that there was none; it now also shows "The test before, same version", names each question with another result, and says whether
+  the agent answered differently or the same answer was graded differently.
+- Fix: the pages of a grown agent answer faster. The status line, the review card and the blueprint checked the text of the whole
+  conversation with the Brain on every read, read it one turn at a time and compared every turn with every other. They now read it once,
+  check each turn once and look only at the messages that asked for a key.
+- Fix: a host at rest no longer cancels ended runs again. Every scanner pass locked every run a paused or stopped task had ever had; it
+  now takes up such a task only while a run of it is still open.
+- Fix (Studio): an open page of an agent asks the host for each thing once. Parts of the page that open later use what was just read, the events the
+  host keeps from before are no longer taken for news, and the page has one event connection in place of three. While a self-test runs only the status
+  is asked again and again; the review and the design are read again when the status says that something moved. No read that follows by itself starts beside one of the same
+  thing that is still on its way. The agent's name is there at once after a reload, before the list of agents is in.
+- Fix (Studio): Back to an earlier turn stays there. The newest turn took the page back a moment later when the page had followed a self-test's report.
+- Fix: a version whose self-test has just finished is never called "not tested yet", and no first test is offered for it. The page read the report first and the open tests some steps later, so a test that ended in between was in neither. A newer test that nothing drives any more no longer hides the result of the test before it either.
+- Fix: the Brain is given a self-test's counts in the page's own words, "13 of 13 graded passed · 9 could not run". It read "9 not graded (could not run 9)", and wrote that nine checks could not be graded.
+- Fix (Studio): Stop is said everywhere from the click. The header says "Your agent is stopping" (it said that nothing needs you), and the four cards of Use your agent say "Stopping…"; the website chat box no longer says "Not set up yet".
+- Fix (Studio): when a self-test ends, the line "The answers are being checked now" goes as its result comes. While a new test runs, the Tests page says that the result on it is the one of the test before. "Things to improve" heads only what was not met, and "Needs you" is not shown with nothing under it. A running self-test's count has a new field, `evaluation_id`.
 - Fix: the count of a running self-test cannot go down. A rule question (asked several times) was counted as over when a run missed only the platform's fact check, or when a database did not answer its first try, and was then asked again, so "14 of 21" became "13 of 21". The header and the line in the conversation now show one number, and "every question was asked" is said also when the count stands still before the result.
 - Fix (Studio): "Run the self-test again" is offered once. From the press until the page knows whether a test runs, and until the header says that it ended, every page and tab says only that the test starts.
 - Fix (Studio): a question the test could not run is "could not run" everywhere, and "not graded" is only one that ran and got no verdict. The header, the chat, the side panel, the Tests page, the version card and the build card say both counts when a test has both ("1 not graded · 8 could not run"), and the side panel and the Tests page use one heading for them.

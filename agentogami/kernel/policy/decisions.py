@@ -73,19 +73,24 @@ ADMIN_SCOPE = "operator"
 
 
 async def person_notes(uow: SqlUnitOfWork, *where) -> list[str]:
-    """The notes people wrote when they denied a card of their OWN run or asked for changes to it, oldest first: words of the
-    person the run works for, as much as a message they typed. `where` narrows the runs or the approvals.
+    """`dated_person_notes` without the times."""
+    return [note for _, note in await dated_person_notes(uow, *where)]
+
+
+async def dated_person_notes(uow: SqlUnitOfWork, *where) -> list[tuple[datetime, str]]:
+    """(when, the note) of each note people wrote when they denied a card of their OWN run or asked for changes to it, oldest first: words
+    of the person the run works for, as much as a message they typed. `where` narrows the runs or the approvals.
 
     Read from the decision rows alone, which only `decide` writes with these reasons, for a signed-in person: never from a tool's
     result or a model's text. Another reviewer's note is that reviewer's, and a self-test's decision (`decide_for_self_test`,
     reason `self_test`) is nobody's."""
     approvals, runs = tables.approvals, tables.runs
-    notes = (await uow.session.execute(select(approvals.c.note).join(runs, runs.c.run_id == approvals.c.run_id).where(
+    notes = (await uow.session.execute(select(approvals.c.decided_at, approvals.c.note).join(runs, runs.c.run_id == approvals.c.run_id).where(
         *in_scope(approvals, uow.scope), *in_scope(runs, uow.scope), *where,
         approvals.c.status_reason.in_(("deny", "request_changes")), approvals.c.note.is_not(None),
         approvals.c.decided_by == runs.c.principal["subject_id"].astext,
-    ).order_by(approvals.c.decided_at, approvals.c.approval_id))).scalars().all()
-    return [note for note in notes if note.strip()]
+    ).order_by(approvals.c.decided_at, approvals.c.approval_id))).all()
+    return [(when, note) for when, note in notes if note.strip()]
 
 
 def _is_final(unread: Exception | None) -> bool:

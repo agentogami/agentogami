@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiFixError, getApiAuthRevision, subscribe } from '../api/client';
+import { readAgain } from '../api/readAgain';
 import { confirmPurpose, readPurpose } from '../api/purposeClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { Badge, Button, Card } from './ui/primitives';
@@ -24,9 +25,9 @@ export function PurposeQuestion({ workspaceId, onCorrect }: { workspaceId: strin
   const inFlight = useRef(false);
   useEffect(() => {
     alive.current = true;
-    const refresh = () => { void cache.invalidateQueries({ queryKey }); };
+    const refresh = () => { void readAgain(cache, queryKey); };
     const close = subscribe(`/api/workspaces/${encodeURIComponent(workspaceId)}/events`,
-      ['file_changed', 'proposal', 'stale', 'gate_update', 'dirty_cascade', 'agent_built'], refresh);
+      ['file_changed', 'proposal', 'stale', 'gate_update', 'dirty_cascade', 'agent_built'], refresh, { newOnly: true });
     return () => { alive.current = false; close(); };
   }, [cache, workspaceId, revision]);
 

@@ -10,7 +10,7 @@ import { useText, type MessageKey } from '../../i18n';
 import { jumpToCard } from '../cardJump';
 import { useHostText, useNumber } from '../hostPhrases';
 import { goLiveHeader, openCards, type StripFacts, type Target } from '../nextStep';
-import { reviewInterval, useAgentNext, useStripFacts } from '../StatusStrip';
+import { useAgentNext, useStripFacts } from '../StatusStrip';
 import { nameRefs } from '../SpecReviewCard';
 import { useLanguage } from '../../i18n';
 import { Badge, Button, IconTile, Loader } from '../ui/primitives';
@@ -25,8 +25,7 @@ import '../../chat/bidi.css';
 export function DraftCard({ workspaceId, onAsk, ready }: { workspaceId: string; onAsk: (text: string) => Promise<void>; ready: boolean }) {
   const t = useText();
   const revision = useApiAuthRevision();
-  const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal),
-    refetchInterval: current => reviewInterval(current.state.data) });
+  const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
@@ -75,8 +74,7 @@ export function KeySkip({ workspaceId, sourceKey }: { workspaceId: string; sourc
   const t = useText();
   const host = useHostText();
   const revision = useApiAuthRevision();
-  const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal),
-    refetchInterval: current => reviewInterval(current.state.data) });
+  const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
   const { busy, error, skip } = useSkip(workspaceId);
   const source = review.data?.sources.find(item => item.key === sourceKey && item.state === 'pending');
   if (!source) return null;
@@ -92,8 +90,7 @@ export function SourcesCard({ workspaceId, keyCards }: { workspaceId: string; ke
   const host = useHostText();
   const { language } = useLanguage();
   const revision = useApiAuthRevision();
-  const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal),
-    refetchInterval: current => reviewInterval(current.state.data) });
+  const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
   const { busy, error, skip } = useSkip(workspaceId);
   // Re-score item 5: a connection with its own key card in the conversation is that card (Save the key, or Skip); this card lists the rest.
   const waiting = (review.data?.sources ?? []).filter(item => item.state === 'pending' && !(item.kind === 'connection' && keyCards.has(item.key)));
@@ -160,8 +157,8 @@ export function NeedsSide({ workspaceId }: { workspaceId: string }) {
     facts.live?.status === 'live' ? (facts.live.version !== null ? t('dock.done.liveN', { n: facts.live.version }) : t('dock.done.live')) : null,
   ].filter((line): line is string => line !== null);
   return <nav className="needs-side" aria-label="Needs you">
-    <h3>{t('dock.label')}</h3>
-    {/* while a version is starting the going-live card says what is happening: "nothing needs you" stays unsaid under it */}
+    {/* while a version is starting the going-live card says what is happening: "nothing needs you" stays unsaid, and so does its heading */}
+    {!(read && open.length === 0 && goLiveHeader(facts).kind === 'going') && <h3>{t('dock.label')}</h3>}
     {!read ? <Loader /> : open.length === 0 ? goLiveHeader(facts).kind === 'going' ? null : <p className="needs-side-calm">{t('dock.nothing')}</p>
       : <ul className="needs-side-rows">{open.map(target => { const Icon = DOCK_ICONS[target];
         return <li key={target}><a href={`#card-${target}`} className="needs-side-row" onClick={event => { event.preventDefault(); jumpToCard(target); }}>

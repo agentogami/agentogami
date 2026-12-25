@@ -176,14 +176,15 @@ async def _approval_ages(kernel, principal, approval_ids):
 
 def _in_words(test):
     """`test` with `result`, its counts in the one sentence the client's page gives (`brain.graded`), and those counts in place of the
-    buckets: the pair the page shows (`passed` of `graded`) and `not_graded`, so what the Brain writes says the same numbers and there is
+    buckets: the pair the page shows (`passed` of `graded`), `not_graded` and, when there is one, `could_not_run`, so what the Brain writes says the same numbers and there is
     no other total to count from. Unchanged when it has no counts yet."""
     from brain import graded
     counts = test.get("totals", test) if test else None
     if not counts or "of" not in counts or "passed" not in counts:
         return test
     passed, of, rest = graded.graded(counts)
-    pair = {"passed": passed, "graded": of, "failed": of - passed, "not_graded": rest}
+    could = graded.unrun(counts, test.get("no_data_cases") or 0)
+    pair = {"passed": passed, "graded": of, "failed": of - passed, "not_graded": rest - could, **({"could_not_run": could} if could else {})}
     # `of` beside `totals` says which version was tested; without `totals` (an earlier build's) it is the count of the questions
     kept = {**test, "totals": pair} if "totals" in test else {key: value for key, value in {**test, **pair}.items() if key != "of"}
     return {**kept, "result": graded.said(counts, failed=True, waits=test.get("waits_for_client") or 0,

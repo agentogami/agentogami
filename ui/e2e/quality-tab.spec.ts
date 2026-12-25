@@ -2,6 +2,7 @@ import { viewStorageKey } from '../src/store/viewKey';
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { nextOf } from './next-fixture';
 import type { QualityFailure, QualityReport, QualityTotals, QualityView } from '../src/api/generated';
 
 const wid = 'ws_123456789abc';
@@ -740,7 +741,7 @@ test('a self-test the designer started hides the button, found by a light poll w
   const button = page.getByRole('button', { name: AGAIN, exact: true });
   await expect(button).toBeVisible();
   running = true;   // the designer's re-run began
-  await page.clock.fastForward(16_000);
+  await page.clock.fastForward(61_000);   // once a minute: each read costs the host seconds on a grown agent, and a press reads it first anyway
   await expect(button).toHaveCount(0);
   expect(posts).toEqual([]);
 });
@@ -1174,6 +1175,25 @@ test('the questions that could not run are outside the count and outside the thi
   await expect(detail).toContainText('The request in each test written from your own words was met: not measured');
 });
 
+// Two requests were shown as met further up, and this line said "not measured" for all of them.
+for (const [lang, line] of [['en', 'The request in each test written from your own words was met: 2 of 2 (1 could not run)'],
+  ['fa', '۲ از ۲ (۱ اجرا نشد)']] as const) {
+  test(`requests that were met are counted beside the ones the test could not run (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const gap = couldNotRun('Is a table free?', false);
+    const tested = (name: string, met: boolean) => ({ id: 'case-' + name, name, sentence: `They ask: ${name}`, met, graded: met, could_not_run: !met, open: !met });
+    await fixture(page, () => ({ status: 200, json: view({ regressions: [], untested: [gap],
+      client_requests: [{ id: gap.id, name: gap.name, quote: 'They ask: a table', outcome: 'untested', criterion: null, request_own: false }],
+      client_request_tests: [tested('Do you deliver?', true), tested('Is parking free?', true), tested(gap.name, false)],
+      gates: { ...report().gates, untested: false, client_requests: false, eligible: false } } as Partial<QualityReport>) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const detail = page.locator('.quality-detail').first();
+    await detail.locator('summary').click();
+    await expect(detail.getByRole('listitem').filter({ hasText: line })).toHaveCount(1);
+    if (process.env.SHOT_DIR) { mkdirSync(process.env.SHOT_DIR, { recursive: true }); await detail.screenshot({ path: join(process.env.SHOT_DIR, `requests-met-${lang}.png`) }); }
+  });
+}
+
 // A question the test world could not run says nothing of the agent: the comparison counts only the questions both tests could run, and with
 // nothing failed there is nothing "to improve" (the page said "2 fewer passed than before" and "Things to improve" over a clean test).
 const couldNotRun = (name: string, passedBefore: boolean) => ({ id: 'case-' + name, name, passed_before: passedBefore,
@@ -1331,3 +1351,130 @@ test('the page never says that nothing broke, or only "met", beside a question t
   await expect(page.locator('details.quality-detail')).toContainText('1 question that passed before did not pass now. It is marked “Passed before”.');
   await expect(page.locator('details.quality-detail')).not.toContainText('Nothing that passed before broke');
 });
+
+// While a newer self-test ran, the page showed the result of the one before it without a word.
+for (const lang of ['en', 'fa'] as const) {
+  test(`while a self-test runs the page says that the result on it is the test before's (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    let running = true, evaluation = 'eval-1';
+    await rerunHost(page, { running: () => running });
+    const card = () => ({ ...reviewCard(running ? { done: 3, total: 42 } : null), spec: { client_id: 'c1', name: 'Returns helper', version: 'v2', spec_hash: 'v2' }, test: { state: running ? 'running' : 'issues', passed: null, of: null } });
+    await page.route('**/api/workspaces/*/quality', route => route.fulfill({ json: view({ evaluation_id: evaluation }) }));
+    await page.route(url => url.pathname.endsWith(`/${wid}/next`), route => route.fulfill({ json: nextOf(wid, { review: card(), version: 2 }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const line = page.getByText(lang === 'en' ? 'A new self-test is running. These are the results of the test before it.'
+      : 'یک خودآزمایی تازه در حال اجراست. این‌ها نتیجه‌های آزمایش قبلی است.', { exact: true });
+    await expect(line).toBeVisible();
+    const report = page.getByRole('region', { name: 'Latest report card', exact: true });
+    expect(await line.evaluate((node, other) => Boolean(node.compareDocumentPosition(other!) & Node.DOCUMENT_POSITION_FOLLOWING), await report.elementHandle())).toBe(true);
+    await picture(page, `result-before-${lang}`);
+    // the new result is read a moment before the header's read says that the test is over: it is not called the test before's
+    evaluation = 'eval-2';
+    await page.getByRole('button', { name: lang === 'en' ? 'Refresh' : 'تازه‌سازی', exact: true }).click();
+    await expect(line).toHaveCount(0);
+    running = false;
+    await expect(line).toHaveCount(0);
+  });
+}
+
+// "Things to improve" stood directly above requests that were all met. It heads what was not met, and nothing else.
+for (const lang of ['en', 'fa'] as const) {
+  test(`"Things to improve" stands only over something that was not met (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const met = ['Do you deliver?', 'Are you open on Sunday?', 'What does it cost?'].map(name => ({ id: 'case-' + name, name, sentence: name, met: true, graded: true }));
+    const fact = (outcome: 'missed' | 'undecided') => [{ id: 'case-fact', name: 'Where are you?', quote: null, reason: 'r', outcome }];
+    let grounding = fact('undecided');
+    await fixture(page, () => ({ status: 200, json: view({ client_request_tests: met, client_requests: [], grounding } as unknown as Partial<QualityReport>) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+    const heading = card.getByText(lang === 'en' ? 'Things to improve' : 'چیزهایی برای بهتر شدن', { exact: true });
+    await expect(card.getByRole('list', { name: 'Tests written from your own words' }).getByRole('listitem')).toHaveCount(3);
+    await expect(heading).toHaveCount(0);   // the check could not settle one answer: nothing was found against the agent
+    grounding = fact('missed');
+    await page.reload();
+    await expect(heading).toBeVisible();
+    // what was not met comes first under the heading, the requests that were met after it
+    await expect(card.locator('.quality-badges + *')).toHaveClass(/quality-grounding/);
+    await picture(page, `things-to-improve-${lang}`);
+  });
+}
+
+// Walk of 2026-12-25: under a request that was not met, "The check of your request itself:" was followed by the check's own text ("The answer
+// does what the client's own words ask, …"), which reads as if the answer passed it, and the client's words stood in two pairs of quote marks.
+for (const language of ['en', 'fa'] as const) {
+  test(`a request that was not met names its check as what was not met, in one pair of quote marks (${language})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), language);
+    const quote = 'open Monday to Friday, 9:00 to 17:00';
+    const criterion = `The answer does what the client's own words ask, in the part this test is about: "${quote}"`;
+    const item = (id: string, outcome: 'failed' | 'undecided', check: string) => ({ id, name: 'When are you open?', quote, outcome, criterion: check, request_own: true });
+    await fixture(page, () => ({ status: 200, json: view({ client_requests: [item('case-failed', 'failed', criterion),
+      item('case-open', 'undecided', criterion), item('case-plain', 'failed', 'Says the shop is closed on Sunday')],
+      gates: { ...report().gates, regressions: true, client_requests: false, eligible: false }, regressions: [] }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const lines = page.locator('.quality-requests li');
+    const notMet = language === 'en' ? 'What was checked and not met:' : 'آنچه بررسی شد و برآورده نشد:';
+    await expect(lines.nth(0)).toContainText(notMet);
+    await expect(lines.nth(1)).toContainText(language === 'en' ? 'What was checked:' : 'آنچه بررسی شد:');
+    await expect(lines.nth(1)).not.toContainText(notMet);
+    // a check that quotes the client's words is shown as written: no second pair of marks around it
+    const marks = (index: number) => lines.nth(index).locator('.request-check').evaluate(element => getComputedStyle(element, '::before').content);
+    await expect(lines.nth(0).locator('.request-check')).toHaveText(criterion);
+    expect(await marks(0)).toBe('none');
+    expect(await marks(2)).toBe('open-quote');
+  });
+}
+
+// Walk of 2026-12-25: a fresh load said "Version tested: This version" for about a second before the real version.
+for (const language of ['en', 'fa'] as const) {
+  test(`the report says no version until the version is known (${language})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), language);
+    const now = 'b'.repeat(64);
+    await fixture(page, () => ({ status: 200, json: view({ current: { ...report().current, version: now },
+      baseline: { ...report().baseline!, version: 'a'.repeat(64) } }) }));
+    await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/review`, route => route.fulfill({ json: { ...reviewCard(null),
+      spec: { client_id: 'c1', name: 'orders', version: now, spec_hash: now } } }));
+    let answer = () => {};
+    const held = new Promise<void>(resolve => { answer = resolve; });
+    await page.route('**/api/workspaces/*/spec/current', async route => { await held; await route.fulfill({ json: { version: 5 } }); });
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+    const tested = card.locator('.quality-facts > div').first();
+    const unknown = language === 'en' ? 'This version' : 'همین نسخه';
+    await expect(tested.locator('dt')).toHaveText(language === 'en' ? 'Version tested' : 'نسخهٔ آزمایش‌شده');
+    await expect(tested.getByRole('status')).toBeVisible();
+    await expect(tested).not.toContainText(unknown);
+    await expect(page.getByRole('region', { name: 'Before and after', exact: true })).not.toContainText(unknown);
+    answer();
+    await expect(tested.locator('dd')).toHaveText(language === 'en' ? 'Version 5' : /^نسخهٔ [5۵]$/);
+  });
+}
+
+// Walk of 2026-12-25: "Start improving" stayed offered while a self-test ran. The panel's read was from before the test, and the host
+// answers such a request "A self-test is already running."
+for (const language of ['en', 'fa'] as const) {
+  test(`"Start improving" waits while a self-test runs, from the press on (${language})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), language);
+    let running = false, reads = 0;
+    const posts = await rerunHost(page, { running: () => running });
+    await page.route('**/api/workspaces/*/improvement**', route => {
+      if (new URL(route.request().url()).pathname.endsWith('/alerts')) return route.fulfill({ json: [] });
+      reads += 1;
+      return route.fulfill({ json: { improve: { action: 'start_improvement', reason: 'The latest self-test ran on the current test set, so this agent can be improved now.' },
+        new_set_version: { action: 'nothing', reason: 'x' }, weekly: { action: 'nothing', reason: 'x' }, weekly_scheduled: false, baseline_evaluation_id: 'e1', candidates: [] } });
+    });
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const panel = page.getByRole('region', { name: 'Improve your agent', exact: true });
+    const start = panel.getByRole('button', { name: language === 'en' ? 'Start improving' : 'شروع بهتر کردن', exact: true });
+    await expect(start).toBeEnabled();
+    await page.getByRole('button', { name: language === 'en' ? AGAIN : 'اجرای دوبارهٔ خودآزمایی', exact: true }).click();
+    await expect(start).toBeDisabled({ timeout: 2000 });
+    await expect.poll(() => posts.length).toBe(1);
+    running = true;
+    await expect(panel.getByRole('status')).toHaveText(language === 'en' ? 'A self-test is already running.' : 'یک خودآزمایی در حال اجراست.', { timeout: 15_000 });
+    await expect(start).toBeDisabled();
+    const before = reads;
+    running = false;   // the test ended: what can be improved is read again
+    await expect(start).toBeEnabled({ timeout: 20_000 });
+    expect(reads).toBeGreaterThan(before);
+  });
+}

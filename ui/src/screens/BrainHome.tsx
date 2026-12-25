@@ -777,7 +777,7 @@ function HomeTurn({ runId, onSettled, onStatus, onTryAgain, canonicalTexts, ques
   return <Card className="brain-msg brain-msg--brain" aria-label="Brain response">
     <p className="brain-who">{t('studio.brain')}</p>
     {!idle && (!outcome.terminal || view.tools.length > 0) && <RunActivity brain tools={view.tools} status={data.status}
-      connected={view.connection === 'open'} checking={view.checking} waiting={false} headStartMs={view.headStartMs} />}
+      connected={view.connection !== 'lost'} checking={view.checking} waiting={false} headStartMs={view.headStartMs} />}
     {(outcome.terminal || !['admitted', 'running', 'waiting_approval'].includes(data.status))
       && <p role="status" className="brain-status"><span>{statusWords(t, data.status, data.limit_reason, outcome.text)}</span> {outcome.saved && <SavedBadge status={data.status} />}</p>}
     <RunOutcomeNotice runId={runId} status={data.status} failure={view.failure} reason={view.failureReason} limit={data.limit_reason} onTryAgain={onTryAgain} onResumed={view.retry} />

@@ -51,6 +51,8 @@ function chatState(view: LiveView | undefined): CardState {
 }
 
 function widgetState(view: LiveView | undefined): CardState {
+  // on its way up or down: the chat page's own word, never "Off" beside "Not set up yet" of a chat box that was on a moment ago
+  if (view?.configured && MOVING.has(view.status)) return { on: false, text: `live.status.${view.status}` as MessageKey };
   const answering = Boolean(view && (view.status === 'live' || view.refresh));
   return answering && view?.snippet && view.public_link !== 'off' ? { on: true, text: 'use.state.on' } : { on: false, text: 'use.state.off' };
 }
@@ -128,6 +130,7 @@ function WidgetCard({ view, onHow }: { view: LiveView | undefined; onHow: () => 
   const state = widgetState(view);
   return <Card id="widget" icon={Globe} title={t('use.widget.title')} line={t('use.widget.line')} state={state} onHow={onHow}>
     {!view ? <Loader label={t('agent.where.loading')} />
+      : view.configured && MOVING.has(view.status) ? null
       : state.on ? <CopyValue label={t('use.widget.address')} value={view.snippet!} copyLabel={t('live.copy')} code />
       : <p className="use-note">{view.configured && view.status === 'live' && view.public_link === 'off' ? t('use.widget.off')
         : view.status === 'stopped' ? t('use.widget.stopped') : t('use.widget.none')}</p>}

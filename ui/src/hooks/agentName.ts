@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { AgentHome } from '../api/generated';
+import { shownNamePrefix } from '../api/client';
 
 /** The name the host gives an agent nobody has named, until it has read the agent's purpose (agentogami/hosts/agent_home.py
  * `_display_name`). Home names the agent by its purpose from then on; a page that read the list earlier still has this. */
@@ -20,4 +21,13 @@ export function refreshUnnamedAgent(cache: QueryClient, workspaceId: string): vo
  * placeholder for an agent nobody has named is a fixed sentence, and only it is said in the person's language. */
 export function shownAgentName(name: string, say: (key: 'host.agent.new') => string): string {
   return name === unnamedAgent ? say('host.agent.new') : name;
+}
+
+/** The name the Agents list last gave this agent in this tab, for the header of a page that is opened or reloaded: the list reads every agent of
+ * the account and can take seconds. The list's own answer takes its place as soon as it is in. */
+export function lastName(workspaceId: string): string | undefined {
+  try { return sessionStorage.getItem(shownNamePrefix + workspaceId) ?? undefined; } catch { return undefined; }
+}
+export function keepName(workspaceId: string, name: string): void {
+  try { sessionStorage.setItem(shownNamePrefix + workspaceId, name); } catch { /* no storage: the header waits for the list */ }
 }

@@ -76,7 +76,7 @@ export function GoLiveMenu({ workspaceId }: { workspaceId: string }) {
   // the timeline: what is live, what is built, and the one next click
   const liveLine = liveNow || facts.live?.stillServing != null
     ? (n => n !== null ? t('golive.menu.liveN', { n: num(n) }) : t('golive.menu.liveBare'))(liveNow ? facts.live!.version : facts.live!.stillServing ?? null)
-    : t(facts.live?.status === 'stopped' ? 'golive.menu.notLiveNow' : 'golive.menu.notLive');   // a stopped agent was live before: "now", not "yet"
+    : t(facts.live?.status === 'stopping' || facts.live?.status === 'stopped' ? 'golive.menu.notLiveNow' : 'golive.menu.notLive');   // a stopped agent was live before: "now", not "yet"
   const sameAsLive = Boolean(facts.built && liveNow && facts.live?.current && facts.built.clicked);
   const builtLine = !facts.built ? t('golive.menu.builtNone') : sameAsLive ? t('golive.menu.builtSame')
     : [facts.built.version !== null ? t('golive.menu.builtN', { n: num(facts.built.version) }) : t('golive.menu.builtBare'), ...builtFacts.map(say)].join(' · ');
@@ -126,6 +126,7 @@ function triggerLabel(state: HeaderGoLive, t: ReturnType<typeof useText>, num: R
     case 'going': return t('golive.menu.going');
     case 'requested': return t('golive.menu.requested');
     case 'failed': return t('golive.menu.failed');
+    case 'stopping': return t('live.status.stopping');
     case 'stopped': return t('golive.menu.stopped');
     // the control only opens the panel, whose own button starts it: it is named for that, never a second "Go live"
     case 'ready': return t('golive.menu.review');
@@ -177,6 +178,7 @@ function NextClick({ state, workspaceId, action, slot, onLeave }: {
     </>;
   }
   if (state.kind === 'going') return <p role="status">{t('strip.goingLive')}</p>;
+  if (state.kind === 'stopping') return <p role="status">{t('strip.stopping')}</p>;
   if (state.kind === 'requested') return <p>{t('strip.requestedOff')}</p>;
   if (state.kind === 'blocked') return card ? <Blocked reasons={[...new Set([...card.deliver.reasons, ...card.blockers].map(host.phrase))]} /> : <p>{t('card.golive.notReady')}</p>;
   // live, nothing newer waits

@@ -18,6 +18,14 @@ export type ClientRequestItem = {
   readonly requestOwn?: boolean;
 };
 
+/** A check's own text often quotes the client's words already: it is then shown as written, without a second pair of quote marks. */
+const hasQuoteMarks = /["“”«»「」『』]/;
+
+/** What leads to the check: the one of the request itself says it was checked, and "not met" only for an answer that did not pass it
+ * (never "The check of your request itself: The answer does …", which read as if it had). */
+const criterionKey = (item: ClientRequestItem): MessageKey => !item.requestOwn ? 'request.criterion.other'
+  : (item.outcome ?? 'failed') === 'failed' ? 'request.criterion.own' : 'request.criterion.ownOpen';
+
 const outcomeKey: Record<NonNullable<ClientRequestItem['outcome']>, MessageKey> = {
   failed: 'request.outcome.failed', undecided: 'request.outcome.undecided', untested: 'request.outcome.untested',
   not_graded: 'request.outcome.notGraded',
@@ -41,8 +49,9 @@ export function ClientRequestLines({ items, accepted, className, couldNotRun = 0
       {read(item)}{' '}
       {t(outcomeKey[item.outcome ?? 'failed'])}
       {/* the check is the platform's or the writer's sentence, often in another language than the page: its own line, its own direction */}
-      {item.criterion && <>{' '}{withParts(t(item.requestOwn ? 'request.criterion.own' : 'request.criterion.other'),
-        { criterion: <q className="request-check bidi-auto" dir="auto">{item.criterion}</q> })}</>}{accepted && <>{' '}{t('request.accepted')}</>}
+      {item.criterion && <>{' '}{withParts(t(criterionKey(item)), { criterion: hasQuoteMarks.test(item.criterion)
+        ? <span className="request-check bidi-auto" dir="auto">{item.criterion}</span>
+        : <q className="request-check bidi-auto" dir="auto">{item.criterion}</q> })}</>}{accepted && <>{' '}{t('request.accepted')}</>}
     </li>)}</ul>}
     {untested.length > 0 && <div className={className}>
       <p><strong>{t('quality.untested.title')}</strong></p>

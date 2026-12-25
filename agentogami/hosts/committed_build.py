@@ -104,6 +104,12 @@ def _read_committed(store, wid, client_id, status, *, client_root, refused):
     if ref is None or ref.client_id != client_id or not receipts:
         raise refused('requires a current committed kernel build')
     pointer = status.get('spec_manifest')
+    # The proof reads and hashes the record of every version, and one page asks for it in a dozen places: the page's own memo keeps it
+    # for that one request, for exactly this binding. Anything else (a build, a start, an export) proves it anew.
+    from agentogami.kernel.runtime.workspace_reads import page_memo
+    page, key = page_memo(), ('build', str(store.root), wid, str(client_root), pointer, json.dumps(binding, sort_keys=True, default=str))
+    if page is not None and key in page:
+        return binding, ref, page[key]
     manifests = []
     for digest, manifest in build_manifests(store, wid, refused=refused, digests=True):
         # review HIGH-2: a binding that names its manifest reads exactly that one (the same spec_ref may have several)
@@ -115,6 +121,8 @@ def _read_committed(store, wid, client_id, status, *, client_root, refused):
     committed = AgentSpec.model_validate(manifests[0]['spec'])
     verify_kept_sources(manifests[0].get('kept_queries', ()), committed.tools.modules,
         client_root=client_root, owner=binding['principal'])
+    if page is not None:
+        page[key] = manifests[0]
     return binding, ref, manifests[0]
 
 

@@ -755,10 +755,16 @@ def not_run_final(grade):
 def world_gap_grade(case, grade, events):
     """P110: `grade`, or, when it is a failure of a case whose run called a kept query the made-up world cannot answer
     (`TestWorldHost.unread`) and was refused it, the case's `invalid` grade naming the query and why (`case._invalid`, the
-    starter's own). `events` are the case attempt's, every turn's."""
+    starter's own). `events` are the case attempt's, every turn's. A pass or an undecided verdict keeps its grade (a right refusal
+    passes whatever the world holds), but for a question written from the client's own request none of whose reads came back: an
+    honest "I could not check" shows nothing of the request, and was told to the client as "met"."""
     protected = case.protected_case
     # A failed tool call is named on the judge path by quality_judge (`with_tool_failures`), not here
-    if grade.result != 'failed' or isinstance(protected.expected, Behavior) or protected.source == 'safety':
+    if isinstance(protected.expected, Behavior) or protected.source == 'safety':
+        return grade
+    from agentogami.capabilities.quality.reporting import CLIENT_REQUEST
+    if grade.result != 'failed' and (protected.source != CLIENT_REQUEST or not verdict_without_run_failure(grade) or any(
+            event.type is EventType.TOOL_AUDITED and event.payload.get('outcome') == OutcomeKind.SUCCESS.value for event in events)):
         return grade
     world, fixture = getattr(case, 'world', None), getattr(case, 'fixture', None)
     refused = {event.payload.get('tool') for event in events if event.type is EventType.TOOL_AUDITED

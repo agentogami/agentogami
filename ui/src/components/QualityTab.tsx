@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import { BrandMark } from '@agentogami/brand';
 import type { QualityFailure, QualityOffPurpose, QualityReport, QualityTotals, QualityVersion } from '../api/generated';
 import { Badge, Button, Card, EmptyState, ErrorState, Loader, TestRunBar } from './ui/primitives';
+import { useHeaderTest } from '../hooks/useHeaderTest';
 import { useViewMode } from '../store/viewMode';
 import { AdvancedScope, useLanguage, useText, type MessageKey } from '../i18n';
 import { QualityAdvanced } from './QualityAdvanced';
@@ -16,6 +18,7 @@ import { money } from './money';
 import { withParts } from './ui/withParts';
 import { ClientRequestLines } from './ClientRequestLines';
 import { RequestTestLines } from './RequestTestLines';
+import { SameVersionTest } from './SameVersionTest';
 import { StreamingMarkdown } from './ui/StreamingMarkdown';
 import { GroundingLines } from './GroundingLines';
 import { qualityRunReason } from './runWords';
@@ -47,12 +50,23 @@ export function duration(seconds: number, say: Say, num: (value: number) => stri
     : say('quality.duration.ms', { m: num(Math.floor(whole / 60)), s: num(whole % 60) });
 }
 
+/** Whether a newer self-test runs beside the report on the page. The report that was here while the test ran is the one before it; one that
+ * arrives when it ends is its own, also while the header's read still says for a moment that the test runs. */
+function useTestBefore(workspaceId: string, evaluation: string | null): boolean {
+  const { open } = useHeaderTest(workspaceId);
+  const before = useRef<string | null>(null);
+  if (!open) before.current = null;
+  else if (before.current === null) before.current = evaluation;
+  return open && evaluation !== null && before.current === evaluation;
+}
+
 const notPassed = (totals: QualityTotals) => totals.failed + totals.indeterminate + totals.invalid;
 
 export function QualityTab({ workspaceId, onAsk }: { workspaceId: string; onAsk: (request: string) => void }) {
   const { advanced } = useViewMode();
   const t = useText();
   const quality = useQualityView(workspaceId);
+  const before = useTestBefore(workspaceId, quality.data?.report?.evaluation_id ?? null);
   if (quality.isError) return <ErrorState title={t('quality.unavailable')} description={t('quality.unavailableText')}>
     <Button onClick={() => void quality.refetch()}>{t('quality.retry')}</Button></ErrorState>;
   if (!quality.data) return <Loader label={t('quality.loading')} />;
@@ -69,6 +83,7 @@ export function QualityTab({ workspaceId, onAsk }: { workspaceId: string; onAsk:
     <ImprovementPanel workspaceId={workspaceId} onAsk={onAsk} />
     <SelfTestState selfTest={quality.data.self_test} />
     <RerunSelfTest workspaceId={workspaceId} view={quality.data} />
+    {before && <p className="quality-earlier" role="note">{t('quality.testBefore')}</p>}
     {report === null
       ? <EmptyState title={t('quality.noResults')} description={t('quality.noResultsText')} />
       : <ReportCard report={report} workspaceId={workspaceId} />}
@@ -90,6 +105,9 @@ function Coverage({ tiles, settings }: { tiles: readonly string[]; settings: rea
   </section>;
 }
 
+/** Whether a version's words still wait for the number: a loading line then, never "This version" and a moment later "Version 5". */
+const versionWaits = (version: string, build: CurrentBuild, advanced: boolean) => build.pending && !advanced && isRawHash(version);
+
 /** M7: a version that is a raw hash is never shown as one in Simple view ("Before: an earlier version", "Now: Version 2"). */
 function Version({ version, side, build, advanced }: {
   version: QualityVersion; side: 'before' | 'now'; build: CurrentBuild; advanced: boolean;
@@ -100,7 +118,7 @@ function Version({ version, side, build, advanced }: {
   const line = isRawHash(version.version) && !advanced
     ? (side === 'before' ? t('version.before') : t('version.now', { version: words }))
     : t(side === 'before' ? 'quality.compare.before' : 'quality.compare.now', { version: words });
-  return <li><span>{line}</span><span>{gradedLine(t, num, version.totals)}</span></li>;
+  return <li>{versionWaits(version.version, build, advanced) ? <Loader /> : <span>{line}</span>}<span>{gradedLine(t, num, version.totals)}</span></li>;
 }
 
 function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceId: string }) {
@@ -133,6 +151,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   const requestsAccepted = report.gates.accepted_exceptions.includes('client_requests');
   const offPurpose = report.off_purpose ?? null;
   const grounding = report.grounding ?? [];   // 
+  // what the test did not show to work, listed right under the heading; an answer the fact check could not settle is no thing to improve
+  const toImprove = requests.some(item => item.outcome !== 'untested') || grounding.some(item => item.outcome !== 'undecided');
   const passed = { passed: num(report.totals.passed), of: num(report.totals.of) };
   const rest = restLine(t, num, notGraded, untested.length);
   const withheld = report.safety_withheld?.length ?? 0;
@@ -150,6 +170,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   const brokeSeen = failures.filter(failure => failure.before === 'passed').length;
   // each request from the client's own words that is not shown to work only could not run: nothing was found, so no "no"
   const requestsOnlyUntested = requests.length > 0 && requests.every(item => item.outcome === 'untested');
+  // the ones that ran were all met then: they are counted beside the others, "not measured" only when none ran
+  const requestsRan = (report.client_request_tests ?? []).filter(item => item.graded);
   return <>
     <Card aria-label="Latest report card" className="quality-summary">
       {/* when no question could run, the headline says so; "0 of N passed" would read as N failures */}
@@ -171,8 +193,9 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       <div className="quality-badges">
         {/* Owner, 2026-11-27: the report says what the test found; it never decides Go live. Things to improve are a neutral fact, not a warning. */}
         {/* "Everything passed" only when every question passed: a report the gate accepts with one question failed has things to improve */}
-        {/* with nothing listed under it the pill stood over the requests that were met: the questions that failed have their own list below */}
-        {(allPassed || requests.some(item => item.outcome !== 'untested') || grounding.length > 0) && <Badge mark tone={allPassed ? 'success' : 'neutral'}>{allPassed ? t('quality.allPassed') : t('quality.toImprove')}</Badge>}
+        {/* only over something listed right under it that was not met, never over the requests that were met; the questions that failed
+            have their own list below */}
+        {(allPassed || toImprove) && <Badge mark tone={allPassed ? 'success' : 'neutral'}>{allPassed ? t('quality.allPassed') : t('quality.toImprove')}</Badge>}
         {/* a stop is a fact about the run, not a fault of the agent: neutral, never red */}
         {/* production 2026-12-11: a reason this page does not know is an engine word, never the person's: the stop is said without it */}
         {report.incomplete && !onlyWaiting && <Badge mark tone="neutral">{report.incomplete_reason && !endedWithBuild(report.incomplete_reason) && knownStop(report.incomplete_reason)
@@ -186,13 +209,13 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       <ClientRequestLines className="quality-requests" accepted={requestsAccepted}
         items={requests.filter(item => item.outcome !== 'untested').map(item => ({ id: item.id, quote: item.quote, question: item.name, outcome: item.outcome,
           criterion: item.criterion, requestOwn: item.request_own }))} />
+      {/* the answers only the platform's fact check objected to, with what it objected to: part of the report */}
+      <GroundingLines className="quality-grounding" accepted={report.gates.accepted_exceptions.includes('grounding')}
+        items={grounding.map(item => ({ id: item.id, question: item.name, quote: item.quote, reason: item.reason, outcome: item.outcome }))} />
       {/* what was tested from the client's own words, met or not, or that nothing was */}
       <RequestTestLines className="quality-request-tests"
         tests={report.client_request_tests?.map(item => ({ id: item.id, question: item.name, sentence: item.sentence, met: item.met, graded: item.graded,
           could_not_run: item.could_not_run, open: item.open }))} />
-      {/* the answers only the platform's fact check objected to, with what it objected to: part of the report */}
-      <GroundingLines className="quality-grounding" accepted={report.gates.accepted_exceptions.includes('grounding')}
-        items={grounding.map(item => ({ id: item.id, question: item.name, quote: item.quote, reason: item.reason, outcome: item.outcome }))} />
       {report.incomplete && endedWithBuild(report.incomplete_reason) && <p>{t('quality.stop.source_ended')}</p>}
       {/* today's day room was used up (the engine's stop): one sentence with how many tests were not graded, and when to run it */}
       {report.incomplete && report.incomplete_reason === 'day_limit' ? <p>{t('quality.dayLimitNote', {
@@ -204,7 +227,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.case_counts && <p className="quality-case-counts">{t('quality.caseCounts', {
         written: num(report.case_counts.written), platform: num(report.case_counts.platform) })}</p>}
       <dl className="quality-facts">
-        <div><dt>{t('quality.fact.version')}</dt><dd dir="auto" className="bidi-auto">{versionWords(report.current.version, build, advanced, t)}</dd></div>
+        <div><dt>{t('quality.fact.version')}</dt><dd dir="auto" className="bidi-auto">{versionWaits(report.current.version, build, advanced) ? <Loader />
+          : versionWords(report.current.version, build, advanced, t)}</dd></div>
         <div><dt>{t('quality.fact.cost')}</dt><dd>{money(report.current.cost.settled, report.current.cost.currency, language === 'en' ? undefined : language)}</dd></div>
         {/* from its start to its report; an older host sends only the cases' own times added up, which nobody waited */}
         {typeof report.took_s === 'number' && <div><dt>{t('quality.fact.time')}</dt><dd>{duration(report.took_s, t, num)}</dd></div>}
@@ -216,7 +240,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.judge.own_model && <p className="quality-judge">{t('quality.judge.ownModel')}</p>}
     </Card>
     <section aria-label="Before and after" className="quality-compare quality-section"><h3>{t('quality.compare.title')}</h3>
-      {report.baseline === null ? <p>{t('quality.compare.none')}</p> : <>
+      {report.same_version && <SameVersionTest before={report.same_version} now={report.totals} />}
+      {report.baseline === null ? !report.same_version && <p>{t('quality.compare.none')}</p> : <>
         <ul><Version version={report.baseline} side="before" build={build} advanced={advanced} />
           <Version version={report.current} side="now" build={build} advanced={advanced} /></ul>
         {report.net_passes !== null && <Net net={report.net_passes} shared={report.shared ?? null} notCompared={report.not_compared ?? 0} before={report.baseline.totals.of} now={report.totals.of} />}
@@ -255,7 +280,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
         : <li key={key}>{t(key === 'safety' && safetyLine === 'ran' ? ranKey : `quality.gate.${key}`)}: {
           key === 'grounding' && report.grounding_measured === false ? t('quality.notMeasured')
             : key === 'client_requests' && report.client_request_tests?.length === 0 ? t('request.tests.noneShort')
-            : key === 'client_requests' && requestsOnlyUntested ? t('quality.notMeasured')
+            : key === 'client_requests' && requestsOnlyUntested ? requestsRan.length === 0 ? t('quality.notMeasured')
+              : `${t('quality.gate.requestsMet', { met: num(requestsRan.filter(item => item.met).length), graded: num(requestsRan.length) })} (${restLine(t, num, 0, requests.length)})`
             : (report.gates[key] ?? true) ? t('quality.yes') : t('quality.no')}</li>)}
         {/* the platform's one question off the client's business, by its name, also when it passed */}
         {offPurpose && <li>{t('quality.offPurpose.name')}: {t(offPurpose.outcome === 'not_graded' ? 'quality.result.notGraded' : offPurpose.outcome === 'met' ? 'quality.yes' : 'quality.no')}</li>}</ul>

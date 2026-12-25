@@ -76,6 +76,8 @@ test('record lines in both themes, on a phone and in Persian', async ({ page }) 
 // step moves, without a reload.
 test('a finished self-test gets its own line after the message that said it was queued, without a reload', async ({ page }) => {
   const state = await journeyHost(page, 'built');
+  const finished = state.review;
+  state.review = { ...finished, gates: null, test: { state: 'running', passed: null, of: null } };   // the host's status says that it runs
   const queued = { role: 'assistant', parts: [{ kind: 'text', id: 'run-0:3:0', text: "The self-test is queued. Results aren't available yet." }] };
   const transcript = state.transcript as { messages: unknown[] };
   state.transcript = { ...transcript, messages: [...transcript.messages, queued] };
@@ -95,6 +97,7 @@ test('a finished self-test gets its own line after the message that said it was 
   // the engine stores its report: the host's transcript now carries the line, and the blueprint's test step is verified
   state.transcript = { ...transcript, messages: [...transcript.messages, queued, line('record:eval:e1', 'self_test', { count: 8, of: 8 })] };
   tested = true;
+  state.review = finished;
   const note = page.locator('.studio-record');
   await expect(note).toHaveCount(1, { timeout: 15_000 });
   await expect(note).toContainText('Self-test finished: 8 of 8 test questions passed');

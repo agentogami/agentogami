@@ -140,9 +140,8 @@ test('while a self-test counts up and the read of where the agent stands is slow
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await journeyHost(page, 'testing');
   let done = 0, cancelled = 0, asked = 0;
-  // every read of the review card finds one more question done, as during a real self-test
-  await page.route(/\/designer\/review$/, route => { state.review = { ...state.review, self_test: { done: ++done, total: 40 } }; return route.fallback(); });
-  await page.route(next, async route => { asked++; await new Promise(resolve => setTimeout(resolve, 4500)); return route.fallback(); });
+  // every read of where the agent stands finds more questions done, as during a real self-test (the review is not asked again for a count)
+  await page.route(next, async route => { asked++; done += 2; state.review = { ...state.review, self_test: { done, total: 40 } }; await new Promise(resolve => setTimeout(resolve, 4500)); return route.fallback(); });
   page.on('requestfailed', request => { if (next(new URL(request.url()))) cancelled++; });
   await page.goto(`${agent}/design`);
   await expect.poll(() => asked).toBeGreaterThan(0);

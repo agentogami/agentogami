@@ -31,6 +31,7 @@ export function ConversationsStrip({ workspaceId }: { workspaceId: string }) {
   const revision = useApiAuthRevision();
   const [period, setPeriod] = useState<NumbersPeriod>('this_week');
   const read = useQuery({ queryKey: ['numbers', revision, workspaceId, period], retry: false, placeholderData: keepPreviousData,
+    staleTime: 0,   // read with the list under it, never older than it: a new conversation there is counted here and in the header
     queryFn: ({ signal }) => readNumbers(workspaceId, period, signal) });
   const body: StudioNumbers | undefined = read.data;
   // Only a live agent that answered has numbers: a draft, a test-only agent or an unreadable one shows no strip (the list says why).
