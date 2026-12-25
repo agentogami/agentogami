@@ -498,6 +498,9 @@ def test_nothing_the_selector_writes_promises_a_step_the_workflow_does_not_run()
     # what it does promise: the summary is shown, a release is told apart, and the job outlasts the cap on a slow runner
     assert 'cat /tmp/sel/summary.md >> "$GITHUB_STEP_SUMMARY"' in workflow
     assert "github.base_ref == 'main' && github.head_ref == 'dev' && '--release'" in workflow
+    # the merge commit's first parent, the dev it was merged into: the event's base sha can be older, and then every test that
+    # landed on dev since counts as this pull request's own
+    assert 'select_pr_tests.py "${{ github.sha }}^1" "${{ github.sha }}"' in workflow
     checks = workflow[workflow.index("  checks:"):workflow.index("  studio:")]
     minutes = int(re.search(r"timeout-minutes: (\d+)", checks).group(1))
     assert minutes * 60 > 1.4 * (200 + sel.CHANGED_CAP_S) + 120
