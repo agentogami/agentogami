@@ -396,7 +396,7 @@ test('RF-21 inside an autopilot window the notice says the designer continues by
   expect(sent).toEqual([]);                                       // nothing was sent on the client's behalf
 });
 
-test('D-893 with no window the notice shows only the result, and stays beside the report of the Brain, an event and an ordinary answer', async ({ page }) => {
+test('with no window the notice shows only the result, and stays beside the report of the Brain, an event and an ordinary answer', async ({ page }) => {
   let started = false;
   const sent = await host(page, { seed: seeded, woken: 'self_test_report', autopilot: { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: 'report' },
     latestFn: () => (started ? 'run-w' : 'run-a') });
