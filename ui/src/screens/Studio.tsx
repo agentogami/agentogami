@@ -2,7 +2,7 @@ import { gradedCounts } from '../components/gradedCounts';
 import { ArrowUp, PanelRightOpen, Paperclip } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
 import { designerClient, type DesignerMessage } from '../api/designerClient';
@@ -275,7 +275,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // conversation follows them to its end, so the newest card (and its button) is in view.
   const reviewFacts = useQuery({ queryKey: ['designer-review', authRevision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) }).data;
   const workspaceFacts = useQuery({ queryKey: ['native-run-workspace', authRevision, workspaceId, reviewFacts?.spec?.spec_hash ?? null], retry: false,
-    queryFn: ({ signal }) => kernelRunClient.workspace(workspaceId, signal) });
+    // read again under each new version: what was read of this agent stays until then, so a built one never reads as unbuilt for a moment
+    queryFn: ({ signal }) => kernelRunClient.workspace(workspaceId, signal), placeholderData: keepPreviousData });
   const built = typeof workspaceFacts.data?.client_agent_id === 'string' && workspaceFacts.data.client_agent_id.trim() !== '';
   const stripFacts = useStripFacts(workspaceId);
   // the chip counts the graded tests (cases a limit stopped before a verdict are not graded): "2/3", never "2/11"
@@ -544,8 +545,9 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     ?? (history.data?.latestRunId === choiceRun ? saved.at(-1) : undefined))?.id : undefined;
   // The card's button waits for what handOff itself needs (it refuses otherwise): the conversation and mode read, no turn on screen that has
   // not settled, nothing queued or being sent. `loading` is "not known yet", `working` is a turn the designer is still on.
-  // The run on screen is one the platform started (the host marks it in the saved conversation) and it has not ended.
-  const platformRunning = Boolean(runId) && terminalRun !== runId
+  // The run on screen is one the platform started (the host marks it in the saved conversation) and it has not ended. Until its own
+  // state is read (`turnStatus`), nothing is said: a page opened after it ended is not told that it still runs.
+  const platformRunning = Boolean(runId) && terminalRun !== runId && turnStatus !== ''
     && Boolean(history.data?.messages.some(message => message.event !== undefined && message.id.startsWith(`${runId}:`)));
   const handOffWait: 'ready' | 'loading' | 'working' = !historyReady || !modeReady || (runId && terminalRun !== runId && turnStatus === '') ? 'loading'
     : (runId && terminalRun !== runId) || sending || switching || workStarting || queued.length > 0 ? 'working' : 'ready';
@@ -567,7 +569,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const desktopCanvas = proposalVisible && desktopSheetEligible;
   const keyCards = new Set((history.data?.messages ?? []).flatMap(message => message.credentialRequest && !message.credentialWithdrawn ? [message.credentialRequest.ref] : []));
   const sheetTargets = openTargets.some(target => target === 'golive' || target === 'version' || target === 'trouble');
-  const unkeyedSources = (reviewFacts?.sources ?? []).some(item => item.state === 'pending' && !(item.kind === 'connection' && keyCards.has(item.key)));
+  // Only once the conversation is read is it known which keys it already asks for: before that, a sheet opened by its address closed again.
+  const unkeyedSources = !history.isPending && (reviewFacts?.sources ?? []).some(item => item.state === 'pending' && !(item.kind === 'connection' && keyCards.has(item.key)));
   const hasArtifact = built || reviewFacts?.spec != null || reviewFacts?.draft != null || unkeyedSources || sheetTargets || resumingTry;
   const hadArtifact = useRef(hasArtifact);
   useEffect(() => {
@@ -803,7 +806,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
         Kept mounted with `hidden={!proposalVisible}` while visiting Settings/Conversations so unsent Try drafts survive across tabs. */}
     {sheetOpen && <OrigamiSheet hidden={!proposalVisible} workspaceId={workspaceId} sessionId={sessionId} tab={sheetTab}
       onTabChange={next => { userPickedTab.current = true; setSheetTab(next); }}
-      onFold={() => setSheetOverride('folded')} built={built} testCounts={testCounts} tryCard={tryCard} focusTryTick={focusTryTick}
+      onFold={() => setSheetOverride('folded')} built={built} builtKnown={workspaceFacts.data !== undefined} testCounts={testCounts} tryCard={tryCard} focusTryTick={focusTryTick}
       onOpenTryClick={() => { userPickedTab.current = true; setSheetTab('try'); setFocusTryTick(value => value + 1); }}
       keyCards={keyCards} handOffReady={handOffWait === 'ready' && !error} onHandOff={handOff} canHandOff={handOffReady}
       latestRunId={history.data?.latestRunId ?? ''} selfTestIdle={noticeIdle}

@@ -840,7 +840,7 @@
   "conversations.rating.filter.up": "高評価",
   "conversations.unsure.filter": "エージェントが不確か（自身の推定）",
   "conversations.chooseText": "各行に、何が起きたかが表示されます。開くと内容を読み、エージェントにより良い回答を教えられます。",
-  "conversations.outcome.solved": "エージェントが解決",
+  "conversations.outcome.solved": "エージェントが回答",
   "conversations.outcome.unhappy": "不満あり",
   "conversations.outcome.handed_off": "チームに引き継ぎ",
   "conversations.outcome.not_picked_up": "チームに引き継ぎ・時間内に回答なし",

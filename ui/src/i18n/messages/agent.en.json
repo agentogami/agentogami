@@ -853,7 +853,7 @@
   "conversations.rating.filter.up": "Thumbs up",
   "conversations.unsure.filter": "The agent was unsure (its own estimate)",
   "conversations.chooseText": "Each row says what happened. Open one to read it and to teach the agent a better answer.",
-  "conversations.outcome.solved": "Solved by the agent",
+  "conversations.outcome.solved": "Answered by the agent",
   "conversations.outcome.unhappy": "Unhappy",
   "conversations.outcome.handed_off": "Handed to your team",
   "conversations.outcome.not_picked_up": "Handed to your team, not answered in time",

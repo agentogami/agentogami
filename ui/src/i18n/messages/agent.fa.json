@@ -850,7 +850,7 @@
   "conversations.rating.filter.up": "پسندیده",
   "conversations.unsure.filter": "دستیار مطمئن نبود (برآورد خودش)",
   "conversations.chooseText": "هر ردیف می‌گوید چه شد. یکی را باز کنید تا آن را بخوانید و پاسخ بهتری به دستیار یاد بدهید.",
-  "conversations.outcome.solved": "دستیار حل کرد",
+  "conversations.outcome.solved": "دستیار پاسخ داد",
   "conversations.outcome.unhappy": "ناراضی",
   "conversations.outcome.handed_off": "سپرده به همکاران شما",
   "conversations.outcome.not_picked_up": "سپرده به همکاران شما، به‌موقع پاسخ داده نشد",

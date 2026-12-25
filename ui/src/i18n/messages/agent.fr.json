@@ -853,7 +853,7 @@
   "conversations.rating.filter.up": "Pouce vers le haut",
   "conversations.unsure.filter": "L’agent était hésitant (sa propre estimation)",
   "conversations.chooseText": "Chaque ligne dit ce qui s’est passé. Ouvrez-en une pour la lire et pour apprendre à l’agent une meilleure réponse.",
-  "conversations.outcome.solved": "Résolue par l’agent",
+  "conversations.outcome.solved": "Réponse donnée par l’agent",
   "conversations.outcome.unhappy": "Insatisfaisante",
   "conversations.outcome.handed_off": "Transmise à votre équipe",
   "conversations.outcome.not_picked_up": "Transmise à votre équipe, sans réponse à temps",

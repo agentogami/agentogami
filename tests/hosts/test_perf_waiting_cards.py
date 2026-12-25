@@ -455,3 +455,32 @@ def test_n3_another_person_of_the_same_tenant_is_never_alices_agent_or_run(brain
             assert {agent['workspace_id'] for agent in bobs_home} == set(bobs)
 
     run_async(scenario())
+
+
+@pytest.mark.postgres
+def test_the_status_read_and_a_new_message_grow_with_the_turns_of_a_conversation_never_with_their_square(brain_api_db, brain_client,
+                                                                                                        tmp_path_factory):
+    """`GET …/next` (the status line, asked again every few seconds) and the start of a turn check that every earlier turn of the
+    conversation belongs to the workspace. Each check read the whole conversation again: a turn cost more statements the more
+    turns there were (24 turns: 3,512 statements for one status read, now 108), and the line of an agent with a long history came late."""
+    from agentogami.kernel.runtime.workspace_reads import check_workspace_history
+
+    async def cost(turns):
+        async with world(brain_api_db, brain_client, tmp_path_factory.mktemp(f'perf-{turns}'), agents=1, cards=0, turns=turns) as (
+                api, kernel, [wid], _):
+            body = (await api.get(f'/api/workspaces/{wid}/next', headers=_headers())).json()
+            assert body['run']['status'] == 'completed'
+            read = await counted(kernel, api, f'/api/workspaces/{wid}/next')
+            actor = _who(kernel.host.settings.client_id)
+            async with kernel.host.units(scope_of(actor)) as uow:
+                [*_, (newest, binding)] = await associated_workspace_runs(uow, actor, wid)
+                with statements(kernel) as seen:
+                    await check_workspace_history(uow, newest.principal, newest.session_id, newest.run_id, binding)
+            return read, len(seen)
+
+    async def scenario():
+        few, many = await cost(6), await cost(24)
+        print(f'\nPERF next/history statements: 6 turns {few}, 24 turns {many}')
+        assert many[0] - few[0] <= 18 * 3, 'at most a few statements for each further turn'
+        assert many[1] <= few[1] + 2, 'the check of the earlier turns reads them together'
+    run_async(scenario())

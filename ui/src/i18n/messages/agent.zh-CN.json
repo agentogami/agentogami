@@ -840,7 +840,7 @@
   "conversations.rating.filter.up": "点赞",
   "conversations.unsure.filter": "智能体不确定（它自己的估计）",
   "conversations.chooseText": "每一行都说明发生了什么。打开一行阅读，并教给智能体更好的回答。",
-  "conversations.outcome.solved": "由智能体解决",
+  "conversations.outcome.solved": "由智能体回答",
   "conversations.outcome.unhappy": "不满意",
   "conversations.outcome.handed_off": "已转交给你的团队",
   "conversations.outcome.not_picked_up": "已转交给你的团队，未及时回答",
