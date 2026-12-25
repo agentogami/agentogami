@@ -745,6 +745,13 @@ def world_gap_final(grade):
     return grade.result == 'invalid' and bool(grade.evidence) and str(grade.evidence[0]).startswith(WORLD_GAP_HEAD)
 
 
+def not_run_final(grade):
+    """Whether a case's `grade` says the test world could not run it for a reason that is the same at every try: asking it again is a
+    whole run of the agent for nothing. A client's database that could not be reached (`test_world.UNREACHED`) is tried once more."""
+    from agentogami.hosts.test_world import UNREACHED
+    return grade.could_not_run and bool(grade.evidence) and not any(f'; code {code})' in str(grade.evidence[0]) for code in UNREACHED)
+
+
 def world_gap_grade(case, grade, events):
     """P110: `grade`, or, when it is a failure of a case whose run called a kept query the made-up world cannot answer
     (`TestWorldHost.unread`) and was refused it, the case's `invalid` grade naming the query and why (`case._invalid`, the

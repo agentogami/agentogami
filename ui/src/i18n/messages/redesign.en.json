@@ -120,6 +120,8 @@
   "card.test.version": "The built version",
   "card.test.ofPassed": "of {of} test questions passed",
   "card.test.ofGradedPassed": "of {graded} graded test questions passed · {n} not graded",
+  "card.test.ofRanPassed": "of {graded} graded test questions passed",
+  "card.test.ranPassed": "Every graded question passed. The ones the test could not run say nothing against your agent.",
   "card.test.allGood": "Every test question passed.",
   "card.test.report": "This is a report: you can go live whatever it found, or ask the Brain to fix what failed.",
   "card.test.notFinished": "The test could not finish, so the questions it did not grade say nothing about the agent. Test again to grade them; you can go live whatever it found.",

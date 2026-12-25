@@ -120,6 +120,8 @@
   "card.test.version": "La versión creada",
   "card.test.ofPassed": "de {of} preguntas de prueba superadas",
   "card.test.ofGradedPassed": "de {graded} preguntas de prueba evaluadas superadas · {n} sin evaluar",
+  "card.test.ofRanPassed": "de {graded} preguntas de prueba evaluadas superadas",
+  "card.test.ranPassed": "Se superaron todas las preguntas evaluadas. Las que la prueba no pudo ejecutar no dicen nada en contra de tu agente.",
   "card.test.allGood": "Se han superado todas las preguntas de prueba.",
   "card.test.report": "Esto es un informe: puedes publicar sea cual sea el resultado o pedirle a Brain que corrija lo que falló.",
   "card.test.notFinished": "La prueba no pudo terminar, así que las preguntas que no evaluó no dicen nada sobre el agente. Vuelve a probar para evaluarlas; puedes publicar sea cual sea el resultado.",

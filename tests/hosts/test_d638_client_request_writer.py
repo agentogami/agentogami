@@ -142,9 +142,71 @@ def test_the_new_words_are_still_read_from_where_the_last_request_stopped():
     _with_a_blank(ledger)
     runner = Runner([json.dumps({'cases': []})])
     payload = run_async(Writer(ledger, runner, task='task-2', messages=(OPENING, SINGLE, said)).ensure('owner', 'ws'))
-    assert json.loads(runner.briefs[0].payload.split('\n')[1])['messages'] == [SINGLE, said] and payload['messages_read'] == 3
+    assert json.loads(runner.briefs[0].payload.split('\n')[1])['messages'] == [said, SINGLE] and payload['messages_read'] == 3
     silent = Runner([])
     assert run_async(Writer(ledger, silent, task='task-3', messages=(OPENING, SINGLE, said)).ensure('owner', 'ws')) is None, 'read once more, not at every build'
+
+
+class InOrder(Runner):
+    """A writer that does what its brief asks: one case for each message it is sent, in their order, up to the number it is told."""
+    async def __call__(self, child):
+        self.briefs.append(child.brief)
+        most = int(child.brief.instructions.split('Write at most ')[1].split()[0])
+        said = json.loads(child.brief.payload.split('\n')[1])['messages']
+        return json.dumps({'cases': [{'for': 'assistant', 'quote': text.split('. ')[-1], 'question': f'About number {at}: what is the answer?', 'criteria': []}
+                                     for at, text in enumerate(said[:most])]})
+
+
+BLANKS = tuple(f'Visitors ask whether item {name} is in stock today.' for name in ('one', 'two', 'three', 'four', 'five', 'six'))
+WRONG = 'It should just answer for online.'
+COMPLAINT = f'A visitor asked how many A-100 are available and it asked back online or store. {WRONG}'
+
+
+def _with_blanks(count):
+    """An agent whose first request left `count` of the client's sentences with a question nobody can answer."""
+    ledger = Ledger()
+    run_async(Writer(ledger, InOrder([]), messages=BLANKS[:count]).ensure('owner', 'ws'))
+    for case in ledger.events[0]['payload']['cases']:
+        case['input'] = f"Is the [item] in stock? {case['quote'][28:33]}"
+    return ledger
+
+
+def test_what_the_client_says_now_gets_its_question_beside_the_sentences_read_again():
+    """Four sentences whose question had a blank filled the four cases of the request, so the complaint that made the client rebuild got
+    none, and it counted as read: no later build would have tested it either."""
+    ledger, runner = _with_blanks(4), InOrder([])
+    payload = run_async(Writer(ledger, runner, task='task-2', messages=(*BLANKS[:4], COMPLAINT)).ensure('owner', 'ws'))
+    quotes = [case['quote'] for case in payload['cases']]
+    assert WRONG in quotes and set(BLANKS[:4]) <= set(quotes) and payload['messages_read'] == 5
+    assert json.loads(runner.briefs[0].payload.split('\n')[1])['messages'][0] == COMPLAINT, 'the new words come first'
+
+
+def test_with_room_for_one_more_the_new_words_get_it_whatever_order_the_writer_answers_in():
+    ledger = _with_blanks(4)
+    full = [{'quote': f'A sentence tested before, number {at}.', 'input': f'Question {at}?'} for at in range(writer.FIRST_CASES - 1)]
+    ledger.events[0]['payload']['cases'] += full
+    reply = json.dumps({'cases': [{'for': 'assistant', 'quote': text, 'question': f'About number {at}: what is the answer?', 'criteria': []}
+                                  for at, text in enumerate((*BLANKS[:4], WRONG))]})
+    payload = run_async(Writer(ledger, Runner([reply]), task='task-2', messages=(*BLANKS[:4], COMPLAINT)).ensure('owner', 'ws'))
+    assert [case['quote'] for case in payload['cases']] == [WRONG]
+    assert set(host.unanswerable_quotes([event['payload'] for event in ledger.events])) == set(BLANKS[:4]), (
+        'a sentence that found no room is not settled: it still has no test')
+
+
+def test_more_sentences_than_one_request_reads_again_wait_for_the_next_build():
+    ledger, runner = _with_blanks(6), InOrder([])
+    first = run_async(Writer(ledger, runner, task='task-2', messages=(*BLANKS, COMPLAINT)).ensure('owner', 'ws'))
+    assert len(first['again']) == writer.WRITER_CASES and WRONG in [case['quote'] for case in first['cases']]
+    second = run_async(Writer(ledger, runner, task='task-3', messages=(*BLANKS, COMPLAINT)).ensure('owner', 'ws'))
+    assert [case['quote'] for case in second['cases']] == list(BLANKS[4:]) and second['messages_read'] == 7
+
+
+def test_the_context_of_a_quote_is_the_clients_newest_words_also_when_an_older_message_is_read_again():
+    rule = 'Offer the visitor a refund within a month'
+    old, now = f'{rule}. That is all.', f'{rule}, but from now on only for online orders.'
+    reply = json.dumps({'cases': [{'for': 'assistant', 'quote': rule, 'question': 'Can I get a refund?', 'criteria': []}]})
+    [case], _ = writer.read_reply(reply, (now,), (), reread=(old,))
+    assert 'only for online orders' in case['expected']['criteria'][0]
 
 
 def test_attack_a_question_the_client_took_out_is_not_written_again_for_its_blank():

@@ -1,4 +1,5 @@
 import { useText, type MessageKey } from '../i18n';
+import { useNumber } from './hostPhrases';
 import { withParts } from './ui/withParts';
 import '../chat/bidi.css';
 import './ClientRequestLines.css';
@@ -24,17 +25,25 @@ const outcomeKey: Record<NonNullable<ClientRequestItem['outcome']>, MessageKey> 
 
 export function ClientRequestLines({ items, accepted, className }: { items: readonly ClientRequestItem[]; accepted: boolean; className: string }) {
   const t = useText();
+  const number = useNumber();
   if (items.length === 0) return null;
+  // a request the test world could not run is nothing the agent did wrong: never in the list of what to improve, but under its own heading
+  const open = items.filter(item => item.outcome !== 'untested');
+  const untested = items.filter(item => item.outcome === 'untested');
   // The quote marks belong to the sentence's own direction; the client's words are set apart inside them, so a Latin quote in a Persian
   // sentence (or the other way round) keeps its marks on the right sides.
   const said = (text: string) => <q><bdi>{text}</bdi></q>;
-  return <ul className={className} aria-label="Your own requests not shown to work">{items.map(item =>
+  const read = (item: ClientRequestItem) => item.quote ? withParts(t('request.read'), { quote: said(item.quote), question: said(item.question) })
+    : withParts(t('request.readNoQuote'), { question: said(item.question) });
+  return <>{open.length > 0 && <ul className={className} aria-label="Your own requests not shown to work">{open.map(item =>
     <li key={item.id}>
-      {item.quote ? withParts(t('request.read'), { quote: said(item.quote), question: said(item.question) })
-        : withParts(t('request.readNoQuote'), { question: said(item.question) })}{' '}
+      {read(item)}{' '}
       {t(outcomeKey[item.outcome ?? 'failed'])}
       {/* the check is the platform's or the writer's sentence, often in another language than the page: its own line, its own direction */}
       {item.criterion && <>{' '}{withParts(t(item.requestOwn ? 'request.criterion.own' : 'request.criterion.other'),
         { criterion: <q className="request-check bidi-auto" dir="auto">{item.criterion}</q> })}</>}{accepted && <>{' '}{t('request.accepted')}</>}
-    </li>)}</ul>;
+    </li>)}</ul>}
+    {untested.length > 0 && <div className={className}>
+      <p>{t('request.untested.title', { count: number(untested.length) })}</p>
+      <ul aria-label="Your own requests the test could not run">{untested.map(item => <li key={item.id}>{read(item)}</li>)}</ul></div>}</>;
 }

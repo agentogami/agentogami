@@ -12731,6 +12731,11 @@
           "default": null,
           "title": "Failure Reason"
         },
+        "host_started": {
+          "default": false,
+          "title": "Host Started",
+          "type": "boolean"
+        },
         "limit_reason": {
           "anyOf": [
             {

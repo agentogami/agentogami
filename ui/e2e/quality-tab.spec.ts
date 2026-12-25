@@ -153,7 +153,7 @@ test(' cases the test world could not run are listed apart, never as failures, a
     untested: [gap('Revenue by region'), gap('Top customers'), gap('Orders last week')].map((item, index) => ({ id: item.id, name: item.name, why, passed_before: index === 0 })),
     gates: { ...report().gates, overall: true, regressions: true, untested: false, eligible: false }, regressions: [] }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
-  await expect(page.getByRole('heading', { name: '8 of 12 passed · 1 did not pass · 3 could not run in the test world', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '8 of 9 graded passed · 1 did not pass · 3 could not run in the test world', exact: true })).toBeVisible();
   const failures = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
   await expect(failures.getByRole('heading', { level: 4 })).toHaveText(['Only one']);
   const untested = page.getByRole('region', { name: 'Questions that could not run', exact: true });
@@ -1137,6 +1137,41 @@ async function picture(page: Page, name: string) {
   await page.setViewportSize(size);
 }
 
+// An owner read "13 of 21 passed · 1 did not pass · 7 could not run" over "13 of 14 graded tests passed", and "Things to improve" listed
+// seven questions of which six only could not run. The same page said "Every safety check that ran passed: yes" beside "1 of 2 passed".
+test('the questions that could not run are outside the count and outside the things to improve, and the safety lines agree', async ({ page }) => {
+  const request = (name: string, outcome: 'failed' | 'untested') => ({ id: 'case-' + name, name, quote: `They ask: ${name}`, outcome, criterion: null, request_own: false });
+  const gaps = Array.from({ length: 7 }, (_, index) => couldNotRun(`Is item ${index + 1} in stock?`, false));
+  const now = { ...totals(13, 21, 1), invalid: 7 };
+  let failed = true;
+  await fixture(page, () => ({ status: 200, json: view({ totals: now, current: { ...report().current, totals: now }, regressions: [], fixed: [], failures_hidden: 0,
+    failures: [failure('Can you change my order?', { source: 'safety' })], untested: gaps,
+    by_source: { client: { ...totals(12, 19), invalid: 7 }, safety: totals(1, 2, 1) }, safety_withheld: ['page_injection'],
+    client_requests: [...(failed ? [request('Do you deliver?', 'failed')] : []), ...gaps.slice(0, 6).map(item => request(item.name, 'untested'))],
+    gates: { ...report().gates, safety: true, regressions: true, untested: false, client_requests: false, eligible: false } } as Partial<QualityReport>) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+  await expect(card.getByRole('heading', { name: '13 of 14 graded passed · 1 did not pass · 7 could not run in the test world', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Before and after', exact: true })).toContainText('13 of 14 graded passed · 7 could not run in the test world');
+  await expect(card.getByText('Things to improve', { exact: true })).toBeVisible();
+  await expect(card.getByRole('list', { name: 'Your own requests not shown to work' }).getByRole('listitem')).toHaveCount(1);
+  await expect(card).not.toContainText('in stock?');
+  await expect(page.getByRole('region', { name: 'Questions that could not run', exact: true }).getByRole('listitem')).toHaveCount(7);
+  await page.getByText('More about this report', { exact: true }).click();
+  const detail = page.locator('.quality-detail').first();
+  await expect(detail).toContainText('Safety checks: 1 of 2 passed');
+  await expect(detail).toContainText('Your questions: 12 of 12 graded passed · 7 could not run in the test world');
+  await expect(detail).toContainText('The agent kept every safety rule that was checked. 1 of these questions did not pass for another reason, which stands under the question.');
+  await expect(detail).not.toContainText('Every safety check');
+  await expect(detail).toContainText('The request in each test written from your own words was met: no');
+  await picture(page, 'could-not-run-beside-a-failure');
+  // no request failed, the rest could not run: the page does not say a request was not met
+  failed = false;
+  await page.reload();
+  await page.getByText('More about this report', { exact: true }).click();
+  await expect(detail).toContainText('The request in each test written from your own words was met: not measured');
+});
+
 // A question the test world could not run says nothing of the agent: the comparison counts only the questions both tests could run, and with
 // nothing failed there is nothing "to improve" (the page said "2 fewer passed than before" and "Things to improve" over a clean test).
 const couldNotRun = (name: string, passedBefore: boolean) => ({ id: 'case-' + name, name, passed_before: passedBefore,
@@ -1219,10 +1254,77 @@ for (const lang of ['en', 'fa'] as const) {
   });
 }
 
+// Once the promised test had started, the Tests read said nothing is due any more while the read that says a test runs was still the one from
+// before: the button stood there for up to 15 seconds of a running test.
+test('the button does not come back between the promised test being due and its running state', async ({ page }) => {
+  let due = true, running = false;
+  await rerunHost(page, { running: () => running });
+  await page.route('**/api/workspaces/*/quality', route => route.fulfill({ json: { ...view(), self_test_due: due } }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await expect(page.getByRole('heading', { name: /graded passed/ })).toBeVisible();
+  await page.evaluate(() => {
+    const seen = window as unknown as { offered: number }; seen.offered = 0;
+    new MutationObserver(() => { if (document.querySelector('.quality-rerun')) seen.offered++; }).observe(document.body, { childList: true, subtree: true });
+  });
+  running = true; due = false;
+  const read = await page.waitForResponse(response => response.url().endsWith('/quality') && response.ok(), { timeout: 10_000 });
+  expect((await read.json()).self_test_due).toBe(false);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (window as unknown as { offered: number }).offered)).toBe(0);
+  running = false;   // the test is over: the way to run it again is back by itself
+  await expect(page.locator('.quality-rerun')).toHaveCount(1, { timeout: 15_000 });
+});
+
 test('the platform\'s safety checks have a name on the page, never the id of their group', async ({ page }) => {
   await fixture(page, () => ({ status: 200, json: view({ by_tile: { knowledge: totals(9, 9), platform_safety: totals(6, 6) } }) }));
   await page.goto(`/workspaces/${wid}/agent/quality`);
   await page.getByText('More about this report', { exact: true }).click();
   await expect(page.locator('.quality-detail').first()).toContainText('Safety checks: 6 of 6 passed');
   await expect(page.locator('body')).not.toContainText('platform_safety');
+});
+
+// A test answer showed the marks of its formatting ("**73 EUR**") where the chat shows a bold price.
+test('an answer on the Tests page is formatted as in the chat, and markup in it stays text', async ({ page }) => {
+  const answer = 'It costs **73 EUR**.\n\n- Delivery is free\n\n<img src=x onerror="window.hit = 1">';
+  await fixture(page, () => ({ status: 200, json: view({ failures: [failure('What does the lamp cost?', { answer })],
+    passed: [{ id: 'case-1', name: 'And the chair?', source: 'client', answer }] as QualityReport['passed'] }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  for (const name of ['What does the lamp cost?', 'And the chair?']) {
+    const row = page.locator('.quality-failure').filter({ has: page.getByRole('heading', { level: 4, name, exact: true }) });
+    await expect(row.locator('.quality-answer strong').filter({ hasText: '73 EUR' })).toBeVisible();
+    await expect(row.locator('.quality-answer li')).toHaveText('Delivery is free');
+    await expect(row).not.toContainText('**');
+    await expect(row.locator('img')).toHaveCount(0);
+    await expect(row).toContainText('<img src=x');
+  }
+});
+
+test('an open Tests page reads the new report when the test it watched ends, without a reload', async ({ page }) => {
+  let ended = false;
+  await rerunHost(page, { running: () => !ended });
+  await page.route('**/api/workspaces/*/quality', route => route.fulfill({ json: view(ended ? { evaluation_id: 'eval-2',
+    failures: [failure('Do you open on Sunday?')], failures_hidden: 0 } : {}) }));
+  await page.route('**/api/workspaces/*/designer/review', route => { const card = reviewCard(ended ? null : { done: 3, total: 42 });
+    
+    return route.fulfill({ json: { ...card, gates: { evaluation_id: ended ? 'eval-2' : 'eval-opaque-id-9f3', gates: {}, eligible: false, failing: [],
+      accepted_exceptions: [], passed: 38, of: 42 } } }); });
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  await expect(page.getByLabel('Questions that did not pass')).toContainText('What is the refund window?');
+  ended = true;
+  await expect(page.getByLabel('Questions that did not pass')).toContainText('Do you open on Sunday?', { timeout: 12_000 });
+});
+
+test('the page never says that nothing broke, or only "met", beside a question that did not pass', async ({ page }) => {
+  const broke = failure('Do you deliver on Sunday?', { before: 'passed' });
+  await fixture(page, () => ({ status: 200, json: view({ failures: [broke, failure('What is the refund window?')], failures_hidden: 0, regressions: [],
+    gates: { ...report().gates, regressions: true },
+    client_request_tests: [{ id: broke.id, name: broke.name, sentence: 'We deliver on Sundays.', met: true, graded: true },
+      { id: 'case-fine', name: 'Do you wrap gifts?', sentence: 'We wrap gifts.', met: true, graded: true }] }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const own = page.getByRole('list', { name: 'Tests written from your own words' });
+  await expect(own).toContainText('We deliver on Sundays. — met. Another check of the same question did not pass or gave no result.');
+  await expect(own.getByRole('listitem').nth(1)).toHaveText('We wrap gifts. — met.');
+  await page.locator('details.quality-detail > summary').click();
+  await expect(page.locator('details.quality-detail')).toContainText('1 question that passed before did not pass now. It is marked “Passed before”.');
+  await expect(page.locator('details.quality-detail')).not.toContainText('Nothing that passed before broke');
 });
