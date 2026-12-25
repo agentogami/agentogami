@@ -2,9 +2,10 @@ import { gradedCounts } from '../components/gradedCounts';
 import { ArrowUp, PanelRightOpen, Paperclip } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
+import { readAgain } from '../api/readAgain';
 import { designerClient, type DesignerMessage } from '../api/designerClient';
 import { recallSending, recallSent, rememberSent } from '../api/sentMemory';
 import { briefInCards, isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
@@ -133,6 +134,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const t = useText();
   const { advanced } = useViewMode();
   const agentTitle = useAgentTitle(workspaceId);
+  const cache = useQueryClient();
   const [search] = useSearchParams();
   const location = useLocation();
   const setRunCursor = useRunCursor();
@@ -213,14 +215,17 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const newest = history.data?.latestRunId ?? '';
   const hadOnScreen = useRef(new Set<string>());
   useEffect(() => {
+    if (runId) hadOnScreen.current.add(runId);   // also while the conversation is being read: a person who goes Back in that moment stays there
     if (!newest || !historyReady) return;
     if (newest !== runId) {
-      if (terminalRun !== runId || (!following && hadOnScreen.current.has(newest))) return;
+      // the platform's own start of a self-test leaves the conversation when it ends: the turn before it comes back
+      const gone = following && !history.data?.messages.some(message => message.id.startsWith(`${runId}:`));
+      if (terminalRun !== runId || (hadOnScreen.current.has(newest) && !gone)) return;
       setFollowed({ over: named, run: newest });
     }
-    hadOnScreen.current.add(newest);
-  }, [newest, historyReady, runId, terminalRun, following, named]);
-  const blueprint = useBlueprint(workspaceId, terminalRun);
+  }, [newest, historyReady, runId, terminalRun, named, following, history.data]);
+  const [endedHere, setEndedHere] = useState('');   // the turn that ended while this page was open
+  const blueprint = useBlueprint(workspaceId, endedHere);
   const blueprintChanges = useBlueprintChanges(blueprint.data);
   // The host's record lines (a finished self-test, the person's Go live, Start again and Stop) come with the conversation, so it is read
   // again when the test or live step moves or one of those clicks is answered: a message written before ("the self-test is queued", "it is
@@ -235,7 +240,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     if (recordMoment === null || seenMoment.current === recordMoment) return;
     const first = seenMoment.current === null;
     seenMoment.current = recordMoment;
-    if (!first) void history.refetch();   // the first read of the steps is no change: the conversation was read with the page
+    if (!first) void readAgain(cache, ['designer-history', authRevision, workspaceId]);   // the first read of the steps is no change: the conversation was read with the page
   }, [recordMoment, history]);
   const [mobilePane, setMobilePane] = useState<'chat' | 'agent'>('chat');
   const [switching, setSwitching] = useState(false);
@@ -276,8 +281,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   }, [history.data, runId]);
   // Slice 3: the cards at the end of the conversation arrive with the review, after the history: when what they show changes, the
   // conversation follows them to its end, so the newest card (and its button) is in view.
-  const reviewFacts = useQuery({ queryKey: ['designer-review', authRevision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) }).data;
-  const workspaceFacts = useQuery({ queryKey: ['native-run-workspace', authRevision, workspaceId, reviewFacts?.spec?.spec_hash ?? null], retry: false,
+  const { data: reviewFacts, isPending: reviewWait } = useQuery({ queryKey: ['designer-review', authRevision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
+  const workspaceFacts = useQuery({ queryKey: ['native-run-workspace', authRevision, workspaceId, reviewFacts?.spec?.spec_hash ?? null], retry: false, enabled: !reviewWait,
     // read again under each new version: what was read of this agent stays until then, so a built one never reads as unbuilt for a moment
     queryFn: ({ signal }) => kernelRunClient.workspace(workspaceId, signal), placeholderData: keepPreviousData });
   const built = typeof workspaceFacts.data?.client_agent_id === 'string' && workspaceFacts.data.client_agent_id.trim() !== '';
@@ -512,8 +517,13 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   useEffect(() => {
     if (wantSend && modeReady && (historyReady || attempt.current) && !inFlight.current && !switching && !workStarting && !attachments.uploading) send();
   }, [wantSend, modeReady, historyReady, switching, workStarting, attachments.uploading]);
-  function settled(result: RunResult) {
+  function settled(result: RunResult, seenWorking: boolean) {
     if (result.run_id !== runId || !runOutcome(result.status).terminal) return;
+    // A turn that was over when the page opened, its answer in the conversation the page read: everything was read after it
+    if (!seenWorking && history.data?.messages.some(message => message.who === 'designer' && message.id.startsWith(`${runId}:`))) {
+      setIndexChecked(result.run_id); setTerminalRun(result.run_id); return;
+    }
+    setEndedHere(result.run_id);
     // The turn ended: read the index again, then say what of the documents it carried is not in it.
     void knowledge.refetch().then(read => { if (current() && !read.isError) setIndexChecked(result.run_id); });
     setTerminalRun(result.run_id); void history.refetch(); void pageChoice.refetch(); if (proposal.data) void proposal.refetch();
@@ -861,7 +871,7 @@ function echoedRecords(messages: ReadonlyArray<DesignerMessage>, runId: string, 
 }
 
 function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, canonicalTexts, saidTexts, onCommitted, onRequestChanges, runParameter, sessionId, authRevision, work, readTotal, onChecklist }: {
-  workspaceId: string; runId: string; onSettled: (result: RunResult) => void; canonicalTexts: string[];
+  workspaceId: string; runId: string; onSettled: (result: RunResult, seenWorking: boolean) => void; canonicalTexts: string[];
   /** a new `update_checklist` call of this turn was seen live: the saved conversation already holds it (the call is stored before it
    * runs), so reading it again shows the new list. */
   onChecklist: () => void;
@@ -909,6 +919,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   const [stopError, setStopError] = useState('');
   const stoppingRef = useRef(false);
   const settledRef = useRef('');
+  const wasLive = useRef(false);   // this page saw the turn at work
   const callback = useRef(onSettled);
   callback.current = onSettled;
   const statusCallback = useRef(onStatus);
@@ -916,12 +927,11 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   useEffect(() => { statusCallback.current(view.result?.status ?? ''); }, [view.result?.status]);
   useEffect(() => {
     if (view.result && runOutcome(view.result.status).terminal && settledRef.current !== runId) {
-      settledRef.current = runId; callback.current(view.result);
+      settledRef.current = runId; callback.current(view.result, wasLive.current);
     }
   }, [view.result, runId]);
   // brand.md 15.4: a hidden tab shows "Needs you" while the brain waits for the person (an approval, or its questions) and "Done" once a run
   // that was live in this card has finished. Opening an old, finished turn (its questions included) says nothing.
-  const wasLive = useRef(false);
   const saved = view.result;
   const terminal = saved ? runOutcome(saved.status).terminal : false;
   if (saved && !terminal) wasLive.current = true;

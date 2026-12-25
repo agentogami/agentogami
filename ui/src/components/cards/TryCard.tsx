@@ -10,7 +10,6 @@ import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
 import { useText } from '../../i18n';
 import { RunConsole } from '../../screens/RunConsole';
 import { useNumber } from '../hostPhrases';
-import { reviewInterval } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
 import { Button, IconTile, Loader } from '../ui/primitives';
 import './cards.css';
@@ -27,11 +26,10 @@ export function TryCard({ workspaceId }: { workspaceId: string }) {
   const num = useNumber();
   const revision = useApiAuthRevision();
   const [search] = useSearchParams();
-  const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal),
-    refetchInterval: current => reviewInterval(current.state.data) });
+  const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
   // Read again whenever the designer's review names a new version, so the card appears when a build is saved (the review is what polls).
   const workspace = useQuery({ queryKey: ['native-run-workspace', revision, workspaceId, review.data?.spec?.spec_hash ?? null], retry: false,
-    queryFn: ({ signal }) => kernelRunClient.workspace(workspaceId, signal) });
+    enabled: !review.isPending, queryFn: ({ signal }) => kernelRunClient.workspace(workspaceId, signal) });
   const build = useCurrentBuild(workspaceId);
   const resuming = Boolean(search.get('try_run')) || recallSending(workspaceId) !== null;
   const [open, setOpen] = useState(resuming);

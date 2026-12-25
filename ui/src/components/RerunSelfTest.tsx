@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { readReview, testOf } from '../api/designerFlowClient';
+import { readAgain } from '../api/readAgain';
 import { ApiFixError, getApiAuthRevision } from '../api/client';
 import { startEvaluation } from '../api/qualityClient';
 import type { QualityView } from '../api/generated';
@@ -15,7 +16,7 @@ import './RerunSelfTest.css';
 import { answeredByPaymentDialog } from './paymentRefusal';
 import '../chat/bidi.css';
 
-const IDLE_POLL_MS = 15_000;          // NET-NEW: how often the review read is asked again while the button shows
+const IDLE_POLL_MS = 60_000;          // NET-NEW: how often the review read is asked again while the button shows
 
 /** The Quality tab's "Run the self-test again" (only the client's own press runs a finished self-test of the same build again). Shown when
  * the tab has a report and no self-test is open (admitted or running, by the review card and by the header, which may know of its end later; and
@@ -37,9 +38,9 @@ export function RerunSelfTest({ workspaceId, view, variant = 'primary' }: { work
   const header = useHeaderTest(workspaceId);
   const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false,
     queryFn: ({ signal }) => readReview(workspaceId, signal),
-    // Only while this control matters: lightly while the button is on screen (NET-NEW, 15 s), so a self-test the designer started hides it, and
-    // every 5 s while one runs, so the button comes back when it ends. Not at all when there is no report to run again, or the host is retrying.
-    refetchInterval: current => waiting.current || header.open || testOpen(current.state.data) || (current.state.data && testOf(current.state.data).due) ? 5000 : showing.current ? IDLE_POLL_MS : false });
+    // A running or promised test is followed by the page's one poll (useReviewFollowsNext). Here: every 5 s until a press of this button is seen
+    // as a test, and once a minute while the button is on screen (NET-NEW), so a self-test started elsewhere hides it. A press reads it first anyway.
+    refetchInterval: () => waiting.current ? 5000 : showing.current ? IDLE_POLL_MS : false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const requestId = useRef<string | null>(null);   // one per press, reused until the host accepts it
@@ -61,7 +62,7 @@ export function RerunSelfTest({ workspaceId, view, variant = 'primary' }: { work
   useEffect(() => {
     if (!newest || newest === report?.evaluation_id || readFor.current === newest) return;
     readFor.current = newest;
-    void cache.invalidateQueries({ queryKey: ['quality', revision, workspaceId] });
+    void readAgain(cache, ['quality', revision, workspaceId]);
   }, [newest, report?.evaluation_id, cache, revision, workspaceId]);
   // A test that starts by itself is due first and running next, said by two reads: when nothing is due any more, only a review read made after
   // that says whether it runs now. Until it has answered (or failed) the button stays away.

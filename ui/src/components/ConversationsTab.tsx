@@ -140,6 +140,7 @@ export function ConversationsTab({ workspaceId, onAsk }: { workspaceId: string; 
     ...(linked ? { source: 'live' as const, outcome: linked.outcome, feedback: linked.feedback, signal: linked.signal } : {}) };
   const list = useInfiniteQuery({
     queryKey: ['conversations', 'list', revision, workspaceId, query], retry: false, placeholderData: keepPreviousData,
+    staleTime: 0,   // people write at any moment: opening the tab reads the newest
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => readConversations(workspaceId, query, pageParam, signal),
     getNextPageParam: page => page.next_cursor ?? undefined,

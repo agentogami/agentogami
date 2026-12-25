@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiFixError, getApiAuthRevision, subscribe } from '../../api/client';
+import { readAgain } from '../../api/readAgain';
 import { clickDeliver, decideSpec, readReview, type ReviewCard } from '../../api/designerFlowClient';
 import { startLive, type LiveView } from '../../api/goLiveClient';
 import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
@@ -9,7 +10,6 @@ import { useText } from '../../i18n';
 import { useHostText } from '../hostPhrases';
 import { useLiveView } from '../LivePanel';
 import { liveErrorLine } from '../liveErrorLine';
-import { reviewInterval } from '../StatusStrip';
 import { useTurnStore } from '../../store/turnFacts';
 
 /** The host's refusal of a hash that is no longer the built version's (agentogami/hosts/brain_designer.py `_current`): the one
@@ -34,11 +34,10 @@ export function useGoLive(workspaceId: string, { follow = false, enabled = true 
   const revision = useApiAuthRevision();
   const cache = useQueryClient();
   const queryKey = ['designer-review', revision, workspaceId] as const;
-  const review = useQuery({ queryKey, enabled, retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal),
-    refetchInterval: current => reviewInterval(current.state.data) });
+  const review = useQuery({ queryKey, enabled, retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
   // The review moves on when the host says so (a report saved, the design changed, a build approved): read it again at once.
   useEffect(() => follow ? subscribe(`/api/workspaces/${encodeURIComponent(workspaceId)}/events`,
-    ['agent_built', 'eval_report', 'spec_current_changed', 'status_changed', 'gate_update'], () => { void cache.invalidateQueries({ queryKey }); }) : undefined,
+    ['agent_built', 'eval_report', 'spec_current_changed', 'status_changed', 'gate_update'], () => { void readAgain(cache, queryKey); }, { newOnly: true }) : undefined,
   [follow, cache, workspaceId, revision]);
   useAfterBuildDecision(() => { if (follow) void cache.invalidateQueries({ queryKey }); });
   const card = review.data;

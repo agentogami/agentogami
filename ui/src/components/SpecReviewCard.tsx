@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ApiFixError, getApiAuthRevision, subscribe } from '../api/client';
+import { readAgain } from '../api/readAgain';
 import { acceptCarried, clickCopySelfTest, clickDeliver, decideSpec, readReview, skipSource, testOf } from '../api/designerFlowClient';
 import { startEvaluation } from '../api/qualityClient';
 import { money } from './money';
@@ -67,18 +68,9 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   const revision = useApiAuthRevision();
   const cache = useQueryClient();
   const queryKey = ['designer-review', revision, workspaceId] as const;
-  // D5: the self-test finishes while this page is open and nothing here is told. Until the review has its test report the host is
-  // asked again every 3 s; once a report is in, every 15 s. A clicked Go live stops it, and so does an available Go live whose test has
-  // finished (passed or found things to improve): Go live is open right after the build, while the test still runs beside it. A hidden
-  // tab does not poll (the default), and the workspace events below still refresh it at once.
-  const query = useQuery({ queryKey, retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal),
-    refetchInterval: current => {
-      const card = current.state.data;
-      if (!card || card.spec === null || card.deliver.clicked) return false;
-      const finished = ['passed', 'issues', 'not_run'].includes(testOf(card).state);
-      if (card.deliver.available && finished) return false;
-      return card.gates === null ? 3000 : 15000;
-    } });
+  // D5: a self-test that finishes, or a version that moves on, while this page is open: the status line's one poll reads this again
+  // (useReviewFollowsNext), and so do the workspace events below.
+  const query = useQuery({ queryKey, retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   // Technical details: closed in Simple view, open in Advanced, until the person opens or closes it (kept when the card gains its build).
@@ -87,19 +79,24 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   const inFlight = useRef(false);
   useEffect(() => {
     alive.current = true;
-    const refresh = () => { void cache.invalidateQueries({ queryKey }); };
+    const refresh = () => { void readAgain(cache, queryKey); };
     // `eval_report`, `spec_current_changed` and `status_changed` are what the host emits when a test report is saved or the
     // current design moves on; the review and the quality view both read again.
     const close = subscribe(`/api/workspaces/${encodeURIComponent(workspaceId)}/events`,
       ['file_changed', 'proposal', 'stale', 'gate_update', 'dirty_cascade', 'agent_built', 'eval_report', 'spec_current_changed', 'status_changed'], () => {
         refresh();
-        void cache.invalidateQueries({ queryKey: ['quality', revision, workspaceId] });
-      });
+        void readAgain(cache, ['quality', revision, workspaceId]);
+      }, { newOnly: true });
     return () => { alive.current = false; close(); };
   }, [cache, workspaceId, revision]);
   // A new test report arrived through a read: the Quality view (and its self-test line) is read again with it.
   const reportId = query.data?.gates?.evaluation_id ?? null;
-  useEffect(() => { if (reportId) void cache.invalidateQueries({ queryKey: ['quality', revision, workspaceId] }); }, [reportId]);
+  const seenReport = useRef<string | null | undefined>(undefined);   // undefined until the first read, which the Quality view was read with
+  useEffect(() => {
+    if (!query.data) return;
+    if (seenReport.current !== undefined && reportId && reportId !== seenReport.current) void readAgain(cache, ['quality', revision, workspaceId]);
+    seenReport.current = reportId;
+  }, [reportId, Boolean(query.data)]);
 
   // the build is committed after the client's approval, while the designer's turn may still be running.
   useAfterBuildDecision(() => { void cache.invalidateQueries({ queryKey }); void cache.invalidateQueries({ queryKey: ['quality', revision, workspaceId] }); });
@@ -126,7 +123,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   const liveStatus = live.data?.status;
   const seenLive = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (seenLive.current !== undefined && liveStatus !== seenLive.current) void cache.invalidateQueries({ queryKey });
+    if (seenLive.current !== undefined && liveStatus !== seenLive.current) void readAgain(cache, queryKey);
     seenLive.current = liveStatus;
   }, [liveStatus]);
   // A host that does not serve the review (404) or does not know this person (403) has no review to show.

@@ -20,7 +20,7 @@ import { readStarters } from '../api/qualityClient';
 import { readPurpose } from '../api/purposeClient';
 import { RunConsole } from './RunConsole';
 import { useBreakpoint } from '../hooks/useBreakpoint';
-import { shownAgentName } from '../hooks/agentName';
+import { keepName, lastName, shownAgentName } from '../hooks/agentName';
 import { useScopeAttributes, useText, type MessageKey } from '../i18n';
 import { Studio } from './Studio';
 import { AgentSettings } from './AgentSettings';
@@ -79,7 +79,11 @@ function AgentWorkspace({ workspaceId }: { workspaceId: string }) {
   // N2: no name is shown until the Agents list has answered ("Your agent" was shown for a moment, then replaced); only the host's
   // placeholder "New agent" is shown in the person's language, never translating an English name that happens to match a host prefix.
   const listed = agents.data?.agents.find(agent => agent.workspace_id === workspaceId)?.name;
-  const name = agents.isPending ? null : listed !== undefined ? shownAgentName(listed, t) : t('blueprint.title');
+  // Until then the name it had on this page a moment ago (a reload), which is the list's own word too.
+  const before = lastName(workspaceId);
+  useEffect(() => { if (listed !== undefined) keepName(workspaceId, listed); }, [workspaceId, listed]);
+  const shownName = listed ?? (agents.isPending ? before : undefined);
+  const name = shownName !== undefined ? shownAgentName(shownName, t) : agents.isPending ? null : t('blueprint.title');
   const location = useLocation();
   const navigate = useNavigate();
   const cache = useQueryClient();

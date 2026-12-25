@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { readReview, testOf } from '../api/designerFlowClient';
+import { readAgain } from '../api/readAgain';
 import { designerClient } from '../api/designerClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { testOpen, useHeaderTest } from '../hooks/useHeaderTest';
@@ -45,7 +46,6 @@ import { reportOffersRerun } from './cards/TestReportCard';
  * report card above already offers it (one action once per panel). A self-test seen
  * running whose report arrives after a newer designer run is not dropped: no turn was offered that report yet, so it is keyed to the latest
  * run when it finished within the 12 hours (the same fresh rule as a report seen with no record). */
-const EVERY_MS = 5000;                  // the same pace as the live count (SelfTestProgress)
 const FRESH_MS = 12 * 60 * 60 * 1000;   // NET-NEW (see above)
 const SENDING_MS = 30_000;               // NET-NEW: how long an unconfirmed press hides the notice in other tabs (and after a reload mid-send)
 /** `sending`: when a press put its hand-off on the way. It is replaced by `done` only once the run is ADMITTED, and removed when the send fails. */
@@ -79,10 +79,10 @@ export function SelfTestNotice({ workspaceId, latestRunId, reporting, idle, onCo
   // The same read (and cache entry) as the live count under the conversation.
   const header = useHeaderTest(workspaceId);
   const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false,
-    queryFn: ({ signal }) => readReview(workspaceId, signal), refetchInterval: current => header.open || testOpen(current.state.data) ? EVERY_MS : false });
+    queryFn: ({ signal }) => readReview(workspaceId, signal) });
   // RF-21 (review finding 5): the host's own word on the newest self-test's wake. Only a wake that is pending (the designer will be
   // started) or ran says "continues by itself".
-  const wake = useSelfTestWake(workspaceId, quality.data?.report?.evaluation_id ?? null).data?.wake;
+  const wake = useSelfTestWake(workspaceId, quality.data?.report?.evaluation_id ?? null, !quality.isPending).data?.wake;
   const wakes = wake === 'pending' || wake === 'woken';
   const [marker, setMarker] = useState<Marker | null>(() => readMarker(workspaceId));
   const save = (next: Marker | null) => {
@@ -115,7 +115,7 @@ export function SelfTestNotice({ workspaceId, latestRunId, reporting, idle, onCo
   const other = report && named !== null && named !== report.evaluation_id ? `${named}:${report.evaluation_id}` : null;
   useEffect(() => {
     if (other === null) return;
-    for (const key of ['quality', 'designer-review']) void cache.invalidateQueries({ queryKey: [key, revision, workspaceId] }, { cancelRefetch: false });
+    for (const key of ['quality', 'designer-review']) void readAgain(cache, [key, revision, workspaceId]);
   }, [other, cache, revision, workspaceId]);
   const finished = other === null ? report ?? null : null;   // every stored report is a finished self-test, with or without cases that have no result
   // cases with no verdict (a limit stopped them, or the checker could not judge them), counted as the header and the report count them

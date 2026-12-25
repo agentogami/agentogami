@@ -91,7 +91,8 @@ export async function host(page: Page, options: Options = {}) {
       : path.endsWith('/composition') ? { knowledge_indexes: [], connectors: [], credential_refs: [], skills: [],
           report: { ok: false, refusals: [], composition: null, validation: null } }
       : path.endsWith('/designer/review') ? review
-      : path.endsWith(`/${wid}/next`) ? nextOf(wid, { review, version: 2 })   // the strip's one read, from the same review
+      : path.endsWith(`/${wid}/next`) ? nextOf(wid, { version: 2,   // the strip's one read, from the same review the page is given
+        review: options.answer?.(path.replace(/next$/, 'designer/review'), 'GET')?.json ?? review })
       : path.endsWith('/designer/knowledge') ? { workspace_id: wid, index: 'client-knowledge', available: false, jobs: [] }
       : path.endsWith('/purpose') ? { workspace_id: wid, confirmed: false, understanding: null, subject_ref: null, event_id: null }
       : path.endsWith('/status') ? { schema: 1, workspace_id: wid, name: 'Returns helper', stage: 'design', client_agent_id: 'agent-1', spec_current: null,

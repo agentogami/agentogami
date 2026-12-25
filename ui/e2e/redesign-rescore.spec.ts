@@ -208,12 +208,14 @@ test('item 6: with few conversations the numbers are one line; the list starts o
 // Item 7: proof round 2.
 test('item 7: after a reload a live agent\'s card is the live card even when the first live read fails, never "Go live requested"', async ({ page }) => {
   const state = await journeyHost(page, 'live');
-  let fails = 1;
-  await page.route(url => url.pathname.endsWith('/designer/live'), route => fails-- > 0 ? route.fulfill({ status: 502, json: { detail: 'bad gateway' } }) : route.fallback());
+  let fails = true;   // until the person has seen it: a part of the page that opens later reads it again, and one good answer mends the card
+  await page.route(url => url.pathname.endsWith('/designer/live'), route => fails ? route.fulfill({ status: 502, json: { detail: 'bad gateway' } }) : route.fallback());
   await open(page, state, 'live', team);
   const card = page.getByRole('region', { name: 'Go live' });
   await expect(card).not.toContainText('Go live requested');
   await expect(card).not.toContainText('is going live');
+  await expect(card.getByRole('button', { name: 'Try again' })).toBeVisible();
+  fails = false;
   await card.getByRole('button', { name: 'Try again' }).click();
   await expect(card).toContainText('Version 1 is live');
 });
