@@ -269,6 +269,7 @@
   "quality.untested.text": "They are not counted in the share below. Each says why and what helps. Before going live you can accept that they were not tested (Accept the risk).",
   "quality.gate.untested": "Every question could run in the test world",
   "quality.gate.client_requests": "The request in each test written from your own words was met",
+  "quality.gate.requestsMet": "{met} of {graded}",
   "quality.gate.grounding": "No answer that met your own criteria was held back by the platform's fact check",
   "quality.notMeasured": "not measured",
   "quality.failures.noneThatRan": "Every question that ran passed.",

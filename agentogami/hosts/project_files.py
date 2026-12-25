@@ -109,7 +109,11 @@ async def _person_turns(kernel, principal, wid):
 
 
 def _bucket(case):
-    """A case's bucket, as the status line counts it (`hosts.brain._case_buckets`)."""
+    """A case's bucket, as the status line counts it (`hosts.brain._case_buckets`), with the ones the test could not run apart."""
+    from agentogami.capabilities.quality.reporting import could_not_run
+    from brain.project_files import UNRUN
+    if could_not_run(case):
+        return UNRUN
     result = case.get("result")
     if result == "indeterminate":
         return "no_result" if case.get("incomplete") else "undecided"

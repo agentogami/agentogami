@@ -1175,6 +1175,25 @@ test('the questions that could not run are outside the count and outside the thi
   await expect(detail).toContainText('The request in each test written from your own words was met: not measured');
 });
 
+// Two requests were shown as met further up, and this line said "not measured" for all of them.
+for (const [lang, line] of [['en', 'The request in each test written from your own words was met: 2 of 2 (1 could not run)'],
+  ['fa', '۲ از ۲ (۱ اجرا نشد)']] as const) {
+  test(`requests that were met are counted beside the ones the test could not run (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const gap = couldNotRun('Is a table free?', false);
+    const tested = (name: string, met: boolean) => ({ id: 'case-' + name, name, sentence: `They ask: ${name}`, met, graded: met, could_not_run: !met, open: !met });
+    await fixture(page, () => ({ status: 200, json: view({ regressions: [], untested: [gap],
+      client_requests: [{ id: gap.id, name: gap.name, quote: 'They ask: a table', outcome: 'untested', criterion: null, request_own: false }],
+      client_request_tests: [tested('Do you deliver?', true), tested('Is parking free?', true), tested(gap.name, false)],
+      gates: { ...report().gates, untested: false, client_requests: false, eligible: false } } as Partial<QualityReport>) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const detail = page.locator('.quality-detail').first();
+    await detail.locator('summary').click();
+    await expect(detail.getByRole('listitem').filter({ hasText: line })).toHaveCount(1);
+    if (process.env.SHOT_DIR) { mkdirSync(process.env.SHOT_DIR, { recursive: true }); await detail.screenshot({ path: join(process.env.SHOT_DIR, `requests-met-${lang}.png`) }); }
+  });
+}
+
 // A question the test world could not run says nothing of the agent: the comparison counts only the questions both tests could run, and with
 // nothing failed there is nothing "to improve" (the page said "2 fewer passed than before" and "Things to improve" over a clean test).
 const couldNotRun = (name: string, passedBefore: boolean) => ({ id: 'case-' + name, name, passed_before: passedBefore,

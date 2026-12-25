@@ -527,6 +527,56 @@ def test_every_other_result_and_every_other_cause_keeps_the_grade_it_had(tmp_pat
     assert world_gap_grade(bare, failed, _read('my_plan')) == failed
 
 
+SAID = 'Visitors ask whether a table is free.'
+
+
+def _request_case(world, fixture):
+    """A question the platform wrote from the client's own words, as `client_requests._case` stores it."""
+    from agentogami.capabilities.quality.models import request_criterion
+    return _case({'criteria': [request_criterion(SAID, SAID)], 'request_criterion': 0}, world, fixture, source='client_request', quote=SAID)
+
+
+def _judged(result, request='passed'):
+    return _grade(result).model_copy(update={'request_result': request, 'evidence': (f'{request}: "It answers the question asked."',)})
+
+
+def test_a_request_whose_read_the_test_data_refused_is_could_not_run_and_never_met(tmp_path):
+    """The owner read "whether a table is free. — met." over "I couldn't confirm whether a table is free": the test's made-up data could
+    not answer the read, and the checker had passed the honest sentence."""
+    from agentogami.capabilities.quality.reporting import client_requests_summary
+    from agentogami.hosts.quality_evidence import WORLD_GAP, world_gap_grade
+    world = _target_with_the_kept_query(tmp_path, HOURS)
+    case = _request_case(world, _fixture())
+    for judged in (_judged('passed'), _judged('indeterminate', 'indeterminate'), _judged('failed')):
+        grade = world_gap_grade(case, judged, _read('store_hours'))
+        assert grade.result == 'invalid' and grade.could_not_run is True and grade.request_result is None, judged.result
+        assert grade.evidence == (WORLD_GAP.format(tool='store_hours', why='the world holds no rows for hours, stores'),)
+        row = {**grade.model_dump(mode='json'), 'id': 'r1', 'name': 'Is a table free?', 'source': 'client_request'}
+        [told] = client_requests_summary([row], quotes={'r1': SAID})['tests']
+        assert (told['met'], told['graded'], told['could_not_run']) == (False, False, True)
+
+
+def test_a_request_the_run_could_answer_keeps_what_the_checker_found(tmp_path):
+    from quality_support import event
+    from agentogami.hosts.quality_evidence import world_gap_grade
+    world = _target_with_the_kept_query(tmp_path, HOURS)
+    case, met = _request_case(world, _fixture()), _judged('passed')
+    refused = _read('store_hours')
+    assert world_gap_grade(case, met, (event(1, 'run.admitted'), event(2, 'run.completed'))) == met, 'a right refusal reads nothing'
+    for tool in ('store_hours', 'search_knowledge'):
+        read = event(3, 'tool.audited', {'tool': tool, 'outcome': 'success'})
+        assert world_gap_grade(case, met, (*refused[:2], read, event(4, 'run.completed'))) == met, 'another read came back with an answer'
+    assert world_gap_grade(case, met, _read('another_tool')) == met, 'what failed was not the test data'
+    (tmp_path / 'plan').mkdir()
+    plan = _target_with_the_kept_query(tmp_path / 'plan', RUN_7[0])
+    assert world_gap_grade(_request_case(plan, world_of(*RUN_7)), met, _read('my_plan')) == met, 'the test data holds the answer'
+    stopped = _judged('indeterminate', 'indeterminate').model_copy(update={'incomplete': True})
+    assert world_gap_grade(case, stopped, refused) == stopped, 'a run that stopped keeps its rerun'
+    for source in ('client', 'knowledge', 'safety'):
+        other = _case({'criteria': ['Never shows another customer\'s hours.']}, world, _fixture(), source=source)
+        assert world_gap_grade(other, _grade('passed'), refused).result == 'passed', source
+
+
 def test_a_query_that_is_not_a_kept_query_of_the_target_is_never_a_gap(tmp_path):
     from agentogami.hosts.quality_evidence import world_gap_grade
     world = _target_with_the_kept_query(tmp_path, RUN_7[1])

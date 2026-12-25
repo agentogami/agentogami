@@ -283,6 +283,7 @@
   "quality.untested.text": "ولا تُحتسب في النسبة أدناه. يذكر كل سؤال السبب وما يساعد. قبل الإطلاق يمكنك قبول أنها لم تُختبر («قبول المخاطرة»).",
   "quality.gate.untested": "أمكن تشغيل كل سؤال في عالم الاختبار",
   "quality.gate.client_requests": "لُبّي الطلب في كل اختبار كُتب من كلماتك",
+  "quality.gate.requestsMet": "{met} من {graded}",
   "quality.gate.grounding": "لم تحجب فحوص الحقائق في المنصة أي إجابة استوفت معاييرك",
   "quality.notMeasured": "لم يُقَس",
   "quality.failures.noneThatRan": "نجحت كل الأسئلة التي شُغّلت.",
