@@ -1363,6 +1363,13 @@ class TestWorldHost:
                 self._live(action)
 
     async def prepare(self, lease, *, version_id, sha256):
+        """The run's world from the approved fixture. Its short units take the client's task-controls lock; one refused busy wrote
+        nothing (a world left half made is dropped before the refusal is raised), so the step runs again (`busy_retried`).
+        One such refusal ended the run before, and the question of a self-test lost its result."""
+        from agentogami.hosts.quality_starter import busy_retried
+        return await busy_retried(lambda: self._prepare_approved(lease, version_id, sha256))
+
+    async def _prepare_approved(self, lease, version_id, sha256):
         seed = self._reservation(lease, version_id, sha256)
         approved = await self._store_for(seed, mode='live', worker=lease.worker_id,
             generation=lease.generation).approved_fixture(
@@ -1376,7 +1383,12 @@ class TestWorldHost:
         lease (run -> policy -> quality locks, current owner and target authority), exactly as a
         genuine new lease reattaches its own run's world, and the later run is registered beside the
         first so live calls find it. The world stays bound to its first turn's run.
+        Refused busy it wrote nothing and runs again, as `prepare`.
         """
+        from agentogami.hosts.quality_starter import busy_retried
+        return await busy_retried(lambda: self._continue_world(lease, record))
+
+    async def _continue_world(self, lease, record):
         if (type(lease) is not RunLease or (lease.client_id, lease.tenant_id) != (self.scope.client_id,
                 self.scope.tenant_id) or record.scope != self.scope or record.agent_spec_ref != self.target_ref
                 or record.phase != 'ready' or lease.run_id == record.run_id):

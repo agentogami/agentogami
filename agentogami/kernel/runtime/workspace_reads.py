@@ -244,12 +244,14 @@ async def _workspace_sessions(uow, principal, pending, *, expected, max_hops, so
     """
     runs = tables.runs
     visited = set()
+    reads = {} if reads is None else reads
     while pending:
         session_id = pending.pop()
         if session_id in visited:
             continue
         visited.add(session_id)
-        if reads is not None and ("roots", session_id) in reads:
+        await prime_reads(uow, reads, {session_id})   # four reads for the whole conversation, not three for each of its runs
+        if ("roots", session_id) in reads:
             ids = reads[("roots", session_id)]   # read in bulk by prime_reads, with this query's filter and scope
         else:
             ids = (await uow.session.execute(select(runs.c.run_id).where(
@@ -257,12 +259,10 @@ async def _workspace_sessions(uow, principal, pending, *, expected, max_hops, so
                 runs.c.parent_run_id.is_(None), runs.c.root_run_id == runs.c.run_id,
             ))).scalars().all()
         for run_id in ids:
-            if reads is not None and ("run", run_id) in reads:
+            if ("run", run_id) in reads:
                 run = reads[("run", run_id)]
             else:
-                run = await uow.runs.get(run_id)
-                if reads is not None:
-                    reads[("run", run_id)] = run
+                run = reads[("run", run_id)] = await uow.runs.get(run_id)
             if (run.principal.subject_id, run.principal.kind) != (principal.subject_id, principal.kind):
                 raise NotFound("no owned workspace session")
             binding = await _workspace_chain(uow, run, max_hops=max_hops, sessions=pending, reads=reads)

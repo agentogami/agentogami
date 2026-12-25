@@ -199,7 +199,7 @@ def due_slot(approval, now, started=()):
     return prefix + str(weeks)
 
 
-async def require_weekly_source(uow, job, source):
+async def require_weekly_source(uow, job, source, *, workspace=None):
     """The starter's proof of a weekly-started job: the claim names this source's own identifiers and digest, and its source run is
     the host-made weekly run (origin `unclassified`, held by WEEKLY_WORKER) of the owner in the workspace's brain session, which
     completed with the result that names this evaluation. Raises GuardViolation otherwise."""
@@ -215,7 +215,7 @@ async def require_weekly_source(uow, job, source):
     admitted = (await uow.session.execute(select(tables.outbox_events.c.payload).where(
         *in_scope(tables.outbox_events, uow.scope), tables.outbox_events.c.run_id == source.run_id,
         tables.outbox_events.c.type == 'run.admitted'))).scalars().all()
-    workspace = await verified_workspace(uow, source)
+    workspace = await verified_workspace(uow, source) if workspace is None else workspace   # proved once by the starter
     if (source.session_id != SESSION_PREFIX + scope.workspace_id or source.parent_run_id is not None
             or source.principal.kind is not PrincipalKind.USER or source.principal.subject_id != scope.subject_id
             or source.mode != 'work' or source.input != WEEKLY_INPUT or source.result != weekly_result(job.evaluation_id)

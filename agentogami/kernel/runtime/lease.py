@@ -73,6 +73,12 @@ class RunLease:
         return Scope(client_id=self.client_id, tenant_id=self.tenant_id)
 
 
+class SegmentEnded(StaleGeneration):
+    """A renewal that matched nothing because the run is no longer `running` while its generation is still the lease's:
+    the segment's own task committed the run's end (or its pause) while the renewal waited for the run's row. Nobody took
+    the run, so there is nothing to renew and nothing to stop."""
+
+
 # Pattern from hermes-agent@0a374d167 agent/turn_facade_lease.py:DurableTurnLease (L27): `refresh_tick`
 # (L182-211: one periodic renewal; "a miss or error interrupts the turn"; a miss observed after `stop` is not
 # a loss, L186-188 and L203-204) and `stop_refresher` (L86-93), with `_interrupt_turn`'s guard (L117-122: no
@@ -92,7 +98,8 @@ class LeaseKeeper:
     that would outlive the lease fails as a timeout. A lease that has no time left when a renewal comes due is
     lost as `StaleGeneration`, the answer `renew` would give, and no renewal is made. On a failure
     (`StaleGeneration`, the timeout, any other error, or `StateUnavailable` when the lease has no more than
-    `renew_every` + `RENEW_EXPIRY_MARGIN_S` left) the keeper logs one WARNING naming the run, its generation and
+    `renew_every` + `RENEW_EXPIRY_MARGIN_S` left; not `SegmentEnded`, the run's own end, after which the keeper only
+    renews no more) the keeper logs one WARNING naming the run, its generation and
     the error's class, calls `on_lost` with that class's name once, and renews no more. A `StateUnavailable` with
     more lease left than that is a missed tick: one WARNING, and the next tick renews again.
     An `on_lost` that raises is logged with `logger.exception`, naming the run and generation, and does not end
@@ -161,6 +168,10 @@ class LeaseKeeper:
                     )
                     continue
                 self._lose(lease, type(error).__name__)
+                return
+            except SegmentEnded:
+                # The run's own task ended it while this renewal waited for the row. Cancelling that task now would throw
+                # away what it does with the ended run (a self-test reads its answer there).
                 return
             except Exception as error:
                 self._lose(lease, type(error).__name__)

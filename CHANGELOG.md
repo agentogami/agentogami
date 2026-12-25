@@ -15,6 +15,12 @@ The date records this development entry, not a publication date.
 - Fix (Tests page): the agent's answers are formatted as in the chat. A bold price read "**73 EUR**".
 - Fix (Tests page): an open page shows the new report when the test ends, without a reload.
 - Fix (Tests page): the page no longer says "Nothing that passed before broke: yes" above a question marked "Passed before" that did not pass; it says how many there are. A request that was met in a question that did not pass for another reason says so.
+- Fix: a self-test after a long conversation no longer loses questions. Its steps read the whole conversation and every test question again,
+  one row at a time, while they held the client's task lock; other steps gave up waiting. The conversation is now proved once per question,
+  in four reads however long it is, and the approved test set in two.
+- Fix: a question keeps its result when a lock is busy for a moment while its test world is made, before a read-only tool, or before the
+  next message of a scripted conversation: the step runs again. It ended the run before.
+- Fix: a run that ends while its lease renewal waits is no longer reported as a lost lease, which cancelled the work that followed the end.
 - Fix: a built agent knows whether it answers the client's team or the public. An owner who asked their own agent in "Try it here" for something only their team may see was told to prove that they are staff, because nothing told the agent who was asking. The platform now states it on every request of a built agent, from the sign-in or the door the person came through; nothing a person writes changes it, and it stands after the part of the request the provider caches. A visitor who asks for something of the team's is told plainly that it cannot be shared there, with no internal place named.
 - Fix: the Brain writes no rule about who may ask into an agent's instructions. The platform decides that by the marks on each question, and its guidance on writing instructions now says so.
 - Fix: an agent for customers keeps to the business it answers for. A visitor of a business's website asked its assistant for a story and got one, because its instructions never said what is not its job. The Brain now writes that by default: the agent says in one friendly sentence what it can help with and points to what the business sells or to its contact. Greetings stay natural, and the client can ask for a wider agent.
