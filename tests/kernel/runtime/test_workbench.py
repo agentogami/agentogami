@@ -106,7 +106,8 @@ def woken(rig, turns, *, workspace=WID, text='[Platform event] The self-test has
 
 
 def operations(db, run):
-    return db.rows('operations', 'run_id=:r', {'r': run})
+    """The run's rows in the ledger's own order (`kernel/runtime/inspection.py`): the callers take them by position."""
+    return db.rows('operations', 'run_id=:r ORDER BY created_at, op_id', {'r': run})
 
 
 def stdout(db, run, tool='run_code'):
@@ -227,6 +228,26 @@ def test_an_existing_workbench_is_refused_from_another_workspace_the_home_and_th
         assert said.count(BOUND) == 2 and said.count("belongs to another agent's design conversations, or this") == 2, said
     assert set(files(rig)) == {'work/a.txt'}
     assert {row.target for row in runtime_db.execute(links.select().where(links.c.task_id == task))} == {'brain:' + WID}
+
+
+@pytest.mark.postgres
+def test_the_rows_of_a_run_are_read_in_the_ledgers_order_wherever_the_table_keeps_them(runtime_db, monkeypatch, tmp_path):
+    """The tests of this folder take a run's rows by position. Read with no order they came as the table happened to keep them:
+    a row written again is stored somewhere else, and one call's receipt was checked as another's, now and then."""
+    rig, _ = bench_rig(runtime_db, monkeypatch, tmp_path)
+    task = bench_id(rig)
+    paths = ['work/a.txt', 'work/b.txt', 'work/c.txt']
+    run = bench(rig, [[('ws_write', {'task': task, 'path': path, 'content': path})] for path in paths])
+    first = runtime_db.rows('operations', 'run_id=:r ORDER BY created_at, op_id', {'r': run})[0]['op_id']
+    unordered = lambda: runtime_db.rows('operations', 'run_id=:r', {'r': run})[0]['op_id']
+    # a change of the indexed status writes the row anew, as every call's own completion does, until the database hands the
+    # earliest call out later than another
+    for status in ['unknown', 'succeeded'] * 5:
+        if unordered() != first and status == 'unknown':
+            break
+        runtime_db.execute('UPDATE operations SET status = :s WHERE op_id = :o', {'s': status, 'o': first})
+    assert unordered() != first, 'the table still hands the rows out in call order, so this test proves nothing'
+    assert [row['args']['path'] for row in operations(runtime_db, run)] == paths
 
 
 @pytest.mark.postgres
