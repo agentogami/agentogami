@@ -101,7 +101,7 @@ export type StripAction =
   // the person's own last message once more, as the conversation's "Send the same message again" does (cardJump.ts `askAgain`)
   | { kind: 'again'; label: Words };
 export type Tone = 'you' | 'working' | 'trouble' | 'live' | 'quiet';
-export type StateWord = 'draft' | 'built' | 'going-live' | 'live' | 'stopped';
+export type StateWord = 'draft' | 'built' | 'going-live' | 'live' | 'stopping' | 'stopped';
 /** `happening` is null when there is nothing to say yet beyond the state and what exists (a draft the designer has had no turn on). */
 export type NextStep = { row: number; tone: Tone; state: StateWord; happening: Words | null; exists: Words[]; action: StripAction | null };
 
@@ -113,10 +113,11 @@ const LIMIT_SENTENCES = new Set(['budget', 'model_requests', 'tool_calls', 'acti
 export type StateFacts = { built: null | { clicked: boolean }; live: null | { status: string; stillServing: number | null } };
 const serving = (f: StateFacts) => f.live !== null && (f.live.status === 'live' || f.live.stillServing !== null);
 
-/** The one state word of an agent (draft, built, going live, live, stopped): the strip's, the agents list's and the Home card's. */
+/** The one state word of an agent (draft, built, going live, live, stopping, stopped): the strip's, the agents list's and the Home card's. */
 export function stateOf(f: StateFacts): StateWord {
   if (serving(f)) return 'live';
   if (f.built?.clicked && f.live && GOING.has(f.live.status)) return 'going-live';
+  if (f.built?.clicked && f.live?.status === 'stopping') return 'stopping';
   // stopped after its Go live (the owner's Stop): one state, said once, never "Built" beside "Your agent is stopped"
   if (f.built?.clicked && f.live?.status === 'stopped') return 'stopped';
   return f.built ? 'built' : 'draft';
@@ -176,7 +177,7 @@ export function openCards(f: StripFacts): Target[] {
   if (f.key) out.push('key');
   if (f.pages) out.push('pages');
   // a stopped agent asks for nothing, whatever its last run ended with; a message that did not arrive is the person's own, just now
-  if (f.sendFailed || (f.trouble && !f.expired && stateOf(f) !== 'stopped')) out.push('trouble');
+  if (f.sendFailed || (f.trouble && !f.expired && !['stopping', 'stopped'].includes(stateOf(f)))) out.push('trouble');
   const live = f.live?.status === 'live';
   if (f.built && !f.built.clicked && (f.built.canGoLive || f.built.approvable)) out.push(live && f.live && !f.live.current ? 'version' : 'golive');
   else if (f.built?.clicked && f.live?.status === 'failed') out.push('golive');
@@ -224,6 +225,7 @@ export function nextStep(f: StripFacts): NextStep {
   // 10. Go live was asked: the server is starting it, or could not.
   if (built?.clicked && f.liveOff) return at(10, 'quiet', { key: 'strip.requestedOff' }, null);
   if (built?.clicked && f.live && GOING.has(f.live.status)) return at(10, 'working', { key: 'strip.goingLive' }, null);
+  if (state === 'stopping') return at(10, 'working', { key: 'strip.stopping' }, null);
   if (built?.clicked && f.live && f.live.status === 'failed') return at(10, 'trouble', { key: 'strip.couldNotStart' }, jump('golive', 'strip.do.startAgain'));
   if (built?.clicked && f.live && f.live.status === 'stopped' && f.live.canStart)
     return at(10, 'quiet', { key: 'strip.stopped' }, jump('golive', f.slotFull ? 'dock.slotFull' : 'strip.do.startAgain'));
@@ -259,11 +261,11 @@ export function keptForAgent<T>(workspaceId: string) {
 
 /** The agent page header's one go-live control, from the strip's own facts: `ready` (built, not live: "Go live"), `newer` (a newer built
  * version than the live one: "Go live with version N"), `live` (nothing newer waits: a quiet state), the click's way to live (`going`,
- * `requested` on a server that does not start agents, `failed`, `stopped`), `blocked` (built, neither click open yet) and `none` (nothing
+ * `requested` on a server that does not start agents, `failed`), the Stop (`stopping`, `stopped`), `blocked` (built, neither click open yet) and `none` (nothing
  * is built). It only names the state; the click itself is the Go live card's own action. */
 export type HeaderGoLive =
   | { kind: 'none' } | { kind: 'ready'; version: number | null } | { kind: 'newer'; version: number | null; live: number | null }
-  | { kind: 'live'; version: number | null } | { kind: 'going' } | { kind: 'requested' } | { kind: 'failed' } | { kind: 'stopped' }
+  | { kind: 'live'; version: number | null } | { kind: 'going' } | { kind: 'requested' } | { kind: 'failed' } | { kind: 'stopping' } | { kind: 'stopped' }
   | { kind: 'blocked'; version: number | null };
 
 export function goLiveHeader(f: StripFacts): HeaderGoLive {
@@ -275,6 +277,7 @@ export function goLiveHeader(f: StripFacts): HeaderGoLive {
   if (built?.clicked && f.liveOff) return { kind: 'requested' };
   if (built?.clicked && f.live && GOING.has(f.live.status)) return { kind: 'going' };
   if (built?.clicked && f.live?.status === 'failed') return { kind: 'failed' };
+  if (built?.clicked && f.live?.status === 'stopping') return { kind: 'stopping' };
   if (built?.clicked && f.live?.status === 'stopped') return { kind: 'stopped' };
   if (serving(f)) return { kind: 'live', version: live ? f.live!.version : f.live!.stillServing };
   return built ? { kind: 'blocked', version: built.version } : { kind: 'none' };

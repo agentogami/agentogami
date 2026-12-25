@@ -71,7 +71,7 @@ def final_report(rows, *, spec_ref, set_sha256, fixture_version, fixture_sha256,
         if not _brain_rerun(newest, mine, earlier=lambda row: not _finished(row)):
             return None
         totals = _case_buckets(newest.report.get('cases') or ())
-        return {'evaluation_id': newest.evaluation_id, 'passed': totals['passed'], 'failed': totals['failed'], 'of': totals['of'],
+        return {'evaluation_id': newest.evaluation_id, **_counts(totals),
                 'no_result': totals['no_result'] or 1}
     if focused(newest) and not any(_finished(row) and not focused(row) for row in mine if row is not newest):
         return None   # A focused re-check is never the build's finished full run: the brain's eval_run runs it, once
@@ -80,7 +80,12 @@ def final_report(rows, *, spec_ref, set_sha256, fixture_version, fixture_sha256,
     if only_test_problems(newest.report.get('cases') or ()) and not _brain_rerun(newest, mine):
         return None   # The checker's fault only, and not re-run yet: the brain may run it once more
     totals = _case_buckets(newest.report.get('cases') or ())
-    return {'evaluation_id': newest.evaluation_id, 'passed': totals['passed'], 'failed': totals['failed'], 'of': totals['of']}
+    return {'evaluation_id': newest.evaluation_id, **_counts(totals)}
+
+
+def _counts(totals):
+    """What `brain.graded.said` needs of a report's buckets."""
+    return {key: totals[key] for key in ('passed', 'failed', 'of', 'could_not_run') if key in totals}
 
 
 def _finished(row):

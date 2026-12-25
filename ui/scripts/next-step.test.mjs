@@ -514,3 +514,11 @@ test('a question without a grade gives one plain reason, and no code or tool id 
       ['databaseClosed', '{what}'], ['moreToolsFailed', '{n}'], ['undecided', '']]) assert.ok(words[`quality.whyLine.${key}`]?.includes(held), `${language} ${key}`);
   }
 });
+
+test('an agent the person stops is "stopping" until it is stopped: never a finished turn, and nothing asks for a click', () => {
+  const facts = { ...base, trouble: 'failed', built: built({ clicked: true, canGoLive: false }), live: serving({ status: 'stopping' }) };
+  assert.deepEqual(openCards(facts), []);
+  const step = nextStep({ ...facts, trouble: null });
+  assert.deepEqual([step.row, step.state, step.happening.key, step.action], [10, 'stopping', 'strip.stopping', null]);
+  assert.deepEqual(goLiveHeader(facts), { kind: 'stopping' });
+});

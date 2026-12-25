@@ -189,6 +189,7 @@
   "quality.failures.noneGraded": "همهٔ پرسش‌های ارزیابی‌شده قبول شدند.",
   "quality.failures.noneJudged": "هیچ پرسشی ارزیابی نشد، پس هیچ‌کدام قبول یا رد نشد.",
   "quality.earlierVersion": "این نتیجه‌ها مربوط به نسخهٔ قبلی است، نه نسخهٔ فعلی.",
+  "quality.testBefore": "یک خودآزمایی تازه در حال اجراست. این‌ها نتیجه‌های آزمایش قبلی است.",
   "quality.result.failed": "قبول نشد",
   "quality.result.indeterminate": "قابل تشخیص نبود",
   "quality.result.invalid": "مشکل در آزمایش",

@@ -160,8 +160,8 @@ export function NeedsSide({ workspaceId }: { workspaceId: string }) {
     facts.live?.status === 'live' ? (facts.live.version !== null ? t('dock.done.liveN', { n: facts.live.version }) : t('dock.done.live')) : null,
   ].filter((line): line is string => line !== null);
   return <nav className="needs-side" aria-label="Needs you">
-    <h3>{t('dock.label')}</h3>
-    {/* while a version is starting the going-live card says what is happening: "nothing needs you" stays unsaid under it */}
+    {/* while a version is starting the going-live card says what is happening: "nothing needs you" stays unsaid, and so does its heading */}
+    {!(read && open.length === 0 && goLiveHeader(facts).kind === 'going') && <h3>{t('dock.label')}</h3>}
     {!read ? <Loader /> : open.length === 0 ? goLiveHeader(facts).kind === 'going' ? null : <p className="needs-side-calm">{t('dock.nothing')}</p>
       : <ul className="needs-side-rows">{open.map(target => { const Icon = DOCK_ICONS[target];
         return <li key={target}><a href={`#card-${target}`} className="needs-side-row" onClick={event => { event.preventDefault(); jumpToCard(target); }}>

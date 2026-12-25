@@ -184,6 +184,7 @@
   "quality.failures.noneGraded": "採点済みのすべての質問に合格しました。",
   "quality.failures.noneJudged": "採点された質問がないため、合格も不合格もありません。",
   "quality.earlierVersion": "これらの結果は、現在のバージョンではなく、以前のバージョンのものです。",
+  "quality.testBefore": "新しいセルフテストを実行中です。これは前回のテストの結果です。",
   "quality.result.failed": "不合格",
   "quality.result.indeterminate": "判定できませんでした",
   "quality.result.invalid": "テストの問題",
