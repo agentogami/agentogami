@@ -12,7 +12,7 @@ import { RunConsole } from '../../screens/RunConsole';
 import { useNumber } from '../hostPhrases';
 import { reviewInterval } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
-import { Button, IconTile } from '../ui/primitives';
+import { Button, IconTile, Loader } from '../ui/primitives';
 import './cards.css';
 
 /** Studio redesign slice 4: try the built version where the designer said "try it", inside the conversation (UXR "Trying the agent"; W1).
@@ -62,7 +62,7 @@ export function TryCard({ workspaceId }: { workspaceId: string }) {
   if (!built) return null;
   return <section ref={card} className="talk-card" aria-label="Try it">
     <header><IconTile icon={MessageCircle} /><div><h3>{t('card.try.title')}</h3>
-      <p className="talk-card-meta">{build.number !== null ? t('card.try.metaN', { n: num(build.number) }) : t('card.try.meta')}</p></div></header>
+      {build.pending ? <Loader /> : <p className="talk-card-meta">{build.number !== null ? t('card.try.metaN', { n: num(build.number) }) : t('card.try.meta')}</p>}</div></header>
     {open ? <>
       <div className="try-card-console"><RunConsole embedded starters={starters.data?.questions} /></div>
       <div className="talk-card-actions"><Button variant="quiet" onClick={() => setOpen(false)}>{t('card.try.close')}</Button>

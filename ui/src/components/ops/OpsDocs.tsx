@@ -53,6 +53,10 @@ const DOCS: { path: string; title: string; sub: string; editable: boolean }[] = 
   },
 ];
 
+/** The Brain sometimes writes a need's own label again into its text ("- [S1] S1: ..."), and the note already carries [S1]: the
+ * rendered view says it once, by the host's rule (brain/records.py `_LABEL`). Source and the editor keep the file as it is. */
+const labelledOnce = (text: string) => text.replace(/^(\s*-\s*\[S\d+\]\s*)S\d+\s*[:：.)\-–—]\s*(?=\S)/gim, "$1");
+
 /** One read per document, shared by the list and the page that shows it (one key). */
 const fileQuery = (wsId: string, path: string) => ({ queryKey: ["file", wsId, path], queryFn: () => workspaceFilesClient.read(wsId, path), retry: false });
 
@@ -158,7 +162,7 @@ function DocViewer({
       )}
       {content !== undefined && !editing && view === "rendered" && markdown && (
         <div aria-label={`${doc.title} rendered`} className="ops-pre ops-pre--tall">
-          <StreamingMarkdown text={content} />
+          <StreamingMarkdown text={doc.path === "needs/user-needs.md" ? labelledOnce(content) : content} />
         </div>
       )}
       {content !== undefined && !editing && view === "changes" && before !== null && (

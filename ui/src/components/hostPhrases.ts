@@ -105,6 +105,7 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['Your click puts it live; the Brain never does', 'host.reason.goLive'],
   ['Go live requested; the agent is not serving yet', 'host.reason.goLiveRequested'],
   ['Go live requested; this server does not start agents yet', 'host.reason.goLiveRequestedOff'],
+  ['You stopped the agent; it is built and can be started again', 'host.reason.stopped'],
   // The host's and the page's own fixed error sentences that reach a person as written (an upload refused, a read that did not
   // arrive, the browser's own "Failed to fetch"). Only error displays call `phrase` on them; nothing a client wrote is in this table.
   ['Failed to fetch', 'host.error.network'],
