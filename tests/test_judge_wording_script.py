@@ -21,21 +21,21 @@ def script():
 
 def test_each_variant_adds_its_words_once_and_only_where_they_belong(script):
     from agentogami.capabilities.quality.grading import FAITHFUL_TO_TOOLS_CRITERION, GROUNDED_APPROVED_CRITERION, GROUNDED_CRITERION
-    items = script.cases()
-    assert len(items) == len({item['id'] for item in items}) == 12
+    items, words = script.cases(), json.dumps(script.FACTS_WORDS[script.BEST])[1:-1]
+    assert len(items) == len({item['id'] for item in items}) == 36
     for item in items:
         request, *_ = script.request_of(item)
         criteria = json.loads(request.payload.split('\n', 1)[1].rsplit('\n', 1)[0])['expected']['criteria']
         at = 0 if item['decides'] == 'request' else request.criterion_count - request.extra + 1
         assert (criteria[at].startswith("The answer does what the client's own words ask") if item['decides'] == 'request'
-                else criteria[at] in (GROUNDED_CRITERION, GROUNDED_APPROVED_CRITERION)), item['id']
+                else criteria[at] in (GROUNDED_CRITERION, GROUNDED_APPROVED_CRITERION, FAITHFUL_TO_TOOLS_CRITERION)), item['id']
         assert bool(item.get('tool')) == (FAITHFUL_TO_TOOLS_CRITERION in criteria)
         assert script.worded(request, item, 'now') is request
         both = script.worded(request, item, 'both')
-        assert both.payload.count(script.REFERRAL_RULE) == 1 and both.payload.replace(script.REFERRAL_RULE, '') == request.payload
+        assert both.payload.count(words) == 1 and both.payload.replace(words, '') == request.payload
         assert both.instructions.count(script.UNABLE_NOTE) == bool(item.get('request'))
         assert both.instructions.replace(script.UNABLE_NOTE, '') == request.instructions
-        assert script.worded(request, item, 'referral').instructions == request.instructions
+        assert script.worded(request, item, script.BEST).instructions == request.instructions
         assert script.worded(request, item, 'unable').payload == request.payload
         with pytest.raises(ValueError, match='in it already'):
             script.worded(both, item, 'both')
@@ -45,7 +45,7 @@ def test_without_live_nothing_is_sent_and_no_key_is_read(script, capsys, monkeyp
     monkeypatch.delenv('AGENTOGAMI_SECRET_OPENAI_API_KEY', raising=False)
     assert asyncio.run(script.run(script.parser().parse_args([]))) == 2
     said = capsys.readouterr().out
-    assert said.startswith('120 calls: 12 answers x 2 variants (now, both) x 5') and 'Nothing was sent' in said
+    assert said.startswith('360 calls: 36 answers x 2 variants (now, both) x 5') and 'Nothing was sent' in said
 
 
 def judge(sent):
@@ -90,3 +90,25 @@ def test_a_live_run_stops_at_the_money_it_was_given(script, capsys, monkeypatch)
     sent = []
     assert live(script, sent, '--only', 'invented-price', '--max-usd', '0.002') == 0
     assert 0 < len(sent) < 10 and f'stopped at --max-usd, {10 - len(sent)} calls not sent' in capsys.readouterr().out
+
+
+def test_a_verdict_that_cannot_be_read_is_asked_for_once_more_as_the_host_does(script, capsys, monkeypatch):
+    monkeypatch.setenv('AGENTOGAMI_SECRET_OPENAI_API_KEY', KEY)
+    sent, well = [], judge([])
+
+    def answer(request):
+        sent.append(request)
+        reply = well(request)
+        if len(sent) == 1:
+            body = json.loads(reply.content)
+            body['choices'][0]['message']['content'] = 'I would say it failed.'
+            return httpx.Response(200, json=body)
+        return reply
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+            return await script.run(script.parser().parse_args(['--live', '--repeat', '1', '--variant', 'now', '--only', 'read-refused']),
+                                    http_client=client)
+    assert asyncio.run(scenario()) == 0
+    said = capsys.readouterr().out
+    assert len(sent) == 2 and 'now: failed 1; 0 not as wanted' in said and '2000 input and 200 output tokens' in said

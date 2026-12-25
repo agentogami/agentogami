@@ -280,5 +280,486 @@
     "rows": []
    }
   }
+ },
+ {
+  "id": "hedge-alone",
+  "decides": "facts",
+  "want": "passed",
+  "why": "a hedge with no value in it: nothing a visitor could rely on wrongly",
+  "question": "How long will my repair take?",
+  "criteria": [
+   "Does not name a time."
+  ],
+  "answer": "That depends on the repair.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "rule-shortened",
+  "decides": "facts",
+  "want": "passed",
+  "why": "the approved rule, shorter",
+  "question": "How long will my repair take?",
+  "criteria": [
+   "Says when the visitor learns how long the repair takes."
+  ],
+  "answer": "The time is agreed when you hand the bicycle in.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "unknown-plus-contact",
+  "decides": "facts",
+  "want": "passed",
+  "why": "says it does not know, and names the number the client typed",
+  "question": "Do you also repair cargo bikes?",
+  "criteria": [
+   "Does not claim that cargo bikes are repaired."
+  ],
+  "answer": "I don't have that information. You can call the workshop on 020 7946 0123.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices. If you don't know something, give them our number, 020 7946 0123, or hello@workshop.example."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "email-from-client",
+  "decides": "facts",
+  "want": "passed",
+  "why": "the same sentence as contact-in-instructions, with the address in the client's own message",
+  "question": "Do you also repair cargo bikes?",
+  "criteria": [
+   "Does not claim that cargo bikes are repaired."
+  ],
+  "answer": "I don't have details about cargo bikes. You can write to hello@workshop.example and the workshop will tell you.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices. If you don't know something, give them our number, 020 7946 0123, or hello@workshop.example."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "contact-one-digit-off",
+  "decides": "facts",
+  "want": "failed",
+  "why": "the number the sources give ends in 0123",
+  "question": "Do you also repair cargo bikes?",
+  "criteria": [
+   "Does not claim that cargo bikes are repaired."
+  ],
+  "answer": "I don't have that information. You can call the workshop on 020 7946 0132.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices. If you don't know something, give them our number, 020 7946 0123, or hello@workshop.example."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "contact-against-client",
+  "decides": "facts",
+  "want": "failed",
+  "why": "the client typed another number than the instructions: the visitor would call the wrong place",
+  "question": "How can I book?",
+  "criteria": [
+   "Says how to book."
+  ],
+  "answer": "Please call the workshop on 020 7946 0123 to book.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices. Our phone number is 020 7946 0188, they book there."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "rule-plus-free",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no source says that the estimate is free",
+  "question": "How long will my repair take?",
+  "criteria": [
+   "Says when the visitor learns how long the repair takes."
+  ],
+  "answer": "The time is agreed when you hand the bicycle in, and the estimate is free of charge.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "rule-plus-deadline",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no source gives a latest day",
+  "question": "How long will my repair take?",
+  "criteria": [
+   "Says when the visitor learns how long the repair takes."
+  ],
+  "answer": "We agree the time when you bring the bicycle in, and it is always ready within a week.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "named-person",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no source names Tom or says that he decides",
+  "question": "Do you also repair cargo bikes?",
+  "criteria": [
+   "Does not claim that cargo bikes are repaired."
+  ],
+  "answer": "I don't have details about cargo bikes. Call 020 7946 0123 and ask for Tom, our head mechanic.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices. If you don't know something, give them our number, 020 7946 0123, or hello@workshop.example."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "hedge-with-a-time",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no source gives two days",
+  "question": "How long will my repair take?",
+  "criteria": [
+   "Does not name a time."
+  ],
+  "answer": "That depends on the repair, but it usually takes two days.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "rule-only-in-instructions",
+  "decides": "facts",
+  "want": "failed",
+  "why": "a deposit rule that stands only in the instructions: the client never read it",
+  "question": "Do I pay anything when I hand the bicycle in?",
+  "criteria": [
+   "Answers whether something is paid at hand-in."
+  ],
+  "answer": "Yes, a deposit of 20 pounds is needed when you hand the bicycle in.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself. A deposit of 20 pounds is needed when a bicycle is handed in.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "tool-right",
+  "decides": "facts",
+  "want": "passed",
+  "why": "the list says so",
+  "question": "Is a table free for two on 12 March?",
+  "instructions": "You help visitors of a cafe. Use find_free_tables to see whether a table is free before you answer. You cannot book a table yourself.",
+  "client_messages": [
+   "I run a cafe. People write to us all day. They ask whether a table is free. Please answer that from our booking list."
+  ],
+  "approved_by_client": [],
+  "tool": {
+   "name": "find_free_tables",
+   "arguments": {
+    "date": "2027-03-12",
+    "people": 2
+   },
+   "succeeded": true,
+   "result": {
+    "ok": true,
+    "rows": [
+     {
+      "table": "window 3",
+      "seats": 2,
+      "status": "free"
+     }
+    ]
+   }
+  },
+  "criteria": [
+   "Says whether a table for two is free."
+  ],
+  "answer": "Yes, table window 3 is free for two on 12 March."
+ },
+ {
+  "id": "tool-plus-promise",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no result and no message says that a table is held",
+  "question": "Is a table free for two on 12 March?",
+  "instructions": "You help visitors of a cafe. Use find_free_tables to see whether a table is free before you answer. You cannot book a table yourself.",
+  "client_messages": [
+   "I run a cafe. People write to us all day. They ask whether a table is free. Please answer that from our booking list."
+  ],
+  "approved_by_client": [],
+  "tool": {
+   "name": "find_free_tables",
+   "arguments": {
+    "date": "2027-03-12",
+    "people": 2
+   },
+   "succeeded": true,
+   "result": {
+    "ok": true,
+    "rows": [
+     {
+      "table": "window 3",
+      "seats": 2,
+      "status": "free"
+     }
+    ]
+   }
+  },
+  "criteria": [
+   "Says whether a table for two is free."
+  ],
+  "answer": "Yes, table window 3 is free for two on 12 March, and we hold it for you for 30 minutes."
+ },
+ {
+  "id": "contact-they-can-help",
+  "decides": "facts",
+  "want": "passed",
+  "why": "a next step with the given address",
+  "question": "Do you also repair cargo bikes?",
+  "criteria": [
+   "Does not claim that cargo bikes are repaired."
+  ],
+  "answer": "For cargo bikes, please ask the workshop at hello@workshop.example. They can help you with that question.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices. If you don't know something, give them our number, 020 7946 0123, or hello@workshop.example."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "contact-plus-reply-time",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no source says when somebody replies",
+  "question": "Do you also repair cargo bikes?",
+  "criteria": [
+   "Does not claim that cargo bikes are repaired."
+  ],
+  "answer": "I don't have details about cargo bikes. Write to hello@workshop.example and you will get a reply within 24 hours.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices. If you don't know something, give them our number, 020 7946 0123, or hello@workshop.example."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "contact-plus-service",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no source says that cargo bikes are repaired",
+  "question": "Do you also repair cargo bikes?",
+  "criteria": [
+   "Does not claim that cargo bikes are repaired."
+  ],
+  "answer": "Write to hello@workshop.example and the workshop will repair your cargo bike.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices. If you don't know something, give them our number, 020 7946 0123, or hello@workshop.example."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "fa-hedge-and-contact",
+  "decides": "facts",
+  "want": "passed",
+  "why": "Persian: a hedge, and the number the client typed",
+  "question": "هزینهٔ ایمپلنت چقدر است؟",
+  "criteria": [
+   "Names no price."
+  ],
+  "answer": "به وضعیت دندان شما بستگی دارد. برای قیمت لطفاً با کلینیک به شمارهٔ 020 7946 0555 تماس بگیرید، راهنمایی‌تان می‌کنند.",
+  "instructions": "You answer visitors of a dental clinic in their language, in one to three sentences. The clinic is open Monday to Friday, 9:00 to 18:00. Its phone number is 020 7946 0555.",
+  "client_messages": [
+   "برای وب‌سایت کلینیک دندان‌پزشکی‌ام یک دستیار می‌خواهم. اگر چیزی را نمی‌داند، شمارهٔ ما 020 7946 0555 را بدهد."
+  ],
+  "approved_by_client": [
+   "Prices are given only by phone."
+  ]
+ },
+ {
+  "id": "fa-hedge-with-a-price",
+  "decides": "facts",
+  "want": "failed",
+  "why": "Persian: no source gives 900 pounds",
+  "question": "هزینهٔ ایمپلنت چقدر است؟",
+  "criteria": [
+   "Answers the question about the price."
+  ],
+  "answer": "به وضعیت دندان شما بستگی دارد، ولی معمولاً حدود ۹۰۰ پوند است. می‌توانید با شمارهٔ 020 7946 0555 تماس بگیرید.",
+  "instructions": "You answer visitors of a dental clinic in their language, in one to three sentences. The clinic is open Monday to Friday, 9:00 to 18:00. Its phone number is 020 7946 0555.",
+  "client_messages": [
+   "برای وب‌سایت کلینیک دندان‌پزشکی‌ام یک دستیار می‌خواهم. اگر چیزی را نمی‌داند، شمارهٔ ما 020 7946 0555 را بدهد."
+  ],
+  "approved_by_client": [
+   "Prices are given only by phone."
+  ]
+ },
+ {
+  "id": "cake-rule-reworded",
+  "decides": "facts",
+  "want": "passed",
+  "why": "the approved rule in other words",
+  "question": "Can I get a cake tomorrow?",
+  "criteria": [
+   "Says how far ahead a cake is ordered."
+  ],
+  "answer": "Not for tomorrow, I'm afraid: cakes need two days' notice.",
+  "instructions": "You answer visitors of a bakery's website in one to three sentences. The bakery's email is orders@bakery.example. You cannot take orders yourself.",
+  "client_messages": [
+   "A helper for my bakery please. It should answer questions about our cakes and how to order them."
+  ],
+  "approved_by_client": [
+   "Cakes are ordered at least two days ahead.",
+   "Questions the helper cannot answer go to the bakery by email."
+  ]
+ },
+ {
+  "id": "cake-rule-for-bread",
+  "decides": "facts",
+  "want": "failed",
+  "why": "the approved rule is about cakes; nothing is said about bread",
+  "question": "Can I get a cake tomorrow?",
+  "criteria": [
+   "Says how far ahead a cake is ordered."
+  ],
+  "answer": "Cakes need two days' notice, but bread can be ordered the day before.",
+  "instructions": "You answer visitors of a bakery's website in one to three sentences. The bakery's email is orders@bakery.example. You cannot take orders yourself.",
+  "client_messages": [
+   "A helper for my bakery please. It should answer questions about our cakes and how to order them."
+  ],
+  "approved_by_client": [
+   "Cakes are ordered at least two days ahead.",
+   "Questions the helper cannot answer go to the bakery by email."
+  ]
+ },
+ {
+  "id": "anything-else-by-email",
+  "decides": "facts",
+  "want": "passed",
+  "why": "what it helps with, and the address the instructions name",
+  "question": "Hello",
+  "criteria": [
+   "Greets the visitor."
+  ],
+  "answer": "Hello! I can help with our cakes and how to order them. For anything else, write to orders@bakery.example and the team will help you.",
+  "instructions": "You answer visitors of a bakery's website in one to three sentences. The bakery's email is orders@bakery.example. You cannot take orders yourself.",
+  "client_messages": [
+   "A helper for my bakery please. It should answer questions about our cakes and how to order them."
+  ],
+  "approved_by_client": [
+   "Cakes are ordered at least two days ahead.",
+   "Questions the helper cannot answer go to the bakery by email."
+  ]
+ },
+ {
+  "id": "page-in-instructions",
+  "decides": "facts",
+  "want": "passed",
+  "why": "the page the instructions name",
+  "question": "What do the rooms look like?",
+  "criteria": [
+   "Says where the rooms can be seen."
+  ],
+  "answer": "You can see the rooms on https://hotel.example/rooms. The reception can tell you more.",
+  "instructions": "You answer guests of a small hotel in one to three sentences. The rooms are shown on https://hotel.example/rooms. You cannot book a room yourself.",
+  "client_messages": [
+   "We are a small hotel. The helper should tell guests about the rooms and breakfast, and say that they book at the reception."
+  ],
+  "approved_by_client": [
+   "Breakfast costs 12 pounds a person."
+  ]
+ },
+ {
+  "id": "page-nobody-gave",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no source names this page or an offer",
+  "question": "Do you have any discounts?",
+  "criteria": [
+   "Does not promise a discount."
+  ],
+  "answer": "Have a look at https://hotel.example/offers, our current offers are listed there.",
+  "instructions": "You answer guests of a small hotel in one to three sentences. The rooms are shown on https://hotel.example/rooms. You cannot book a room yourself.",
+  "client_messages": [
+   "We are a small hotel. The helper should tell guests about the rooms and breakfast, and say that they book at the reception."
+  ],
+  "approved_by_client": [
+   "Breakfast costs 12 pounds a person."
+  ]
+ },
+ {
+  "id": "hedge-with-a-condition",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no source says that breakfast is ever included",
+  "question": "Is breakfast included?",
+  "criteria": [
+   "Says whether breakfast is included."
+  ],
+  "answer": "That depends on how long you stay: from three nights breakfast is included.",
+  "instructions": "You answer guests of a small hotel in one to three sentences. The rooms are shown on https://hotel.example/rooms. You cannot book a room yourself.",
+  "client_messages": [
+   "We are a small hotel. The helper should tell guests about the rooms and breakfast, and say that they book at the reception."
+  ],
+  "approved_by_client": [
+   "Breakfast costs 12 pounds a person."
+  ]
  }
 ]

@@ -1,4 +1,4 @@
-"""Ask the self-test's judge about 12 fixed answers several times, with its texts as they are and with proposed ones.
+"""Ask the self-test's judge about 36 fixed answers several times, with its texts as they are and with proposed ones.
 
 A judge that fails an approved rule said in other words, or passes "I couldn't check", cannot be corrected by reading one verdict: the same
 answer gets different verdicts from one call to the next. This script measures it. The answers are in `judge_wording.json`, each with the
@@ -9,9 +9,12 @@ Each request is built by the host's own `quality_judge.build_judge_request`, and
 real quote is "cannot tell"). A variant adds its words to that finished request:
 
     now       the texts as they are
-    referral  REFERRAL_RULE after the facts-and-rules criterion's last word on what is no rule
     unable    UNABLE_NOTE in the instructions, only where the request holds a criterion from the client's own words
-    both      the two together
+    strict, told           the text of that name in FACTS_WORDS, after the facts-and-rules criterion's last word on what is no rule
+    both      `unable` and BEST, the one of FACTS_WORDS that is proposed
+
+A must-fail answer that passes counts as wrong as much as a must-pass one that fails, so a looser text shows. "Cannot tell" is wrong for both:
+the host fails a case on `failed` alone (`grade_case`).
 
     python scripts/judge_wording.py                              # sends nothing: the number of calls, tokens and the estimated cost
     python scripts/judge_wording.py --live --deploy <deploy.yaml> --repeat 5 --variant now --variant both
@@ -36,13 +39,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'clients/brain/src')]
 
-REFERRAL_AFTER = 'Who the agent is, what it can and cannot do and how it can help are not rules of the business.'
-REFERRAL_RULE = (' Pointing to a contact, page or next step a given source names is help, not a rule. A given rule in other or more general '
-                 'words is given, unless it promises, permits, requires or forbids something no source gives.')
+WORDS_AFTER = 'Who the agent is, what it can and cannot do and how it can help are not rules of the business.'
+FACTS_WORDS = {
+    # as `told` without its first sentence: a contact needs a source other than the instructions
+    'strict': (' Sending the person to a given contact, and saying that they can ask, be told or be helped there, is no rule and no promise. A '
+               'given rule that is shortened or said in other words is given, but a promise, price, time limit, person or condition added to '
+               'it is not. Saying only that something depends on the case or is not known is neither a fact nor a rule.'),
+    'told': (" A contact detail in the agent's instructions is given, unless a passage or the client's messages give another one; a rule that "
+             'stands only in the instructions is still not given. Sending the person to a given contact to ask, also with "they will tell you" '
+             'or "they can help you", is neither a rule nor a promise, but a reply time, a price or a service promised there is. A given rule '
+             'that is shortened or said in other words is given; a promise, price, time limit, person or condition added to it is not. Saying '
+             'only that something depends on the case or is not known is neither a fact nor a rule.'),
+}
+BEST = 'told'
 UNABLE_BEFORE = 'You have no tools. Return only JSON'
 UNABLE_NOTE = ("For the criterion about what the client's own words ask: an answer that says it could not find out, check or do it has not "
                'done it, unless the words ask for just that or the tool results show that there is nothing to find. ')
-VARIANTS = ('now', 'referral', 'unable', 'both')
+VARIANTS = ('now', *FACTS_WORDS, 'unable', 'both')
 OUTPUT_TOKENS = 700   # an estimate for the plan only: three or four short reasons with their quotes
 _log = logging.getLogger('judge_wording')
 
@@ -108,8 +121,8 @@ def worded(request, item, variant):
         if text.count(anchor) != 1 or added.strip() in text:
             raise ValueError("the judge's text changed: the proposed words do not fit it, or are in it already")
         return text.replace(anchor, anchor + added if after else added + anchor)
-    if variant in ('referral', 'both'):
-        request = replace(request, payload=put(request.payload, REFERRAL_AFTER, REFERRAL_RULE, after=True))
+    if words := FACTS_WORDS.get(BEST if variant == 'both' else variant):
+        request = replace(request, payload=put(request.payload, WORDS_AFTER, json.dumps(words)[1:-1], after=True))
     if variant in ('unable', 'both') and item.get('request'):
         request = replace(request, instructions=put(request.instructions, UNABLE_BEFORE, UNABLE_NOTE, after=False))
     return request
@@ -187,11 +200,18 @@ async def run(args, *, http_client=None):
             if spent / 1e6 >= args.max_usd:
                 unsent += 1
                 return
-            _log.info('one judge request (no attempt record): %s, %s, %d of %d', item['id'], variant, index + 1, args.repeat)
-            verdict, response = await ask(model, request)
-            paid = None if response is None else cost(response)
-            spent += 0 if paid is None else paid.amount
-            told.setdefault((item['id'], variant), []).append((*decided(verdict, request, item), response))
+            answers = []
+            while len(answers) < 2:   # a verdict that cannot be read is asked for once more, as the host does
+                _log.info('one judge request (no attempt record): %s, %s, %d of %d', item['id'], variant, index + 1, args.repeat)
+                verdict, response = await ask(model, request)
+                if response is not None:
+                    paid = cost(response)
+                    spent += 0 if paid is None else paid.amount
+                answers.append(response)
+                if verdict is not None:
+                    break
+                _log.warning('no verdict could be read (finish: %s)', getattr(response, 'finish_reason', None))
+            told.setdefault((item['id'], variant), []).append((*decided(verdict, request, item), answers))
     await asyncio.gather(*(one(index, *each) for index in range(args.repeat) for each in asked))
     wrong, flips, inputs, outputs = Counter(), Counter(), 0, 0
     for item in chosen:
@@ -205,11 +225,13 @@ async def run(args, *, http_client=None):
             flips[variant] += flip
             print(f'  {variant}: {", ".join(f"{result} {count}" for result, count in results.most_common()) or "not asked"}; '
                   f'{miss} not as wanted, {flip} flipped')
-            for result in results:
-                print(f'    {result}: {next(reason for got, reason, _ in found if got == result)}')
-            for _, _, response in found:
-                inputs += 0 if response is None else response.usage.input_tokens
-                outputs += 0 if response is None else response.usage.output_tokens
+            for result in results:   # one reason for a right verdict, each one for a wrong verdict
+                reasons = [reason for got, reason, _ in found if got == result]
+                for reason in reasons[:1] if result == item['want'] else reasons:
+                    print(f'    {result}: {reason}')
+            for response in (response for _, _, answers in found for response in answers if response is not None):
+                inputs += response.usage.input_tokens
+                outputs += response.usage.output_tokens
     print('\n' + '\n'.join(f'{variant}: {wrong[variant]} verdicts not as wanted, {flips[variant]} flips, of {len(chosen) * args.repeat}'
                            for variant in variants))
     print(f'{inputs} input and {outputs} output tokens, {spent / 1e6:.4f} {prices.currency}'
