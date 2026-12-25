@@ -152,6 +152,8 @@
   "buildcard.retires": "Preguntas de prueba que retira",
   "buildcard.retires.lead": "Esta versión retira {n} preguntas de prueba que ya no encajan con el nuevo diseño. Tu aprobación también las incluye.",
   "buildcard.retires.lead.one": "Esta versión retira 1 pregunta de prueba que ya no encaja con el nuevo diseño. Tu aprobación también la incluye.",
+  "buildcard.retires.leadAny": "Preguntas de prueba que retira esta versión: {n}. Tu aprobación también lo incluye.",
+  "buildcard.retires.blank": "Deja un hueco por rellenar, así que ninguna respuesta podría superarla.",
   "buildcard.retires.from": "De tus palabras: «{quote}»",
   "buildcard.changes": "Qué cambia esta versión",
   "buildcard.changes.help": "En comparación con la versión que aprobaste anteriormente. Abre una sección para ver cada línea que se añade o se elimina.",

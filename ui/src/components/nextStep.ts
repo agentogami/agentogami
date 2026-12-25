@@ -13,6 +13,8 @@ export type Target = 'build' | 'question' | 'key' | 'pages' | 'golive' | 'versio
 /** `failed`: the report's answers that failed (an older host: null). The rest of `of` that neither passed nor failed was not graded. */
 export type TestFacts = { state: 'none' | 'running' | 'passed' | 'issues' | 'not_run'; passed: number | null; of: number | null; done: number | null; total: number | null;
   failed?: number | null;
+  /** the platform is about to start the promised self-test by itself (the host's `test.due`) */
+  due?: boolean;
   /** why a finished test graded nothing (the host's `test.ungraded`); absent from an older host */
   ungraded?: Ungraded | null;
   /** why the report stopped before it finished (the host's `test.stop_reason`); absent from an older host */
@@ -124,8 +126,11 @@ export function existsOf(f: StripFacts): Words[] {
     // no test set yet: once the designer waits for the person or has finished with none, it was not tested (saying "being tested" was false
     // for 25 minutes in the final pass); while it works nothing says a test runs (a first build starts none), so nothing is said of one,
     // unless a self-test reports its progress
-    else if (t.state === 'none' && !f.working) out.push({ key: 'strip.fact.notTested' });
+    // the test the build card promised is about to start by itself: never "not tested yet" beside it
+    else if (t.state === 'none' && !f.working) out.push({ key: t.due ? 'strip.fact.testStarting' : 'strip.fact.notTested' });
     else if (t.state === 'none' && (t.done === null || t.total === null)) { /* the designer is at work, no test is known */ }
+    // every question was asked: the answers that did not pass are asked and checked again for some minutes, and a full count would stand still
+    else if ((t.state === 'running' || t.state === 'none') && t.total !== null && t.done === t.total) out.push({ key: 'strip.fact.testChecking' });
     else if (t.state === 'running' || t.state === 'none') out.push(t.done !== null && t.total !== null ? { key: 'strip.fact.testing', vars: { done: t.done, total: t.total } } : { key: 'strip.fact.testingBare' });
     // a test none of whose questions ran, or a version the test world cannot build: not tested, never "0 of N" or "being tested"
     // a test that graded nothing says why (testWords.ts); an older host's not_run without a reason reads as before, "could not run"

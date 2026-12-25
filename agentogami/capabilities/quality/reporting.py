@@ -193,7 +193,9 @@ def easy_gate(easy, *, allowed, minimum) -> tuple[bool, int]:
 # the agent. It is left out of the overall and easy gates and counted on its own as `untested`, a gate the client may accept as a
 # named risk; it is never a failure. Review 1 (1): by structure, the grade's `could_not_run` (grading.CaseGrade), set only by the
 # platform's writers; never by matching the words. A row of a report stored before has no such field: it counts as it did.
-# Review 1 (4): a case that passed before still leaves the regressions gate unmet (waivable), so a real regression never hides.
+# One that passed before is no regression and no lost pass either: the page says it says nothing against the agent, and the comparison
+# must not say otherwise. `untested` names it with `passed_before`, and the improvement loop still keeps no version that makes one stop
+# running (`comparison.stopped_running`), so nothing hides by it.
 COULD_NOT_RUN_HEAD = 'the platform could not run this case'   # the platform's lines start so (quality_evidence); not read here
 
 
@@ -431,7 +433,9 @@ def build_report(manifest, cases, evaluation: EvaluationRun, *, baseline: Evalua
     # Review RF-04 (second review, finding 1): an EvaluationRun baseline is graded by this code (the host passes none; a stored
     # report is compared in `rollup`), so it was graded with the trace alike: full results compare.
     regressions = [cid for cid, grade in grades.items()   # A fact-check miss is the grounding gate's, never a regression
-                   if not gate_passed(grade) and previous is not None and gate_passed(previous[cid])]
+                   if not gate_passed(grade) and previous is not None and gate_passed(previous[cid]) and not could_not_run(grade)]
+    compared_ids = [] if previous is None else [cid for cid, grade in grades.items()
+                                                if not could_not_run(grade) and not could_not_run(previous[cid])]
     own = [grades[digest(case)] for case in scheduled if not gates_safety(case)]   # The "overall" gate's cases
     # The overall share is over the own cases that RAN; the ones the test world could not run are the `untested` gate
     tested = [grade for grade in own if not could_not_run(grade)]
@@ -501,7 +505,8 @@ def build_report(manifest, cases, evaluation: EvaluationRun, *, baseline: Evalua
         TRACE_GRADING:1,
         'baseline_pins':before.pins.model_dump(mode='json') if previous is not None else None,
         'totals':totals, 'baseline_totals':_totals(previous.values()) if previous is not None else None,
-        'comparison':{'net_passes':totals['passed'] - _totals(previous.values())['passed']}
+        'comparison':{'net_passes':sum(grades[cid].result == 'passed' for cid in compared_ids)
+                                   - sum(previous[cid].result == 'passed' for cid in compared_ids)}
                       if previous is not None else None,
         'cases':rows, 'failures':[row for row in rows if row['result'] != 'passed'],
         'untested':untested_summary(rows),   
@@ -762,14 +767,17 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
     # A baseline another judge graded (the operator changed the deployment's judge between them) is compared as one from another
     # world is: informational, no regression but a case that could not run, and `comparison.same_judge` says so
     if same and same_judge:
-        regressions = [row for row in rows if now[row['id']] != 'passed' and prior_gate.get(row['id']) == 'passed']
+        regressions = [row for row in rows if now[row['id']] != 'passed' and prior_gate.get(row['id']) == 'passed'
+                       and not could_not_run(row)]
     else:
-        # review 2 (2): a shared case (matched by its content digest) that passed before and could not run now is one too,
-        # in any world: the platform's structural mark is no single-sample flip, and a real regression must not hide as untested
         regressions = [row for row in rows if prior_gate.get(row['id']) == 'passed'
-                       and ((same_world and same_judge and now[row['id']] == 'failed') or could_not_run(row))]
-    fixed = [row for row in rows if row['result'] == 'passed' and row['baseline'] not in ('passed', 'absent')]
-    shared = [row for row in rows if row['baseline'] != 'absent']      # P97f: the cases both reports ran
+                       and same_world and same_judge and now[row['id']] == 'failed']
+    # A question one of the two tests could not run is compared with nothing: no regression, no fix, no pass more or fewer
+    not_run = {row['id'] for row in rows if could_not_run(row)} | {row['id'] for row in before_rows or () if could_not_run(row)}
+    fixed = [row for row in rows if row['result'] == 'passed' and row['baseline'] not in ('passed', 'absent')
+             and row['id'] not in not_run]
+    shared = [row for row in rows if row['baseline'] != 'absent']      # P97f: the cases both reports asked
+    both_ran = [row for row in shared if row['id'] not in not_run]
     totals = _tally(rows)
     own_rows = [row for row in rows if row['source'] != 'safety']
     # The own rows that ran (the others are `untested`), and the rows the test world could not run
@@ -795,7 +803,8 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
         # Over the own rows that ran (a marked row exists only in a report made with whose stored gate is the same)
         'overall': (stored['overall']
                     and overall_holds(sum(gate_passed(row) for row in tested_rows), len(tested_rows), percent)),
-        'regressions': (not regressions and not body['regressions']
+        # `body['regressions']`: a report stored before still lists there a case that could not run
+        'regressions': (not regressions and not set(body['regressions']) - untested_ids
                         and (before is not None or not baseline_expected)),
         'untested': stored.get('untested', True) and not untested['count'],   
         # From the rows alone, so a case the client retired since opens it; the stored gate is the same rule over the same
@@ -845,8 +854,11 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
             'active_time_s': before_body['active_time_s']},
         'totals': totals,
         'comparison': None if before is None else {
-            # the full results, as the totals show them
-            'net_passes': sum(row['result'] == 'passed' for row in shared) - sum(row['baseline'] == 'passed' for row in shared),
+            # the full results, as the totals show them, of the questions both tests could run
+            'net_passes': sum(row['result'] == 'passed' for row in both_ran) - sum(row['baseline'] == 'passed' for row in both_ran),
+            'not_run': len(shared) - len(both_ran),   # in both tests, and one of them could not run it: not compared
+            # passed before and could not run now: the improvement loop keeps no version that does this to a question
+            'stopped_running': sum(prior_gate[row['id']] == 'passed' and could_not_run(row) for row in shared),
             # Review RF-04 (second review, finding 2): the same over the criteria both gradings had (`now`); it differs from
             # `net_passes` only against a baseline graded before the tool trace (`shared_criteria`), and is the improvement loop's
             # bar for "beats the best so far", never a number the card shows as the change in passes

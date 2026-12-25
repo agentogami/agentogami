@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { readAutopilot, readReview } from '../api/designerFlowClient';
+import { readAutopilot, readReview, testOf } from '../api/designerFlowClient';
 import { useQualityView } from '../components/SelfTestState';
 import { useApiAuthRevision } from './useApiAuthRevision';
 
@@ -24,7 +24,7 @@ export function useSelfTestEnd(workspaceId: string) {
   const revision = useApiAuthRevision();
   const cache = useQueryClient();
   const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false,
-    queryFn: ({ signal }) => readReview(workspaceId, signal), refetchInterval: current => current.state.data?.self_test ? EVERY_MS : false });
+    queryFn: ({ signal }) => readReview(workspaceId, signal), refetchInterval: current => current.state.data && (current.state.data.self_test || testOf(current.state.data).due) ? EVERY_MS : false });
   const quality = useQualityView(workspaceId, review.data?.spec != null);
   const evaluation = quality.data?.report?.evaluation_id ?? null;
   const wake = useSelfTestWake(workspaceId, evaluation, evaluation !== null);
@@ -51,11 +51,18 @@ export function useSelfTestEnd(workspaceId: string) {
   }, [readAt, due, cache, revision, workspaceId]);
   // The self-test the build card promised, or the Brain's turn on why it did not start: the platform starts either by itself. While one is
   // due, and once more when it is not any more, the conversation and the live count are read again.
-  const starts = quality.data?.self_test_due === true, qualityAt = quality.dataUpdatedAt;
+  // The review card says it as well (`test.due`), and it is read again after a build: a page whose Tests read is from before the build would
+  // otherwise learn of the test only when it is over.
+  const reviewDue = review.data !== undefined && testOf(review.data).due === true;
+  const starts = reviewDue || quality.data?.self_test_due === true, qualityAt = quality.dataUpdatedAt;
   const started = useRef(false);
   useEffect(() => {
     if (!starts && !started.current) return;
     started.current = starts;
     for (const key of ['designer-history', 'designer-review']) void cache.invalidateQueries({ queryKey: [key, revision, workspaceId] }, { cancelRefetch: !starts });
   }, [qualityAt, starts, cache, revision, workspaceId]);
+  const refetchQuality = quality.refetch;
+  useEffect(() => { if (reviewDue) void refetchQuality(); }, [reviewDue, refetchQuality]);
+  // the test runs now, however the page learned of it: the line of its start is in the conversation
+  useEffect(() => { if (running) void cache.invalidateQueries({ queryKey: ['designer-history', revision, workspaceId] }); }, [running, cache, revision, workspaceId]);
 }

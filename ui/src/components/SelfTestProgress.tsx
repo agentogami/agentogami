@@ -27,7 +27,8 @@ export function SelfTestProgress({ workspaceId }: { workspaceId: string }) {
   if (!run || quality.data?.self_test) return null;
   return <div className="run-activity selftest-progress" data-mode="working">
     <p className="run-activity-now"><span className="run-now-mark" aria-hidden="true" />
-      <span>{t('selftest.running', { done: run.done, total: run.total })}</span></p>
+      {/* a counted question may still be asked and checked again: a full count would stand still for minutes */}
+      <span>{run.done === run.total ? t('selftest.checking') : t('selftest.running', { done: run.done, total: run.total })}</span></p>
     <progress className="selftest-bar" aria-label={t('selftest.runningName')} value={run.done} max={run.total} />
   </div>;
 }

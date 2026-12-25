@@ -30,7 +30,7 @@
  * required}], returns, pure, code_hash}`, what the client approves of it.
  * `visitors`: `{public: [name], lookups: [{name, by: [detail], single, fields: [field]}], signed: [name], team: [name], shows: [{name,
  * fields}]}`, who can ask for each read of a customer agent, and which fields it gives when it gives chosen ones only.
- * `retires`: `[{question, quote}]`, the current test questions the new design makes wrong, which this approval also retires; `quote` is
+ * `retires`: `[{question, quote, blank}]`, the current test questions the new design makes wrong and those that leave a blank to fill in (`blank`), which this approval also retires; `quote` is
  * the client's sentence a question was written from, empty when it was written from none.
  * `actions`: `[{name, runs: 'at_once'|'asks'|'unanswered', said?, asked?, answered?, own_words?, chose?, changes_by_its_server?, limit?, limit_each?}]`, how each action that changes something runs, by the
  * client's own answer (`said`; `chose`: an option he picked on a question card, so his choice and not his sentence; `asked`: the Brain's question, which he answered unless `answered` is false: then it only came before his words); `limit`: how many go through in an hour for all website visitors together, `limit_each`: for one of them. Absent when the agent has none, or an older card.
@@ -110,7 +110,7 @@ export type ConnectionTools = { host: string | null; runs: string[]; asks: strin
 export type CardAction = { name: string; runs: 'at_once' | 'asks' | 'unanswered'; said: string | null; asked: string | null; answered: boolean; ownWords: boolean; chose: boolean; byServer: boolean;
   /** calls an hour: all website visitors together, and one visitor. */
   limit: { all: number; each: number } | null };
-export type RetiredTest = { question: string; quote: string | null };
+export type RetiredTest = { question: string; quote: string | null; blank: boolean };
 export type BuildCardView = {
   workspaceId: string | null;
   purpose: string | null;
@@ -260,7 +260,8 @@ function changesOf(value: unknown): BuildChange[] | null {
 /** every question as sent: the approval retires them all, so a question that cannot be read stays a line (it is never left out). */
 function retiresOf(value: unknown): RetiredTest[] | null {
   if (!Array.isArray(value) || value.length === 0) return null;
-  return value.map(item => ({ question: (record(item) ? text(item.question, 5000) : null) ?? '…', quote: record(item) ? text(item.quote, 5000) : null }));
+  return value.map(item => ({ question: (record(item) ? text(item.question, 5000) : null) ?? '…', quote: record(item) ? text(item.quote, 5000) : null,
+    blank: record(item) && item.blank === true }));
 }
 
 function knowledgeSearchOf(value: unknown): BuildCardView['knowledgeSearch'] {

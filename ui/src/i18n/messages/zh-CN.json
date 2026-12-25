@@ -151,6 +151,8 @@
   "buildcard.assumed.help": "这些不是你说的。如果有错，请在这张卡片上选择“请求更改”并指出是哪一条：它会从指令中删掉。",
   "buildcard.retires": "将停用的测试问题",
   "buildcard.retires.lead": "此次构建将停用 {n} 个不再符合新设计的测试问题。你的批准也包括它们。",
+  "buildcard.retires.leadAny": "此次构建将停用的测试问题：{n} 个。你的批准也包括这一点。",
+  "buildcard.retires.blank": "其中留有待填的空白，所以任何回答都无法通过。",
   "buildcard.retires.from": "来自你的话：“{quote}”",
   "buildcard.changes": "这次构建带来的更改",
   "buildcard.changes.help": "与你之前批准的构建相比。打开某一部分可以查看它增加或移除的每一行。",

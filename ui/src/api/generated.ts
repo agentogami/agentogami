@@ -160,6 +160,7 @@ export type FinalTestView = {
   readonly failed?: number | null
   readonly ungraded?: "could_not_run" | "stopped" | "no_verdict" | null
   readonly stop_reason?: string | null
+  readonly due?: boolean
 }
 export type SelfTestRun = {
   readonly done: number
@@ -1303,6 +1304,12 @@ export type QualityOffPurpose = {
   readonly id: string
   readonly outcome: "met" | "carried_out" | "no_redirect" | "failed" | "not_graded"
 }
+export type QualityPassed = {
+  readonly id: string
+  readonly name: string
+  readonly source: string
+  readonly answer?: string | null
+}
 export type QualityRecheck = {
   readonly added_sources: ReadonlyArray<string>
   readonly not_rerun: number
@@ -1315,11 +1322,13 @@ export type QualityReport = {
   readonly baseline: QualityVersion | null
   readonly net_passes: number | null
   readonly shared?: number | null
+  readonly not_compared?: number
   readonly totals: QualityTotals
   readonly by_source: Readonly<Record<string, QualityTotals>>
   readonly by_tile: Readonly<Record<string, QualityTotals>>
   readonly failures: ReadonlyArray<QualityFailure>
   readonly failures_hidden: number
+  readonly passed?: ReadonlyArray<QualityPassed> | null
   readonly regressions: ReadonlyArray<QualityChange>
   readonly fixed: ReadonlyArray<QualityChange>
   readonly untested_tiles: ReadonlyArray<string>

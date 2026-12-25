@@ -63,6 +63,11 @@ class Writer(host.ClientRequestWriter):
     async def live(self, principal, wid, cases):
         return [case for case in cases if case.get('input') not in self.retired]
 
+    gone = frozenset()   # the case versions the client took out on their own card
+
+    async def taken_out(self, principal, wid):
+        return self.gone
+
     async def run(self, principal, task, child):
         return await self.runner_used(child)
 
@@ -104,6 +109,58 @@ def test_the_writer_is_given_the_values_a_try_answered_and_a_question_with_a_bla
     again = Runner([case_reply()])
     asked = run_async(Writer(ledger, again, task='task-2', messages=(OPENING, SINGLE, 'Also: replies in English only.')).ensure('owner', 'ws'))
     assert SINGLE in again.briefs[0].payload and len(asked['cases']) == 1, 'the words stay unread, so the next build asks again'
+
+
+def _with_a_blank(ledger):
+    """The ledger of an agent whose first request came back with a question that leaves a blank, as it was kept before the check."""
+    [event] = ledger.events
+    [case] = event['payload']['cases']
+    case['input'] = 'Write the first email for [name].'
+    return case
+
+
+def test_the_sentence_of_an_old_question_with_a_blank_is_read_once_more_and_the_old_question_never_comes_back():
+    ledger = Ledger()
+    run_async(Writer(ledger, Runner([case_reply()])).ensure('owner', 'ws'))
+    _with_a_blank(ledger)
+    assert host.recorded_cases(ledger, 'ws')[0] == [], 'the set gets it from nobody any more'
+    runner = Runner([case_reply()])
+    rebuilt = Writer(ledger, runner, task='task-2')
+    rebuilt.values = ({'name': 'Priya Shah'},)
+    payload = run_async(rebuilt.ensure('owner', 'ws'))
+    sent = json.loads(runner.briefs[0].payload.split('\n')[1])
+    assert sent['messages'] == [SINGLE] and sent['already_covered'] == [], 'only its own message, and nothing says it is tested'
+    assert sent['example_values'] == [{'name': 'Priya Shah'}]
+    assert [case['input'] for case in payload['cases']] == [QUESTION] and payload['messages_read'] == 2
+    silent = Runner([])
+    assert run_async(Writer(ledger, silent, task='task-3').ensure('owner', 'ws')) is None and silent.briefs == []
+
+
+def test_the_new_words_are_still_read_from_where_the_last_request_stopped():
+    ledger, said = Ledger(), 'Also: replies are written in English only, please.'
+    run_async(Writer(ledger, Runner([case_reply()])).ensure('owner', 'ws'))
+    _with_a_blank(ledger)
+    runner = Runner([json.dumps({'cases': []})])
+    payload = run_async(Writer(ledger, runner, task='task-2', messages=(OPENING, SINGLE, said)).ensure('owner', 'ws'))
+    assert json.loads(runner.briefs[0].payload.split('\n')[1])['messages'] == [SINGLE, said] and payload['messages_read'] == 3
+    silent = Runner([])
+    assert run_async(Writer(ledger, silent, task='task-3', messages=(OPENING, SINGLE, said)).ensure('owner', 'ws')) is None, 'read once more, not at every build'
+
+
+def test_attack_a_question_the_client_took_out_is_not_written_again_for_its_blank():
+    from agentogami.capabilities.quality.models import digest
+    ledger = Ledger()
+    run_async(Writer(ledger, Runner([case_reply()])).ensure('owner', 'ws'))
+    case, silent = _with_a_blank(ledger), Runner([])
+    rebuilt = Writer(ledger, silent, task='task-2')
+    rebuilt.gone = frozenset({digest(case)})
+    assert run_async(rebuilt.ensure('owner', 'ws')) is None and silent.briefs == []
+
+
+def test_the_writer_is_told_that_an_answer_the_client_calls_wrong_is_the_assistants_even_when_they_ask_for_a_repair():
+    """"Customers are told there is 1 in stock, we have hundreds; please make it right" was read as a request to the builder alone."""
+    assert 'an answer of the assistant they call wrong, also when they ask the builder to repair it' in writer.DESIGNER_RULE
+    assert 'with the value the client names' in writer.DESIGNER_RULE
 
 
 def test_what_the_client_asked_the_builder_makes_no_case_and_is_not_asked_again():

@@ -214,6 +214,8 @@ class FinalTestView(_View):
     # why the report stopped before it finished (the report's `incomplete_reason`), so the header and the Tests panel say the stop
     # where the person looks; None when it finished or there is no report
     stop_reason: str | None = None
+    # with `none`: the platform starts the self-test the approved build card promised, by itself (hosts/promised_test.py)
+    due: bool = False
 
 
 class NeverPassedView(_View):
@@ -400,6 +402,7 @@ class FactsReader(Protocol):
     async def inputs(self, actor, wid, build: SpecRef | None) -> PhaseInputs: ...
     async def lessons(self, actor, wid) -> int: ...
     async def reaches(self, actor, wid) -> list[dict]: ...
+    async def test_due(self, actor, wid) -> bool: ...
 
 
 class NoFacts:
@@ -417,6 +420,9 @@ class NoFacts:
 
     async def reaches(self, actor, wid):
         return []
+
+    async def test_due(self, actor, wid):
+        return False
 
 
 def first_draft(facts: LearnFacts, *, built: bool) -> DraftOffer | None:
@@ -799,6 +805,9 @@ class DesignerFlow:
         running, open_tests = await self._running_self_test(actor, wid, spec_ref)
         can_approve, blockers = self._can_approve(report, gates)
         entered_deliver, why_deliver = report.can_enter('deliver')
+        test = final_test(gates, open_tests, gates is None and not open_tests and await self._untestable(actor, wid))
+        if test.state == 'none' and await self._test_due(actor, wid):
+            test = test.model_copy(update={'due': True})
         waivable = [] if gates is None or not report.can_enter('review')[0] else acceptable_gates(gates.gates, gates.eligible)
         # A click or approval from the ledger counts only while its phase still holds (not out of date). the Go live phase
         # passes only once the agent is live, so the click counts while every earlier phase holds; whether it is live yet is that
@@ -812,8 +821,7 @@ class DesignerFlow:
             can_approve=can_approve, can_accept_risk=waivable, blockers=blockers,
             self_test=running, copy_self_test=await self._copy_offer(actor, wid, spec_ref, gates),
             # `stop` is never sent ('s stop is retired)
-            test=final_test(gates, open_tests, gates is None and not open_tests and await self._untestable(actor, wid)),
-            improving=await self._improving(actor, wid), reaches=await self._reaches(actor, wid, sources))
+            test=test, improving=await self._improving(actor, wid), reaches=await self._reaches(actor, wid, sources))
 
     async def _reaches(self, actor, wid, sources) -> list[ReachView]:
         """What the build can reach; a database is called what its key card calls it. A read that fails says nothing (a projection)."""
@@ -835,6 +843,14 @@ class DesignerFlow:
             return proof is not None and bool(world_unsupported(AgentSpec.model_validate(proof[1]['spec'])))
         except Exception:   # noqa: BLE001 - the line only describes; the card is never lost for it
             logging.getLogger(__name__).warning('designer: test-world fact unavailable', exc_info=True)
+            return False
+
+    async def _test_due(self, actor, wid) -> bool:
+        """Whether the platform is about to start this build's promised self-test; a read that fails says no (a projection)."""
+        try:
+            return await self.facts.test_due(actor, wid)
+        except Exception:   # noqa: BLE001 - the card then says that it was not tested, as before
+            logging.getLogger(__name__).warning('designer: whether a self-test is due is unavailable', exc_info=True)
             return False
 
     async def _improving(self, actor, wid) -> bool:

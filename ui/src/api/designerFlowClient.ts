@@ -14,7 +14,9 @@ import { newAttempt } from '../store/liveAttempt';
  * condition; `FinalTestView` with every field settled. */
 /** `failed`: the report's answers that failed (null from an older host); the rest of `of` that neither passed nor failed was not graded. */
 export type ReviewTest = { readonly state: NonNullable<FinalTestView['state']>; readonly passed: number | null; readonly of: number | null;
-  readonly failed?: number | null; readonly ungraded?: Ungraded | null };
+  readonly failed?: number | null; readonly ungraded?: Ungraded | null;
+  /** true while the platform is about to start this build's promised self-test by itself; said only with `none` */
+  readonly due?: boolean };
 const UNGRADED: ReadonlyArray<string> = ['could_not_run', 'stopped', 'no_verdict'];
 
 const retained = new Map<string, string>();
@@ -69,6 +71,7 @@ const count = (value: unknown) => Number.isSafeInteger(value) && (value as numbe
 export function testOf(card: ReviewCard): ReviewTest {
   const test: unknown = card.test;
   if (!isObject(test) || !['none', 'running', 'passed', 'issues', 'not_run'].includes(test.state as string)) return { state: 'none', passed: null, of: null };
+  if (test.state === 'none') return { state: 'none', passed: null, of: null, due: test.due === true };
   const passed = count(test.passed), of = count(test.of);
   // why a finished test graded nothing (testWords.ts); a reason Studio does not know is read as none
   const ungraded = UNGRADED.includes(test.ungraded as string) ? test.ungraded as Ungraded : null;

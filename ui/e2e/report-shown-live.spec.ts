@@ -19,13 +19,18 @@ type Turn = { id: string; status: 'running' | 'completed'; output: string | null
 class Host {
   turns: Turn[] = [{ id: 'run-build', status: 'completed', output: BUILT, parts: [
     { role: 'user', part: { kind: 'text', text: 'Build it.' } }, { role: 'assistant', part: { kind: 'text', text: BUILT } }] }];
-  due = false; notStarted: string | null = null;   // the self-test the build card promised: about to start, or why it did not
+  due = false; reviewDue = false;   // the self-test the build card promised is about to start, as the Tests read and as the review card says it
+  notStarted: string | null = null;   // why the promised self-test did not start
   testing = false; evaluation: string | null = null; wake: 'report' | null = null;
   starts = 0; sent: string[] = []; reads: string[] = [];
   private ended: (() => void)[] = [];
   private gone: Turn[] = [];   // runs that are no turn of the conversation any more; their own result is still answered
 
-  startTest() { this.testing = true; this.due = false; this.notStarted = null; }
+  startTest(record = false) {
+    this.testing = true; this.due = false; this.reviewDue = false; this.notStarted = null;
+    if (record) this.records.push({ kind: 'record', id: 'record:started:j1', record: 'self_test_started', at: new Date().toISOString(), version: null, count: null });
+  }
+  records: Part[] = [];
   endTest(evaluation: string) { this.testing = false; this.evaluation = evaluation; this.wake = 'report'; }
   /** The scanner's pass: the turn is admitted, then the mark is cleared. Nothing of the turn is saved yet. */
   startReport(id = 'run-report') { this.turns.push({ id, status: 'running', output: null, parts: [] }); this.wake = null; }
@@ -44,7 +49,9 @@ class Host {
     return turn && { run_id: id, status: turn.status, output: turn.output, partial: null, limit_reason: null, verification_status: 'not_requested',
       pending_approvals: [], unresolved_operations: [], usage };
   }
-  review() { return builtReview({ ...(this.evaluation ? {} : { gates: null }), self_test: this.testing ? { done: 3, total: 15 } : null }); }
+  review() { return builtReview({ ...(this.evaluation && !this.reviewDue ? {} : { gates: null }), ...(this.reviewDue ? { test: { state: 'none', passed: null, of: null, due: true } } : this.testing ? { test: { state: 'running', passed: null, of: null } } : {}),
+    self_test: this.testing ? { done: this.done, total: 15 } : null }); }
+  done = 3;
 
   answer(path: string) {
     if (path.endsWith('/quality')) return { report: this.evaluation && { evaluation_id: this.evaluation, phase: 'completed',
@@ -58,7 +65,8 @@ class Host {
     if (path.endsWith('/designer/autopilot')) return { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: this.wake };
     if (path.endsWith(`/${wid}/next`)) return nextOf(wid, { review: this.review(), version: 1, run: this.result(this.turns.at(-1)!.id) });
     if (path.endsWith('/brain/transcript')) return { session_id: `brain:${wid}`, latest_run_id: this.turns.at(-1)!.id,
-      messages: this.turns.flatMap(turn => turn.parts.map(({ role, part }, index) => ({ role, parts: [{ ...part, id: `${turn.id}:${index}:0` }] }))) };
+      messages: [...this.turns.flatMap(turn => turn.parts.map(({ role, part }, index) => ({ role, parts: [{ ...part, id: `${turn.id}:${index}:0` }] }))),
+        ...this.records.map(part => ({ role: 'assistant', parts: [part] }))] };
     if (path.includes('/brain/runs/')) return this.result(path.split('/').at(-1)!);
     if (path.endsWith('/mode')) return { session_id: `brain:${wid}`, selected_mode: 'work', updated_at: null };
     if (path.endsWith('/composition')) return { report: { ok: false, refusals: [], composition: null, validation: null } };
@@ -150,6 +158,31 @@ test('the test the build card promised: the platform starts it, and the open pag
   await host.report();
   await shownOnce(page);
 });
+
+// A rebuilt agent: the page read its Tests page before the build, and that read still says nothing is due. The review card, which the page reads
+// again after a build, says the test is due: the line of its start came only when the test was over.
+for (const [lang, line, checking] of [['en', 'The self-test has started. It is part of the build you approved.', 'Testing your agent: every question was asked. The answers are being checked now.'],
+  ['fa', 'خودآزمایی آغاز شد. این بخشی از ساختی است که تأیید کردید.', 'در حال آزمایش دستیار شما: همهٔ پرسش‌ها پرسیده شدند. اکنون پاسخ‌ها بررسی می‌شوند.']] as const) {
+  test(`a rebuilt agent: the open page says the self-test has started while it runs (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const host = new Host(); await host.serve(page);
+    host.evaluation = 'eval-before';                                     // the test of the version before
+    await open(page);
+    await expect.poll(() => host.readsOf('/quality')).toBeGreaterThan(0);
+    host.reviewDue = true; host.due = true;                              // the build the person approved is made
+    await page.evaluate(() => window.dispatchEvent(new Event('agentogami:credential-changed')));   // a change on the page: the review card is read again
+    await expect(page.getByRole('region', { name: 'Where things stand' })).toContainText(lang === 'en' ? 'the self-test is starting' : 'خودآزمایی در حال آغاز است', { timeout: 15_000 });
+    await shot(page, `test-starting-${lang}`);
+    host.startTest(true);
+    await expect(page.getByText(line, { exact: true })).toBeVisible({ timeout: 15_000 });
+    expect(host.testing, 'the test still runs').toBe(true);
+    await shot(page, `test-started-line-${lang}`);
+    host.done = 15;                                                      // every question is answered: no "15 of 15" that stands still
+    await expect(page.getByText(checking, { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/15 of 15|۱۵ از ۱۵/)).toHaveCount(0);
+    await shot(page, `answers-checked-${lang}`);
+  });
+}
 
 test('a promised test that could not start: the open page shows why, and the turn of the Brain about it', async ({ page }) => {
   const host = new Host(); await host.serve(page);
