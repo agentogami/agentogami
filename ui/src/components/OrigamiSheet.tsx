@@ -14,7 +14,7 @@ import { TestReportCard } from './cards/TestReportCard';
 import { WeeklyCard } from './cards/WeeklyCard';
 import { useNumber } from './hostPhrases';
 import { OpsDocs } from './ops/OpsDocs';
-import { Button, IconTile } from './ui/primitives';
+import { Button, IconTile, Loader } from './ui/primitives';
 import { useCurrentBuild } from './versionName';
 import './OrigamiSheet.css';
 
@@ -28,6 +28,7 @@ export function OrigamiSheet({
   onTabChange,
   onFold,
   built,
+  builtKnown,
   testCounts = null,
   tryCard,
   focusTryTick,
@@ -49,6 +50,8 @@ export function OrigamiSheet({
   onTabChange: (tab: SheetTab) => void;
   onFold: () => void;
   built: boolean;
+  /** False until the host has said whether a version is built: then nothing is said of it. */
+  builtKnown: boolean;
   testCounts?: { passed: number | null; of: number | null } | null;
   tryCard: boolean;
   focusTryTick: number;
@@ -143,7 +146,7 @@ export function OrigamiSheet({
         </div>
         <div className="origami-try-console"><RunConsole embedded starters={starters.data?.questions} /></div>
       </section>
-      : tab === 'try' ? <div className="origami-sheet-scroll"><div className="origami-paper"><p className="ui-secondary">{t('sheet.tryNotBuilt')}</p></div></div> : null)}
+      : tab === 'try' ? <div className="origami-sheet-scroll"><div className="origami-paper">{builtKnown ? <p className="ui-secondary">{t('sheet.tryNotBuilt')}</p> : <Loader />}</div></div> : null)}
 
     {tab === 'tests' && <div className="origami-sheet-scroll">
       <GoLiveCard workspaceId={workspaceId} onAskTest={onAskFix} />

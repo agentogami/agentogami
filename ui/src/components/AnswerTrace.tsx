@@ -78,21 +78,34 @@ export function StepDetails({ step, advanced = false }: { step: TraceStep; advan
   if (step.steps) return <ol className="answer-trace-steps answer-trace-children">
     {step.steps.map((member, index) => <TraceRow key={member.key} step={member} number={index + 1} advanced={advanced} />)}</ol>;
   const call = step.call;
+  const onRow = whyOf(t, step);   // what the row above already says is not said again
+  const status = typeof call?.status === 'number' ? t('conversations.calls.status', { status: call.status }) : undefined;
   return <div className="answer-trace-details">
     {advanced && step.tool && <p className="answer-trace-tool"><code dir="ltr" translate="no">{step.tool}</code></p>}
     {step.state === 'skipped' && !call && <p className="answer-trace-note">{t('run.tool.refusedNote')}</p>}
     {step.state !== 'failed' && advanced && step.reason && <p className="answer-trace-note" dir="auto">{step.reason}</p>}
-    {call?.reason && <p className="answer-trace-note bidi-auto" dir="auto">{t('conversations.calls.reason', { reason: call.reason })}</p>}
+    {call?.reason && !onRow && <p className="answer-trace-note bidi-auto" dir="auto">{t('conversations.calls.reason', { reason: call.reason })}</p>}
     {step.note && <p className="answer-trace-note">{noteKeys[step.note] ? t(noteKeys[step.note]) : step.note}</p>}
     {call?.code && <p className="answer-trace-note"><code dir="ltr">{t('conversations.calls.code', { code: call.code })}</code></p>}
     {step.sent && <Block label={t('trace.sent')} text={step.sent}>
       {call?.headers && <p className="answer-trace-note">{t('conversations.calls.headers', { names: call.headers.join(', ') })}</p>}
     </Block>}
-    {typeof call?.status === 'number' && <p className="answer-trace-note">{t('conversations.calls.status', { status: call.status })}</p>}
+    {status && status !== onRow && <p className="answer-trace-note">{status}</p>}
     {step.back && <Block label={t('trace.back')} text={step.back}>
       {step.untrusted && <p className="answer-trace-note">{t('conversations.calls.responseNote')}{call?.cut && <> {t('conversations.calls.responseCut')}</>}</p>}
     </Block>}
   </div>;
+}
+
+/** Why a step failed or did not run, as its row says it before anybody opens it. For a conversation's call: the platform's own sentence,
+ * else the status the other system answered with. Never what that system wrote (it stays under "Came back"), nor a bare code. */
+function whyOf(t: Say, step: TraceStep): string | undefined {
+  const failed = step.state === 'failed', call = step.call;
+  if (!failed && !(step.state === 'skipped' && call?.reason)) return undefined;
+  const reason = call ? call.reason : step.reason;
+  if (reason) return t('conversations.calls.reason', { reason });
+  const status = call?.status ?? Number(/^http_(\d{3})$/.exec(call?.code ?? '')?.[1] ?? 0);
+  return status >= 400 ? t('conversations.calls.status', { status }) : t('trace.failed');
 }
 
 function TraceRow({ step, number, advanced }: { step: TraceStep; number?: number; advanced: boolean }) {
@@ -101,6 +114,7 @@ function TraceRow({ step, number, advanced }: { step: TraceStep; number?: number
   const id = useId();
   const [open, setOpen] = useState(false);
   const words = title(t, step, time);
+  const why = whyOf(t, step);
   const pause = step.kind === 'thought' || step.kind === 'answer';
   const inside = <>
     <span className="answer-trace-number" aria-hidden="true">{number ?? ''}</span>
@@ -108,7 +122,7 @@ function TraceRow({ step, number, advanced }: { step: TraceStep; number?: number
     <span className="answer-trace-text">
       <span className="answer-trace-title">{words}</span>
       {step.detail && <span className="answer-trace-detail" dir="auto">{step.detail}</span>}
-      {step.state === 'failed' && !step.call && <span className="answer-trace-why bidi-auto" dir="auto">{step.reason ? t('conversations.calls.reason', { reason: step.reason }) : t('trace.failed')}</span>}
+      {why && <span className="answer-trace-why bidi-auto" dir="auto">{why}</span>}
     </span>
     <span className="answer-trace-meta">
       {!pause && <span className="answer-trace-state">{step.state === 'unknown' && step.note && noteKeys[step.note] ? t(noteKeys[step.note]) : t(stateKeys[step.state])}</span>}
