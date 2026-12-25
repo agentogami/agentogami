@@ -55,7 +55,8 @@ def test_the_pages_reads_do_not_grow_with_the_conversation(brain_api_db, brain_c
                 await _turn(api, kernel, wid, f'more-{n}')
             for path in paths:
                 (few, few_steps), (many, many_steps) = before[path], await cost(path)
-                assert len(many) <= len(few), f'{path}: {len(few)} statements became {len(many)} after {MORE} more turns'
+                assert len(many) <= len(few), (
+                    f'{path}: {len(few)} statements became {len(many)} after {MORE} more turns: {[text[:200] for text in many if text not in few]}')
                 assert len(many) <= CEILING.get(path, 40), f'{path}: {len(many)} statements'
                 # Each turn is checked, and checked with the others of its conversation: a fixed number of looks per turn, never one
                 # for every other turn.
