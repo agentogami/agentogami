@@ -14,7 +14,10 @@ seconds (scripts/test_durations.json: the home server's last full run, seconds p
 the cheapest first inside each tier, so the same change always gives the same selection:
   1. every test file the change added or modified (still existing);
   2. `tests/**/test_<leaf>*.py` for every changed module (`agentogami/x/y.py` -> `test_y*`, `scripts/z.py` -> `test_z*`);
-  3. the test files that import a changed module (`import x.y`, `from x.y import z`, `from x import y`, read from each
+  3. the test files that read a changed module by its path (`"agentogami/x/y.py"`, the same path in quoted parts joined
+     with `/`, or a folder of it and then the rest: `HOSTS = ROOT / "agentogami/hosts"` and `HOSTS / "y.py"`): they check
+     the module's text and mostly import nothing from it, and they go before the importers, which often fill the budget;
+  4. the test files that import a changed module (`import x.y`, `from x.y import z`, `from x import y`, read from each
      test's syntax tree, plus any test that spells the dotted path, e.g. in `monkeypatch.setattr("x.y.f", ...)`); for a
      changed test helper (`tests/**/x.py`, imported as `tests.**.x`) its importers; for a changed `conftest.py` every test
      beside or below it; for any other changed file under agentogami/, clients/, scripts/, tests/ or .github/, the tests
@@ -84,6 +87,8 @@ SMOKE = (
     "tests/kernel/state/test_pr_phase_writer.py",
     "tests/kernel/state/test_scratch_knowledge_writer_scan.py",
     "tests/kernel/state/test_erasure_scan_exemption.py",
+    # about 9 s; it guards an approval rule (a copy's click decides no card) by reading the source of whoever reaches that code
+    "tests/hosts/test_agent_copy_scan.py",
 )
 
 # NET-NEW (docs/REFERENCE-PARAMETERS.md has no CI parameters). Estimated seconds of test time for the selection (smoke
@@ -237,7 +242,13 @@ def all_test_files(root: Path) -> list[str]:
     )
 
 
+# `"agentogami" / "x"` in a test is the path `"agentogami/x"`.
+JOINED = re.compile(r"""['"]\s*/\s*['"]""")
 DOTTED = re.compile(r"(?<![\w.])(?:agentogami|brain|tests)(?:\.\w+)*")
+
+
+def _spells(text: str, needle: str) -> bool:
+    return needle in text and bool(re.search(r"(?<![\w.-])" + re.escape(needle) + r"(?![\w-])", text))
 
 
 class Importers:
@@ -250,10 +261,12 @@ class Importers:
 
     def __init__(self, root: Path, tests: list[str]) -> None:
         self._texts: dict[str, str] = {}
+        self._joined: dict[str, str] = {}  # the same, each path in quoted parts written as one
         self._by_module: dict[str, set[str]] = {}
         for name in tests:
             text = (root / name).read_text(encoding="utf-8", errors="replace")
             self._texts[name] = text
+            self._joined[name] = JOINED.sub("/", text)
             dotted = set(DOTTED.findall(text)) | self._imported(text, name)
             for full in dotted:
                 parts = full.split(".")
@@ -286,8 +299,20 @@ class Importers:
     def naming(self, needle: str) -> set[str]:
         """Tests whose text spells `needle` as a path or file name: `scripts/x.py`, `'.github/workflows/ci.yml'` and
         `ROOT / "x.py"` all count; `prefix_x.py` and `x.pyc` do not."""
-        pattern = re.compile(r"(?<![\w.-])" + re.escape(needle) + r"(?![\w-])")
-        return {name for name, text in self._texts.items() if needle in text and pattern.search(text)}
+        return {name for name, text in self._texts.items() if _spells(text, needle)}
+
+    def reading(self, path: str) -> set[str]:
+        """Tests that spell the path of a module: whole, in joined parts, or a folder of it and, as a string of its own, the
+        rest. The file name alone does not count: many tests write a `tool.py` of their own."""
+        parts = path.split("/")
+        splits = [("/".join(parts[:i]), re.compile(f"""['"]{re.escape("/".join(parts[i:]))}['"]""")) for i in range(1, len(parts))]
+        found = set()
+        for name, text in self._joined.items():
+            if parts[-1] not in text:
+                continue
+            if _spells(text, path) or any(rest.search(text) and _spells(text, folder) for folder, rest in splits):
+                found.add(name)
+        return found
 
     def importing(self, module: str) -> set[str]:
         return set(self._by_module.get(module, ()))
@@ -343,8 +368,10 @@ LOCKS = {"agentogami/adapters/renderer-assets/inputs.lock.json": "tests/test_ren
 
 
 def _dependents(root: Path, changed: list[str], deleted: set[str], tests: list[str]):
-    """(tier 2 files named after a changed module, tier 3 files that import or name a changed file)."""
+    """(tier 2 files named after a changed module, tier 3 files that read one by its path, tier 4 files that import a changed
+    module or name another changed file)."""
     leaf_named: set[str] = set()
+    by_path: set[str] = set()
     by_import: set[str] = set()
     importers: Importers | None = None
     for name in changed:
@@ -362,6 +389,7 @@ def _dependents(root: Path, changed: list[str], deleted: set[str], tests: list[s
         if importers is None:
             importers = Importers(root, tests)
         if module is not None:
+            by_path |= importers.reading(name)
             by_import |= importers.importing(module)
             leaf = module.rsplit(".", 1)[-1]
         else:
@@ -376,7 +404,7 @@ def _dependents(root: Path, changed: list[str], deleted: set[str], tests: list[s
             continue
         if check in tests and any(name in recorded for name in changed):
             by_import.add(check)
-    return leaf_named, by_import
+    return leaf_named, by_path, by_import
 
 
 def plan_for(
@@ -397,9 +425,10 @@ def plan_for(
     head_only = head_exclusions(root) - EXCLUDED
     excluded = EXCLUDED | head_only
     direct = {n for n in changed if n.startswith("tests/") and TEST_FILE.search(n) and n not in deleted} - excluded
-    leaf_named, by_import = _dependents(root, changed, deleted, tests)
+    leaf_named, by_path, by_import = _dependents(root, changed, deleted, tests)
     leaf_named = (leaf_named - excluded) - direct
-    by_import = (by_import - excluded) - direct - leaf_named
+    by_path = (by_path - excluded) - direct - leaf_named
+    by_import = (by_import - excluded) - direct - leaf_named - by_path
 
     # A smoke path the pull request deletes or renames away is dropped, loudly; any other missing path stays and fails.
     smoke, warnings = [], []
@@ -422,7 +451,7 @@ def plan_for(
     plan.manual = manual
     ordered: list[tuple[int, str]] = []
     seen: set[str] = set()
-    for tier, files in enumerate((direct, leaf_named, by_import)):
+    for tier, files in enumerate((direct, leaf_named, by_path, by_import)):
         for name in sorted(files, key=lambda n: (estimate(n), n)):
             if name in seen or in_smoke(name):
                 continue
