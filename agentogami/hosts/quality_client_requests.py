@@ -430,13 +430,45 @@ def client_texts(rows, marks) -> tuple[str, ...]:
     return tuple(found)
 
 
-async def typed_until(kernel, products, principal, workspace_id, run_id) -> tuple[str, ...]:
-    """The person's messages in this workspace's design conversation (as `ClientRequestWriter.words` reads them) from runs
-    created no later than run `run_id`; () when that run is not this client's."""
+async def typed_until(kernel, products, principal, workspace_id, run_id, approval_id=None) -> tuple[str, ...]:
+    """What the person told the Brain about this agent, oldest first, for the judge of a self-test that run `run_id` started: their
+    messages in its design conversation (also where it went on in a new session) created no later than that run; the Home conversation
+    whose "Start building" card made it, up to the turn that made the card; and what they wrote on a card of these conversations
+    ("Request changes"), no later than that run or the approval `approval_id` of the tested build. () when the run is not this client's.
+    By the rule of `client_words.client_said`: only a run this person sent, only the part they typed. Never the card's brief, another
+    Home conversation (it may be about another agent), nor anyone else's words."""
+    from sqlalchemy import and_, or_, select
+    from agentogami.hosts.home_conversation import read_brief_origin
+    from agentogami.kernel.policy import scope_of
+    from agentogami.kernel.policy.decisions import dated_person_notes
+    from agentogami.kernel.state import tables
+    from agentogami.kernel.state.repositories import in_scope
     store = await asyncio.to_thread(products.owned, principal, workspace_id)
     marks = await asyncio.to_thread(platform_marks, store, workspace_id)
-    messages = await _messages(kernel.host.units, principal, workspace_id, marks, until_run=run_id)
-    return await _with_home_sentence(kernel, products, principal, workspace_id, messages)
+    # a card's brief is a message the platform composed: without one there is no card to look for
+    home, card_run, _ = await read_brief_origin(kernel, products, principal, workspace_id) if marks else (None, None, [])
+    runs, events, approvals = tables.runs, tables.outbox_events, tables.approvals
+    async with kernel.host.units(scope_of(principal)) as uow:
+        mine = (*in_scope(runs, uow.scope), runs.c.principal['subject_id'].astext == principal.subject_id, runs.c.parent_run_id.is_(None))
+
+        async def created(run):
+            return (await uow.session.execute(select(runs.c.created_at).where(*in_scope(runs, uow.scope), runs.c.run_id == run))).scalar()
+        until = await created(run_id)
+        if until is None:
+            return ()
+        approved = None if approval_id is None else (await uow.session.execute(select(approvals.c.decided_at).where(
+            *in_scope(approvals, uow.scope), approvals.c.approval_id == approval_id))).scalar()
+        said_in = and_(runs.c.created_at <= until, or_(runs.c.session_id == f'brain:{workspace_id}', and_(
+            runs.c.session_id.like('session_%'), events.c.payload['workspace']['workspace_id'].astext == workspace_id)))
+        if card_run is not None:
+            said_in = or_(said_in, and_(runs.c.session_id == home, runs.c.created_at <= await created(card_run)))
+        rows = (await uow.session.execute(select(runs.c.run_id, runs.c.input, events.c.payload, runs.c.created_at).join(events, and_(
+            events.c.client_id == runs.c.client_id, events.c.tenant_id == runs.c.tenant_id, events.c.run_id == runs.c.run_id)).where(
+            *mine, said_in, events.c.type == 'run.admitted').order_by(runs.c.created_at, runs.c.run_id))).all()
+        notes = await dated_person_notes(uow, runs.c.run_id.in_([row.run_id for row in rows]),
+                                         approvals.c.decided_at <= max(until, approved or until)) if rows else []
+    said = [(row.created_at, text) for row in rows for text in client_texts([row[:3]], marks)] + notes
+    return tuple(dict.fromkeys(text for _, text in sorted(said, key=lambda item: item[0]) if text.strip()))
 
 
 async def _with_home_sentence(kernel, products, principal, workspace_id, messages) -> tuple[str, ...]:
@@ -469,13 +501,11 @@ def own_conversations(principal, workspace_id):
         runs.c.session_id.like('session_%'), events.c.payload['workspace']['workspace_id'].astext == workspace_id))
 
 
-async def _messages(units, principal, workspace_id, marks=None, until_run=None, everywhere=False,
-                    only_run=None) -> tuple[str, ...]:
+async def _messages(units, principal, workspace_id, marks=None, everywhere=False, only_run=None) -> tuple[str, ...]:
     """The inputs of the design conversation's runs (`brain:<workspace>`) whose admission says a person sent them, oldest first,
-    each only the part the person typed (`client_texts`); with `until_run`, only runs created no later than that run of the same
-    client (none when it is not one); with `everywhere`, also the conversations `own_words` names, and after them what the person
-    wrote on the cards of all these runs (`person_notes`); with
-    `only_run`, that one run of the client's instead."""
+    each only the part the person typed (`client_texts`); with `everywhere`, also the conversations `own_words` names, and
+    after them what the person wrote on the cards of all these runs (`person_notes`); with `only_run`, that one run of the client's
+    instead."""
     from sqlalchemy import and_, select
     from agentogami.kernel.policy import scope_of
     from agentogami.kernel.policy.decisions import person_notes
@@ -489,9 +519,6 @@ async def _messages(units, principal, workspace_id, marks=None, until_run=None, 
         query = select(runs.c.run_id, runs.c.input, events.c.payload).join(events, and_(
             events.c.client_id == runs.c.client_id, events.c.tenant_id == runs.c.tenant_id,
             events.c.run_id == runs.c.run_id)).where(*in_scope(runs, uow.scope), said_in, events.c.type == 'run.admitted')
-        if until_run is not None:   # a run of another client, or none, gives no cutoff and so no row
-            query = query.where(runs.c.created_at <= select(runs.c.created_at).where(
-                *in_scope(runs, uow.scope), runs.c.run_id == until_run).scalar_subquery())
         rows = (await uow.session.execute(query.order_by(runs.c.created_at, runs.c.run_id))).all()
         notes = await person_notes(uow, runs.c.run_id.in_([row[0] for row in rows])) if everywhere and rows else []
     return (*client_texts(rows, marks or {}), *notes)

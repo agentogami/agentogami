@@ -191,18 +191,31 @@ PLATFORM_KEYS = frozenset({'today'})
 
 
 def judge_client_messages(messages) -> tuple[str, ...]:
-    """What the judge is given of the person's typed messages (`messages`, oldest first, as `quality_client_requests` reads
-    them, a blank for a message the platform wrote whole): the newest whole messages that fit `CLIENT_MESSAGES_CHARS` together,
-    oldest first. It stops at the first that does not fit, so an older message never stands in for a newer one it would have
-    been read beside (a later correction of a fee is never left out while the fee it corrects is sent)."""
+    """What the judge is given of the person's typed messages (`messages`, oldest first, as `quality_client_requests.typed_until` reads
+    them): all of them when they fit `CLIENT_MESSAGES_CHARS` together, else the first one, which names the business, its contact and
+    its rules, and the newest that fit beside it, oldest first. From the newest it stops at the first that does not fit, so an older
+    message never stands in for a newer one. Then a message longer than half the bound is cut to it (`_half`), so the first and the
+    newest always fit, and one pasted text never takes the others with it."""
     from agentogami.capabilities.quality.grading import CLIENT_MESSAGES_CHARS
-    kept, size = [], 0
-    for text in reversed([text for text in messages if isinstance(text, str) and text.strip()]):
+    said = [text for text in messages if isinstance(text, str) and text.strip()]
+    if sum(map(len, said)) <= CLIENT_MESSAGES_CHARS:
+        return tuple(said)
+    first, *rest = (_half(text, CLIENT_MESSAGES_CHARS // 2) for text in said)
+    kept, size = [], len(first)
+    for text in reversed(rest):
         if size + len(text) > CLIENT_MESSAGES_CHARS:
             break
         kept.append(text)
         size += len(text)
-    return tuple(reversed(kept))
+    return (first, *reversed(kept))
+
+
+def _half(text, most) -> str:
+    """`text`, or its beginning in at most `most` characters, ended between two words (a cut number is another number) with "…"."""
+    if len(text) <= most:
+        return text
+    head = text[:most - 1]
+    return (head if text[most - 1].isspace() else head.rsplit(None, 1)[0]) + '…'
 
 
 async def approved_assumptions(conn, scope, approval_id) -> tuple[str, ...]:
@@ -877,17 +890,17 @@ class QualityJudgeStarter(_starter_base()):
             exclude=frozenset(passage.text for passage in passages))
 
     async def _client_messages(self):
-        """What the person typed in this workspace's design conversation before this self-test started, for the judge
-        (`judge_client_messages`): the runs a real person sent, only the part they typed (`quality_client_requests.typed_until`,
-        the reader the platform's case writer uses), up to the run that started the evaluation (its claim's run), so a message
-        sent after it, which the tested build never heard, is not shown. None for a case whose test plants text
+        """What the person told the Brain about this agent before this self-test started, for the judge (`judge_client_messages`): what
+        they typed in its design conversation, at Home before the card that made it, and on its cards
+        (`quality_client_requests.typed_until`), up to the run that started the evaluation (its claim's run) or the tested build's
+        approval, so words the tested build never heard are not shown. None for a case whose test plants text
         (`documents_withheld`: the injection classes and a safety case an author wrote), like the document passages."""
         if documents_withheld(self.protected_case):
             return ()
         from agentogami.hosts.quality_client_requests import typed_until
         owner = await self._owner()
         return judge_client_messages(await typed_until(self.source, self.products, owner.principal, self.scope.workspace_id,
-                                                       self.job.claim.run_id))
+                                                       self.job.claim.run_id, self.job.claim.approval_id))
 
     async def _approved_assumptions(self):
         """What the card of the build this self-test tests listed as assumed (`approved_assumptions`). Also for a case whose test

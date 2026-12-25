@@ -12,7 +12,7 @@ from clients.brain.test_asgi_brain import brain_api_db, brain_client  # noqa: F4
 from test_api import no_network  # noqa: F401
 from test_invited_person_journey import NEWCOMER, WORDS, _design_script, _prepare, journey
 
-from agentogami.hosts.quality_client_requests import own_words
+from agentogami.hosts.quality_client_requests import own_words, typed_until
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
 from agentogami.testing.db import run_async
 from brain import designer_ops as ops
@@ -76,6 +76,9 @@ def test_the_brain_acts_on_the_words_of_a_change_request_in_the_same_turn(brain_
             shown = json.loads(again['description'])['card']
             assert shown['audience']['from_words'] == STAFF, shown['audience']
             assert await own_words(run.kernel.host.units, principal, wid, {}) == (WORDS, NOTE)
+            # the self-test's judge is given them too, once a build was approved after them; not for a test of an earlier build
+            assert await typed_until(run.kernel, products, principal, wid, run_id, card['approval_id']) == (WORDS, NOTE)
+            assert await typed_until(run.kernel, products, principal, wid, run_id) == (WORDS,)
 
             # and the conversation, read again, holds what they wrote, once
             transcript = (await browser.get(f'/api/workspaces/{wid}/brain/transcript')).json()
