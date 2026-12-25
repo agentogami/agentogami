@@ -184,7 +184,7 @@ def test_the_clients_go_live_reasons_are_read_whole(tmp_path, monkeypatch):
     # the review step's sentence
     spec = SpecRef(client_id='c1', name='orders', version='v2', spec_hash='a' * 64)
     monkeypatch.setattr('agentogami.hosts.delivery_receipt.delivered', lambda *args, **kwargs: True)
-    monkeypatch.setattr('agentogami.hosts.live_fact._stop_requested', lambda *args, **kwargs: False)   # R2-3: no ledger here
+    monkeypatch.setattr('agentogami.hosts.live_fact.stop_requested', lambda *args, **kwargs: False)   # R2-3: no ledger here
     monkeypatch.setattr('agentogami.hosts.delivery_receipt.receipt_state',
                         lambda *args, **kwargs: {'image_digest': '', 'provider': '', 'created_at': '', 'local': True})
     products = SimpleNamespace(owned=lambda principal, wid: object())

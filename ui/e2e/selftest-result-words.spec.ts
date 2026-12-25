@@ -1,0 +1,101 @@
+import { mkdirSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import type { QualityFailure, QualityTotals, QualityView } from '../src/api/generated';
+import { gates, HASH, host, review, wid } from './agent-page-fixtures';
+
+// One finished self-test, read in every place of the agent's page that speaks of it: the header, the record line in the conversation, the test
+// report beside it, the notice and the Tests page. 22 questions: 11 passed, 2 did not, 1 ran and got no verdict, 8 could not run at all.
+const totals = (passed: number, failed: number, noVerdict: number, couldNotRun: number): QualityTotals =>
+  ({ passed, failed, indeterminate: noVerdict, invalid: couldNotRun, incomplete: 0, could_not_run: couldNotRun, of: passed + failed + noVerdict + couldNotRun });
+const now = totals(11, 2, 1, 8), before = totals(14, 0, 0, 7);
+const WHY = 'the platform could not run this case: the test world cannot answer opening hours (the made-up test data has no rows for hours); this says nothing about your agent';
+const missed = (name: string, patch: Partial<QualityFailure> = {}): QualityFailure => ({ id: `case-${name}`, name, source: 'client', tile: 'knowledge', difficulty: 'easy',
+  result: 'failed', incomplete: false, mode: 'answer', before: 'passed', why: ['failed: "The answer names another day."'], expected_kind: 'answer', expected: [], answer: 'On Monday.', ...patch });
+const gaps = Array.from({ length: 8 }, (_, index) => ({ id: `case-gap-${index}`, name: `When is shop ${index + 1} open?`, passed_before: false, why: WHY }));
+const tests = [
+  { id: 'case-ok', name: 'Do you deliver?', sentence: 'They ask whether we deliver.', met: true, graded: true, could_not_run: false, open: false },
+  { id: 'case-Is parking free?', name: 'Is parking free?', sentence: 'They ask about parking.', met: true, graded: true, could_not_run: false, open: true },
+  ...gaps.slice(0, 3).map((gap, index) => ({ id: gap.id, name: gap.name, sentence: `They ask when shop ${index + 1} is open.`, met: false, graded: false, could_not_run: true, open: true }))];
+const requests = gaps.slice(0, 3).map((gap, index) => ({ id: gap.id, name: gap.name, quote: `They ask when shop ${index + 1} is open.`, outcome: 'untested' as const, criterion: null, request_own: false }));
+const done = new Date().toISOString();
+const quality = { report: { evaluation_id: 'e1', phase: 'completed', current: { version: HASH, totals: now, cost: { settled: 120_000, held: 0, currency: 'USD' }, active_time_s: 60, completed_at: done },
+  baseline: { version: 'v1', totals: before, cost: { settled: 0, held: 0, currency: 'USD' }, active_time_s: 60, completed_at: done }, net_passes: -2, shared: 21, not_compared: 9,
+  totals: now, by_source: { client: now }, by_tile: { knowledge: now }, failures: [missed('When do you close?'), missed('Who runs the shop?'),
+    missed('Is parking free?', { result: 'indeterminate', why: ['cannot_tell: "It cannot be confirmed."'] })], failures_hidden: 0, regressions: [], fixed: [],
+  untested: gaps, untested_tiles: [], incomplete: false, incomplete_reason: null, client_requests: requests, client_request_tests: tests,
+  gates: { complete: true, safety: true, easy: false, overall: true, regressions: false, untested: false, client_requests: false, overall_percent: 80, accepted_exceptions: [], eligible: false },
+  judge: { model: 'judge', calibrated: true, label: 'calibrated' }, accepted_risks: [], requires_version_approval: false },
+  coverage: { untested_tiles: [], untested_evidence_settings: null } } as unknown as QualityView;
+const card = review({ gates: gates({ passed: 11, of: 22, failed: 2, untested: 8, eligible: false,
+  client_requests: requests.map(({ name, ...item }) => ({ ...item, question: name })), client_request_tests: tests.map(({ name, ...item }) => ({ ...item, question: name })) }),
+  test: { state: 'issues', passed: 11, of: 22, failed: 2, untested: 8 } });
+
+async function serve(page: Page, lang: 'en' | 'fa') {
+  await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+  await host(page, { review: card, current: { version: 2 } });
+  await page.route('**/api/workspaces/*/quality', route => route.fulfill({ json: quality }));
+  await page.route('**/api/workspaces/*/brain/transcript', route => route.fulfill({ json: { session_id: `brain:${wid}`, latest_run_id: 'run-a', messages: [
+    { role: 'assistant', parts: [{ kind: 'text', text: 'Your agent is built.', id: 'run-a:0:0' }] },
+    { role: 'assistant', parts: [{ kind: 'record', id: 'record:e1', record: 'self_test', at: done, version: null, count: 11, of: 22, graded: 13, untested: 8 }] }] } }));
+  await page.route('**/api/workspaces/*/brain/runs/run-a', route => route.fulfill({ json: { run_id: 'run-a', status: 'completed', output: 'Your agent is built.', partial: null,
+    limit_reason: null, verification_status: 'not_requested', pending_approvals: [], unresolved_operations: [], usage: { settled: { amount: 0, currency: 'USD' }, held: { amount: 0, currency: 'USD' } } } }));
+}
+async function picture(page: Page, name: string) {
+  if (!process.env.KSHOTS_DIR) return;
+  mkdirSync(process.env.KSHOTS_DIR, { recursive: true });
+  await page.screenshot({ path: `${process.env.KSHOTS_DIR}/${name}.png` });
+}
+
+const WORDS = {
+  en: { strip: '11 of 13 graded tests passed · 1 not graded · 8 could not run', record: 'Self-test finished: 11 of 13 graded tests passed · 1 not graded · 8 could not run',
+    panel: 'of 13 graded test questions passed · 1 not graded · 8 could not run', notice: 'The self-test has finished: 11 of 13 graded tests passed · 1 not graded · 8 could not run.',
+    head: '11 of 13 graded passed · 2 did not pass · 1 not graded · 8 could not run', before: '14 of 14 graded passed · 7 could not run',
+    title: 'Questions the test could not run', sentence: 'The test could not run these, so they say nothing about your agent.', more: 'And 5 more, on the Tests page.',
+    own: ['They ask whether we deliver. — met.', 'They ask about parking. — met. Another check of the same question did not pass or gave no result.',
+      'They ask when shop 1 is open. — could not run.', 'They ask when shop 2 is open. — could not run.', 'They ask when shop 3 is open. — could not run.'],
+    improve: 'Things to improve', net: ['Questions graded in both tests: 12. Only these are compared.', '2 fewer passed than before.', 'New questions in this test: 1.'] },
+  fa: { strip: '۱۱ از ۱۳ آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد', record: 'خودآزمایی تمام شد: ۱۱ از ۱۳ آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد',
+    panel: 'از ۱۳ پرسش آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد', notice: 'خودآزمایی تمام شد: ۱۱ از ۱۳ آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد.',
+    head: '۱۱ از ۱۳ ارزیابی‌شده قبول شد · ۲ مورد قبول نشد · ۱ ارزیابی نشد · ۸ اجرا نشد', before: '۱۴ از ۱۴ ارزیابی‌شده قبول شد · ۷ اجرا نشد',
+    title: 'پرسش‌هایی که آزمایش نتوانست اجرا کند', sentence: 'آزمایش نتوانست این‌ها را اجرا کند، پس چیزی دربارهٔ دستیار شما نمی‌گویند.', more: null, own: null, improve: 'چیزهایی برای بهتر شدن', net: null },
+} as const;
+
+for (const lang of ['en', 'fa'] as const) {
+  const words = WORDS[lang];
+  test(`a finished self-test is said with the same counts and the same words in every place (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1200 });
+    await serve(page, lang);
+    await page.goto(`/workspaces/${wid}/agent/design`);
+    await expect(page.getByRole('region', { name: 'Where things stand' })).toContainText(words.strip);
+    await expect(page.locator('.studio-record')).toContainText(words.record);
+    await expect(page.locator('.needs-side')).toContainText(words.strip);
+    const report = page.getByRole('region', { name: 'Test report' });
+    await expect(report).toContainText(words.panel);
+    await expect(page.locator('.selftest-notice')).toContainText(words.notice);
+    await report.locator('summary').click();
+    // the same heading and the same sentence as the Tests page
+    await expect(report.getByText(words.title, { exact: true })).toBeVisible();
+    await expect(report.getByText(words.sentence, { exact: true })).toBeVisible();
+    if (words.more) await expect(report.getByText(words.more, { exact: true })).toBeVisible();
+    const own = report.getByRole('list', { name: 'Tests written from your own words' }).getByRole('listitem');
+    await expect(own).toHaveCount(5);
+    if (words.own) await expect(own).toHaveText([...words.own]);
+    const said = await own.allTextContents();
+    await picture(page, `one-test-conversation-${lang}`);
+
+    await page.setViewportSize({ width: 1280, height: 1700 });
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const latest = page.getByRole('region', { name: 'Latest report card', exact: true });
+    await expect(latest.getByRole('heading', { name: words.head, exact: true })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Tests written from your own words' }).getByRole('listitem')).toHaveText(said);
+    const gap = page.getByRole('region', { name: 'Questions that could not run', exact: true });
+    await expect(gap.getByRole('heading', { name: words.title, exact: true })).toBeVisible();
+    await expect(gap).toContainText(words.sentence);
+    const compare = page.getByRole('region', { name: 'Before and after', exact: true });
+    await expect(compare).toContainText(words.before);
+    if (words.net) await expect(compare.locator('p')).toHaveText([...words.net]);
+    // the failed questions stand under "Questions that did not pass"; no pill over a list of requests that only could not run
+    await expect(latest.getByText(words.improve, { exact: true })).toHaveCount(0);
+    await picture(page, `one-test-tests-page-${lang}`);
+  });
+}

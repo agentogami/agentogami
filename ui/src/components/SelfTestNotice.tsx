@@ -1,20 +1,26 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { readReview } from '../api/designerFlowClient';
+import { readReview, testOf } from '../api/designerFlowClient';
 import { designerClient } from '../api/designerClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { testOpen, useHeaderTest } from '../hooks/useHeaderTest';
 import { useSelfTestWake } from '../hooks/useSelfTestEnd';
+import { pressWaits, useSelfTestPress } from '../store/selfTestPress';
 import { useText, type MessageKey } from '../i18n';
 import { stopWords, ungradedOf, ungradedWords } from './testWords';
-import { gradedCounts } from './gradedCounts';
+import { gradedCounts, restLine } from './gradedCounts';
 import { Button } from './ui/primitives';
 import { useNumber } from './hostPhrases';
 import { useQualityView } from './SelfTestState';
 import { RerunSelfTest } from './RerunSelfTest';
 import { reportOffersRerun } from './cards/TestReportCard';
 
-/** One notice at the end of the design conversation when the agent's self-test has finished and the designer has not spoken since. It puts
- * the result in front of the person with one button that sends the hand-off as a normal message (the composer's own send path).
+/** One notice at the end of the design conversation when the agent's self-test has finished. It puts the result in front of the person with
+ * one button that sends the hand-off as a normal message (the composer's own send path).
+ *
+ * It belongs to one test and stays until the person uses it, closes it or writes a message of their own, also while the Brain writes its
+ * report of that test (the button then waits). It is gone as soon as a newer test is on its way, and never says another test's result: a report
+ * that is not the one the review card names is not shown.
  *
  * RF-21: inside the autopilot window the client's build approval bound (`readAutopilot`, the host's own read), the host starts the designer's
  * turn by itself when the self-test ends. The notice then says so until that turn appears (it becomes the latest run, which ends the
@@ -22,12 +28,12 @@ import { reportOffersRerun } from './cards/TestReportCard';
  * starts a second turn when the person has spoken since the self-test ended).
  *
  * D-893: with no window open the host starts one turn that reports the result and changes nothing (`wake` is `report` until it starts).
- * The notice says only the result meanwhile.
+ * The notice says only the result, and stays beside that report.
  *
  * No message in the saved conversation carries a time, so "the designer has not spoken since" is read from the run ids, remembered in this
  * browser (`localStorage`, one small record per agent): when the self-test is seen running, the designer's latest run is noted; when its
- * report appears and that run is still the latest, the report is "newer than the designer's last message". A newer designer run, or a press of
- * the button, ends it. A report seen for the first time with no such record (the page was closed meanwhile) counts only when it finished in the
+ * report appears and that run is still the latest, the report is "newer than the designer's last message". A newer designer run that is
+ * not the platform's report, or a press of the button, ends it. A report seen for the first time with no such record (the page was closed meanwhile) counts only when it finished in the
  * last 12 hours (NET-NEW: long enough to come back after a meal or a night's start, short enough that an old test never asks to continue).
  * That fallback cannot see a designer message sent from another device: the saved conversation and the run results carry no time anywhere in the
  * client (checked: transcript messages, `latest_run_id`, `RunResult`), so "the latest designer message is older than `completed_at`" cannot be tested
@@ -55,9 +61,11 @@ function readMarker(workspaceId: string): Marker | null {
   } catch { return null; }
 }
 
-export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
+export function SelfTestNotice({ workspaceId, latestRunId, reporting, idle, onContinue }: {
   workspaceId: string; latestRunId: string;
-  /** The designer is not working and nothing is queued, being sent, or kept as a failed attempt. */
+  /** The latest run is the platform's report of a finished self-test, or one nothing is saved of yet: no word of the person's. */
+  reporting: boolean;
+  /** The designer is not working and nothing is queued, being sent, or kept as a failed attempt: a press can be sent now. */
   idle: boolean;
   /** Sends the hand-off through the composer's own path and resolves with whether the run was ADMITTED (false: it was not sent or the server did
    * not take it, and the notice must stay or come back). */
@@ -69,8 +77,9 @@ export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
   const cache = useQueryClient();
   const quality = useQualityView(workspaceId);
   // The same read (and cache entry) as the live count under the conversation.
+  const header = useHeaderTest(workspaceId);
   const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false,
-    queryFn: ({ signal }) => readReview(workspaceId, signal), refetchInterval: current => current.state.data?.self_test ? EVERY_MS : false });
+    queryFn: ({ signal }) => readReview(workspaceId, signal), refetchInterval: current => header.open || testOpen(current.state.data) ? EVERY_MS : false });
   // RF-21 (review finding 5): the host's own word on the newest self-test's wake. Only a wake that is pending (the designer will be
   // started) or ran says "continues by itself".
   const wake = useSelfTestWake(workspaceId, quality.data?.report?.evaluation_id ?? null).data?.wake;
@@ -95,20 +104,31 @@ export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
     const timer = setTimeout(() => redraw(count => count + 1), left + 50);
     return () => clearTimeout(timer);
   }, [marker?.sending]);
-  const running = Boolean(review.data?.self_test);
+  const running = header.open || testOpen(review.data);
+  const pressed = useSelfTestPress(workspaceId);
+  // a test on its way: seen running, only pressed, or promised by the build card and about to start by itself (the header says "is starting")
+  const due = Boolean(quality.data?.self_test_due || (review.data && testOf(review.data).due));
+  const newer = running || due || pressWaits(pressed, review.dataUpdatedAt) === 'accepted';
   const report = quality.data?.report;
-  const finished = report ?? null;   // every stored report is a finished self-test, with or without cases that have no result
+  // When a test has just ended the two reads arrive one after the other: a report the review card does not name is the test before's.
+  const named = review.data?.gates?.evaluation_id ?? null;
+  const other = report && named !== null && named !== report.evaluation_id ? `${named}:${report.evaluation_id}` : null;
+  useEffect(() => {
+    if (other === null) return;
+    for (const key of ['quality', 'designer-review']) void cache.invalidateQueries({ queryKey: [key, revision, workspaceId] }, { cancelRefetch: false });
+  }, [other, cache, revision, workspaceId]);
+  const finished = other === null ? report ?? null : null;   // every stored report is a finished self-test, with or without cases that have no result
   // cases with no verdict (a limit stopped them, or the checker could not judge them), counted as the header and the report count them
-  // (gradedCounts.ts): "4 of 4 graded tests passed, 13 not graded", never the stopped cases alone ("9 could not be graded")
-  const counts = finished ? gradedCounts(finished.totals.passed, finished.totals.of, finished.totals.failed) : null;
-  const gaps = counts?.notGraded ?? 0;
+  // (gradedCounts.ts): "4 of 4 graded tests passed · 13 not graded", never the stopped cases alone ("9 could not be graded")
+  const counts = finished ? gradedCounts(finished.totals.passed, finished.totals.of, finished.totals.failed, finished.untested?.length ?? 0) : null;
+  const gaps = finished && counts ? finished.totals.of - counts.graded : 0;
 
   useEffect(() => {
     if (running && latestRunId && !(marker && marker.evaluation === null && marker.run === latestRunId)) save({ evaluation: null, run: latestRunId, done: false });
   }, [running, latestRunId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!finished || !latestRunId || marker?.evaluation === finished.evaluation_id) return;
+    if (running || !finished || !latestRunId || marker?.evaluation === finished.evaluation_id) return;
     const when = Date.parse(finished.current.completed_at ?? '');
     const fresh = Number.isFinite(when) && Date.now() - when <= FRESH_MS;
     if (marker && marker.evaluation === null && marker.run === latestRunId) {
@@ -117,7 +137,7 @@ export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
     } else if (fresh) save({ evaluation: finished.evaluation_id, run: latestRunId, done: false });
     // seen running but a newer designer run came before the report was keyed: no turn was offered the report, so only an old one is dropped
     else if (marker && marker.evaluation === null) save(null);
-  }, [finished?.evaluation_id, latestRunId, marker]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [running, finished?.evaluation_id, latestRunId, marker]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   /** A press writes to the record only while its own "sending" stamp is still there: a late failure or success never overwrites another tab's answer. */
   const writeIfMine = (stamp: number, next: Marker) => {
@@ -134,10 +154,10 @@ export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
     // the run, or when the conversation shows the designer was already spoken to. A failed or abandoned send takes the note away.
     save({ ...pressed, sending: stamp });
     try {
-      // Right before sending, read the conversation again: a latest run other than the one this notice is keyed to means this tab (whose
+      // Right before sending, read the conversation again: a latest run other than the one this notice is keyed to, or the one the page shows as latest, means this tab (whose
       // answer was lost), another tab, or another device already talked to the designer. Then it is done and nothing is sent (I7).
       const now = await designerClient.history(workspaceId);
-      if (now.latestRunId !== null && now.latestRunId !== current.run) {
+      if (now.latestRunId !== null && now.latestRunId !== current.run && now.latestRunId !== latestRunId) {
         writeIfMine(stamp, { ...pressed, done: true });
         // This page's own copy of the conversation is stale (that is how the notice was still offered): read it again so the newer message shows now.
         void cache.invalidateQueries({ queryKey: ['designer-history', revision, workspaceId] });
@@ -146,8 +166,8 @@ export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
       writeIfMine(stamp, (await onContinue()) ? { ...pressed, done: true } : pressed);
     } catch { writeIfMine(stamp, pressed); }
   }
-  const shown = idle && !running && finished !== null && marker !== null && marker.evaluation === finished.evaluation_id && !marker.done
-    && !inFlight(marker) && marker.run === latestRunId;
+  const shown = !newer && finished !== null && marker !== null && marker.evaluation === finished.evaluation_id && !marker.done
+    && !inFlight(marker) && latestRunId !== '' && (marker.run === latestRunId || reporting);
   if (!shown || !finished || !marker) return null;
   // a test that graded none of its answers is never "0 of N passed": why, in the words every place uses (testWords.ts)
   const nothingGraded = ungradedOf({ passed: finished.totals.passed, of: finished.totals.of, failed: finished.totals.failed,
@@ -157,12 +177,13 @@ export function SelfTestNotice({ workspaceId, latestRunId, idle, onContinue }: {
     <p>{nothingGraded ? (words => t(words.key as MessageKey, { n: num(words.vars.n) }))(ungradedWords(nothingGraded, finished.totals.of, 'notice'))
       : wakes && gaps === 0 ? t('studio.selfTestAutopilot', { passed: num(finished.totals.passed), total: num(finished.totals.of) })
       : gaps > 0
-      ? t('studio.selfTestDoneGaps', { passed: num(counts!.passed), graded: num(counts!.graded), n: num(gaps) })
+      ? t('studio.selfTestDoneGaps', { passed: num(counts!.passed), graded: num(counts!.graded), rest: restLine(t, num, counts!.notGraded, finished.untested?.length ?? 0) })
       : t('studio.selfTestDone', { passed: num(finished.totals.passed), total: num(finished.totals.of) })}</p>
     {/* why it stopped, when the person would not guess it: the one sentence the header and the Quality tab say (testWords.ts) */}
     {stop && <p data-stop={finished.incomplete_reason}>{sentence(t(stop.key as MessageKey))}</p>}
-    <Button variant="secondary" onClick={() => void press(marker)}>{t('studio.selfTestContinue')}</Button>
+    <Button variant="secondary" disabled={!idle} onClick={() => void press(marker)}>{t('studio.selfTestContinue')}</Button>
     {gaps > 0 && quality.data && !reportOffersRerun(review.data, quality.data.self_test) && <RerunSelfTest workspaceId={workspaceId} view={quality.data} variant="secondary" />}
+    <Button variant="quiet" onClick={() => save({ evaluation: marker.evaluation, run: marker.run, done: true })}>{t('ui.dismiss')}</Button>
   </div>;
 }
 

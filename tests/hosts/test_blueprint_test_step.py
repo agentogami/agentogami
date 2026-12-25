@@ -76,13 +76,13 @@ def test_cases_with_no_verdict_are_counted_as_not_graded_never_as_did_not_pass(s
         await evaluate(engine, pins, V1, {0: 'failed', 1: 'indeterminate', 2: 'indeterminate', 3: 'indeterminate'})
         result = await step(engine, host(engine, products, alice), alice, wid, V1)
         assert (result.state, result.summary) == (
-            'needs_you', '10 of 11 graded test questions passed; 3 were not graded. Open Quality to see why.')
+            'needs_you', '10 of 11 graded test questions passed (3 not graded). Open Quality to see why.')
     state_db.run(scenario)
 
 
 @pytest.mark.postgres
 def test_one_case_with_no_verdict_reads_was_not_graded(state_db, owned, monkeypatch):
-    """Final pass round 7: one case with no verdict read "1 were not graded". Plant: the plural verb for every count."""
+    """Final pass round 7: one case with no verdict read "1 were not graded". The count now stands without a verb, so it reads right for one and for many."""
     products, store, wid, alice = owned
     committed(monkeypatch, store, wid, V1)
 
@@ -91,7 +91,7 @@ def test_one_case_with_no_verdict_reads_was_not_graded(state_db, owned, monkeypa
         await evaluate(engine, pins, V1, {0: 'failed', 1: 'indeterminate'})
         result = await step(engine, host(engine, products, alice), alice, wid, V1)
         assert (result.state, result.summary) == (
-            'needs_you', '12 of 13 graded test questions passed; 1 was not graded. Open Quality to see why.')
+            'needs_you', '12 of 13 graded test questions passed (1 not graded). Open Quality to see why.')
     state_db.run(scenario)
 
 

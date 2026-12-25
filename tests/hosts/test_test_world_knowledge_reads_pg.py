@@ -107,8 +107,9 @@ def world_retriever(store, target, monkeypatch):
     monkeypatch.setattr(test_world, "authorized_action", lambda: action)
 
     @contextlib.asynccontextmanager
-    async def access(given):
+    async def access(given, *, reading=False):
         assert given is action
+        assert reading, "a search embeds its question over the network: it must hold none of the client's locks meanwhile"
         yield (SimpleNamespace(resource_name=target), SimpleNamespace(knowledge_refs=[{"index_name": "manuals"}]), None)
     world.access = access
     return WorldRetriever(world.knowledge_access, index="manuals", embedder=Embedder(), keyword=KEYWORD_BM25)

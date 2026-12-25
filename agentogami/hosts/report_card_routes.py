@@ -45,6 +45,7 @@ class QualityTotals(Frozen):
     invalid: int
     incomplete: int
     of: int
+    could_not_run: int = 0   # of `invalid`, the ones the test world could not run: never said as "not graded"
 
 
 class QualityCost(Frozen):
@@ -189,12 +190,15 @@ class QualityRequest(Frozen):
 
 class QualityRequestTest(Frozen):
     """A case written from the client's own words, met or not, with the client's sentence it tests. `graded` is False when it
-    has no verdict (undecided, not graded, could not run): never "not met"."""
+    has no verdict (undecided, not graded, could not run): never "not met"; `could_not_run` when its question never ran, `open`
+    when the question as a whole did not pass."""
     id: str
     name: str
     sentence: str | None = None
     met: bool
     graded: bool = True
+    could_not_run: bool = False
+    open: bool = False
 
 
 class QualityGrounding(Frozen):
@@ -220,7 +224,7 @@ class QualityReport(Frozen):
     baseline: QualityVersion | None
     net_passes: int | None
     shared: int | None = None   # how many questions both tests asked, the ones `net_passes` counts; None: not said (or no baseline)
-    not_compared: int = 0   # of `shared`, the ones a test could not run: in no `net_passes`, `regressions` or `fixed`
+    not_compared: int = 0   # of `shared`, the ones without a verdict in one of the two tests (it could not run, or was not graded): not in `net_passes`
     totals: QualityTotals
     by_source: dict[str, QualityTotals]
     by_tile: dict[str, QualityTotals]
@@ -287,7 +291,7 @@ class QualityStarters(Frozen):
 
 
 def _totals(value):
-    return QualityTotals(**{key: value[key] for key in (*RESULTS, 'incomplete', 'of')})
+    return QualityTotals(**{key: value[key] for key in (*RESULTS, 'incomplete', 'of')}, could_not_run=value.get('could_not_run', 0))
 
 
 def _cost(usage):
@@ -468,9 +472,9 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
         took_s=await _took_s(kernel.host.units, actor, workspace_id, evaluation_id, completed_at),
         baseline=None if base is None else _version(base['agent_version']['version'], base['totals'],
             base['usage'], base['active_time_s'], base['completed_at']),
-        net_passes=None if card['comparison'] is None else card['comparison']['net_passes'],
+        net_passes=None if card['comparison'] is None else card['comparison']['net_graded'],
         shared=None if card['comparison'] is None else len(card['comparison']['shared']),
-        not_compared=0 if card['comparison'] is None else card['comparison']['not_run'],
+        not_compared=0 if card['comparison'] is None else card['comparison']['not_graded_in_both'],
         totals=_totals(card['totals']),
         by_source={key: _totals(value) for key, value in card['by_source'].items()},
         by_tile={key: _totals(value) for key, value in card['by_tile'].items()},
@@ -490,7 +494,8 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
                               for item in (card.get('client_requests') or {}).get('cases') or ()),
         client_request_tests=None if (tests := (card.get('client_requests') or {}).get('tests')) is None else tuple(
             QualityRequestTest(id=item['id'], name=item['name'], sentence=item.get('sentence'), met=bool(item['met']),
-                               graded=bool(item.get('graded', True))) for item in tests),
+                               graded=bool(item.get('graded', True)), could_not_run=bool(item.get('could_not_run')),
+                               open=bool(item.get('open'))) for item in tests),
         grounding=tuple(QualityGrounding(id=item['id'], name=item['name'], quote=item.get('quote'), reason=item.get('reason'),
                                          outcome=item.get('outcome', 'missed'))
                         for item in (card.get('grounding') or {}).get('cases') or ()),

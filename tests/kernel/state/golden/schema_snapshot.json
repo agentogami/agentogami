@@ -2306,6 +2306,7 @@
         "uq_outbox_events_run_seq": "UNIQUE (run_id, seq)"
       },
       "indexes": {
+        "ix_outbox_events_admitted_workspace": "CREATE INDEX ix_outbox_events_admitted_workspace ON outbox_events USING btree (client_id, tenant_id, (((payload -> 'workspace'::text) ->> 'workspace_id'::text))) WHERE ((type = 'run.admitted'::text) AND (((payload -> 'workspace'::text) ->> 'workspace_id'::text) IS NOT NULL))",
         "ix_outbox_events_exported": "CREATE INDEX ix_outbox_events_exported ON outbox_events USING btree (client_id, tenant_id, exported_at, run_id, seq) WHERE (exported_at IS NOT NULL)",
         "ix_outbox_events_settled_created": "CREATE INDEX ix_outbox_events_settled_created ON outbox_events USING btree (client_id, created_at) WHERE (type = 'attempt.settled'::text)",
         "ix_outbox_events_unexported": "CREATE INDEX ix_outbox_events_unexported ON outbox_events USING btree (run_id, seq) WHERE (exported_at IS NULL)",
@@ -2454,7 +2455,10 @@
         "pk_runs": "PRIMARY KEY (run_id)"
       },
       "indexes": {
+        "ix_runs_child_parent": "CREATE INDEX ix_runs_child_parent ON runs USING btree (client_id, tenant_id, parent_run_id) WHERE (parent_run_id IS NOT NULL)",
+        "ix_runs_child_root": "CREATE INDEX ix_runs_child_root ON runs USING btree (client_id, tenant_id, root_run_id) WHERE (parent_run_id IS NOT NULL)",
         "ix_runs_client_created": "CREATE INDEX ix_runs_client_created ON runs USING btree (client_id, created_at)",
+        "ix_runs_session": "CREATE INDEX ix_runs_session ON runs USING btree (client_id, tenant_id, session_id)",
         "pk_runs": "CREATE UNIQUE INDEX pk_runs ON runs USING btree (run_id)",
         "uq_runs_nonterminal_session": "CREATE UNIQUE INDEX uq_runs_nonterminal_session ON runs USING btree (client_id, tenant_id, session_id) WHERE (status <> ALL (ARRAY['completed'::text, 'failed'::text, 'cancelled'::text, 'limit_reached'::text]))"
       },

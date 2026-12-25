@@ -686,7 +686,8 @@ async def mark_wanted(uow, claim, report) -> bool:
 
 async def retested_candidates(uow, principal, wid, keys, committed_ref):
     """Review finding 10: the committed build's window candidates that were retested, oldest first, each as {candidate_id,
-    instructions, passed, of} from its newest finished retest; [] when the committed build's approval bound no window."""
+    instructions, passed, failed, could_not_run, of} from its newest finished retest; [] when the committed build's approval bound no window."""
+    from agentogami.capabilities.quality.reporting import could_not_run
     from agentogami.hosts.build_approval import BUILD_TOOL as _TOOL
     ops = tables.operations
     approvals = (await uow.session.execute(select(ops.c.approval_id).where(ops.c.client_id == principal.client_id,
@@ -703,9 +704,11 @@ async def retested_candidates(uow, principal, wid, keys, committed_ref):
             tests = [item for item in facts.evaluations if item.report is not None
                      and _key(item.agent_version) == _ref(record)]
             if tests:
-                totals = tests[-1].report.get('totals') or {}
+                report = tests[-1].report
+                totals = report.get('totals') or {}
                 found.append({'candidate_id': record.candidate_id, 'instructions': record.spec.instructions,
                               'passed': totals.get('passed'), 'failed': totals.get('failed'),
+                              'could_not_run': sum(could_not_run(case) for case in report.get('cases') or ()),
                               'of': totals.get('of')})
         return found
     return []

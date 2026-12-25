@@ -299,6 +299,17 @@ test('T05.27 Files shows the documents rendered, as source, and as a diff once o
   expect(await page.locator('body').innerText()).not.toContain(wid);
 });
 
+test('Files: a need the Brain labelled itself shows its label once; the source stays the file as it is', async ({ page }) => {
+  const file = '- [S1] S1: Answer refund questions.\n- [S2] S2 - Keep it brief.\n- [S3] S10 cafes are served.';
+  await shell(page, { operator: true, docs: { 'needs/user-needs.md': file } });
+  await page.goto(`/workspaces/${wid}/agent/files`);
+  await page.locator('.ops-doc-pick', { hasText: 'user-needs.md' }).click();
+  const rendered = page.getByLabel('user-needs.md rendered', { exact: true });
+  await expect(rendered.getByRole('listitem')).toHaveText(['[S1] Answer refund questions.', '[S2] Keep it brief.', '[S3] S10 cafes are served.']);
+  await page.getByRole('button', { name: 'Source', exact: true }).click();
+  await expect(page.getByText(file, { exact: true })).toBeVisible();
+});
+
 for (const theme of ['light', 'dark'] as const) {
   test(`RF-22 Files opens on PROJECT.md: the platform's facts and the designer's notes are separate parts (${theme})`, async ({ page }, info) => {
     await page.addInitScript(value => localStorage.setItem('agentogami_theme', value), theme);

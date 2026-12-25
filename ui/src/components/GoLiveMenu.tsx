@@ -9,7 +9,7 @@ import { shownAgentName } from '../hooks/agentName';
 import { useLiveSlot, type LiveSlot } from '../hooks/useLiveSlot';
 import { LiveSlotNote } from './LiveSlotNote';
 import { useHostText, useNumber } from './hostPhrases';
-import { existsOf, goLiveHeader, type HeaderGoLive, type Words } from './nextStep';
+import { existsOf, goLiveHeader, saidWith, type HeaderGoLive, type Words } from './nextStep';
 import { useAgentNext, useStripFacts } from './StatusStrip';
 import { Button } from './ui/primitives';
 import './GoLiveMenu.css';
@@ -56,7 +56,7 @@ export function GoLiveMenu({ workspaceId }: { workspaceId: string }) {
     return () => { cancelAnimationFrame(frame); document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', away); };
   }, [open]);
   if (!read) return null;
-  const say = (words: Words) => t(words.key as MessageKey, words.vars);
+  const say = (words: Words) => saidWith((key, vars) => t(key as MessageKey, vars), words);
   const root = `/workspaces/${encodeURIComponent(workspaceId)}/agent/`;
   // A first Go live with every live place taken would be refused: the control says who holds the place instead of offering it.
   const taken = state.kind === 'ready' && slot.full;

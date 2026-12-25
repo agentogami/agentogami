@@ -16,7 +16,7 @@ import { startLive } from '../api/goLiveClient';
 import type { LiveView } from '../api/goLiveClient';
 import { AgentSteps, phaseLabel, stepsOf } from './AgentSteps';
 import { builtBadge, builtState } from './builtState';
-import { builtTestWords, gradedCounts, notRunLine } from './gradedCounts';
+import { builtTestLine, gradedCounts, notRunLine, restLine } from './gradedCounts';
 import { useDesignerWorking } from './StatusStrip';
 import { IngestCards } from './IngestCards';
 import { ClientRequestLines } from './ClientRequestLines';
@@ -202,10 +202,8 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   const badge = builtBadge(state, false);
   const counts = test.passed !== null && test.of !== null ? { passed: test.passed, of: test.of } : null;
   // cases a limit stopped before their verdict are not graded: never "things to improve" to fix when no answer failed
-  const builtLine = (kind: 'issues' | 'passed') => {
-    const words = builtTestWords(kind, counts!.passed, counts!.of, card.gates?.failed ?? test.failed, test.ungraded);
-    return t(words.key, Object.fromEntries(Object.entries(words.vars).map(([name, value]) => [name, num(value)])));
-  };
+  const builtLine = (kind: 'issues' | 'passed') => builtTestLine(t, num, kind, { ...counts!, failed: card.gates?.failed ?? test.failed,
+    untested: card.gates?.untested ?? test.untested ?? 0, ungraded: test.ungraded });
   const builtDetail = state === 'improving' ? t('review.built.improving') : state === 'changed' ? t('review.built.changed') : state === 'testing' ? t('review.built.testing') : state === 'starting' ? t('review.built.starting') : state === 'finishing' ? t('review.built.finishing') : state === 'untested' ? t('review.built.untested')
     : state === 'not_run' ? test.of !== null ? notRunLine(t, num, test.ungraded, test.of) : t('review.built.notTestable')
     : state === 'issues' && !counts ? t('review.built.issuesBare') : counts ? builtLine(state === 'issues' ? 'issues' : 'passed') : '';
@@ -287,7 +285,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         })}>{t('review.copySelfTest.run')}</Button>
       </div>}
       {/* a request in the client's own words that a self-test case failed on, quoted: part of the report */}
-      <ClientRequestLines className="spec-review-requests" accepted={requestsAccepted}
+      <ClientRequestLines className="spec-review-requests" accepted={requestsAccepted} couldNotRun={card.gates?.untested ?? 0}
         items={requests.map(item => ({ id: item.id, quote: item.quote, question: item.question ?? '', outcome: item.outcome,
           criterion: item.criterion, requestOwn: item.request_own }))} />
       {/* what was tested from the client's own words, met or not, or that nothing was */}
@@ -305,10 +303,8 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         <h3>{t('agent.quality.title')}</h3>
         <SelfTestState selfTest={quality.data?.self_test} />
         {card.gates ? <p role="status" className="agent-quality"><strong className="agent-quality-number">{num(card.gates.passed)}</strong>{' '}
-          <span>{(graded => graded.notGraded > 0 ? t('agent.quality.ofGraded', { graded: num(graded.graded), n: num(graded.notGraded) })
-            : (card.gates!.untested ?? 0) > 0 ? t('card.test.ofRanPassed', { graded: num(graded.graded) })
-            : t('agent.quality.of', { of: num(card.gates!.of) }))(gradedCounts(card.gates.passed, card.gates.of, card.gates.failed, card.gates.untested ?? 0))}
-            {(card.gates.untested ?? 0) > 0 && ` · ${t('quality.untested.count', { n: num(card.gates.untested ?? 0) })}`}</span>
+          <span>{(graded => graded.graded < card.gates!.of
+            ? `${t('card.test.ofRanPassed', { graded: num(graded.graded) })} · ${restLine(t, num, graded.notGraded, card.gates!.untested ?? 0)}` : t('agent.quality.of', { of: num(card.gates!.of) }))(gradedCounts(card.gates.passed, card.gates.of, card.gates.failed, card.gates.untested ?? 0))}</span>
           <br /><Link to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/quality`}>{t('review.seeAll')}</Link></p>
           : <p role="status">{t('review.untested')}</p>}
         {/* a self-test stored before the fact check existed says so, as the Quality tab does; never "met" */}

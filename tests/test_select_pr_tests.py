@@ -193,6 +193,50 @@ def test_a_changed_data_file_selects_the_tests_that_name_its_path(repo):
     assert repo.plan().main == ["tests/test_reads_data.py"]
 
 
+@pytest.mark.parametrize("reads", [
+    'SOURCE = ROOT / "agentogami/x/y.py"',  # the whole path
+    "SOURCE = ROOT / 'agentogami' / 'x' / 'y.py'",  # the path in parts
+    "SOURCE = (ROOT /\n          'agentogami' / 'x' / 'y.py')",  # the same over two lines
+    "FOLDER = ROOT / 'agentogami/x'\nSOURCE = FOLDER / 'y.py'",  # a folder, then the file name in it
+    "PACKAGE = ROOT / 'agentogami'\nSOURCES = ['x/y.py']",  # a folder, then the rest of the path
+])
+def test_a_changed_module_selects_a_test_that_reads_its_file_by_path(repo, reads):
+    repo.write("tests/test_reads_source.py", reads + "\n\n" + TEST_BODY)
+    repo.commit("base2")
+    repo.land()
+    repo.write("agentogami/x/y.py", "VALUE = 99\n")
+    repo.commit()
+    assert "tests/test_reads_source.py" in repo.plan().main
+    repo.land()
+    repo.write("agentogami/x/z.py", "VALUE = 99\n")
+    repo.commit()
+    assert "tests/test_reads_source.py" not in repo.plan().collect
+
+
+def test_a_file_name_without_its_folder_is_no_path(repo):
+    """Many tests write a `y.py` of their own: the name alone says nothing about agentogami/x/y.py."""
+    repo.write("tests/test_writes_its_own.py", "NAMES = ['y.py', 'other/x/y.py']\n\n" + TEST_BODY)
+    repo.commit("base2")
+    repo.land()
+    repo.write("agentogami/x/y.py", "VALUE = 99\n")
+    repo.commit()
+    assert "tests/test_writes_its_own.py" not in repo.plan().collect
+
+
+def test_a_test_that_reads_the_file_goes_before_the_ones_that_only_import_it(repo):
+    """The importers of a central module fill the budget, so a test that reads the module's text must not queue behind them."""
+    repo.write("tests/test_reads_source.py", "SOURCE = 'agentogami/x/y.py'\n\n" + TEST_BODY)
+    repo.commit("base2")
+    repo.land()
+    repo.write("agentogami/x/y.py", "VALUE = 99\n")
+    repo.commit()
+    repo.estimate(test_reads_source=50, test_plain_import=40, test_from_import=40, test_from_package=40,
+                  test_lazy_import=40, test_patched=40, test_y_named_after_it=10)
+    plan = repo.plan(budget=100)
+    assert {"tests/test_reads_source.py", "tests/test_y_named_after_it.py"} <= set(plan.main)
+    assert "tests/test_plain_import.py" in plan.omitted
+
+
 def test_a_file_a_lock_records_selects_the_test_that_checks_the_lock(repo):
     """THIRD_PARTY_NOTICES.md changed and the renderer lock that records its hash went stale on dev: a root file is looked up by no
     test, and the lock's test reads the lock, not the file. Each file a lock records now selects that lock's test."""
@@ -631,6 +675,15 @@ def test_the_durations_table_is_small_numeric_and_names_files_that_exist():
     assert not set(files) & sel.EXCLUDED
     gone = [k for k in files if not (ROOT / k).is_file()]
     assert len(gone) < 25, f"re-measure scripts/test_durations.json: {gone[:5]}"
+
+
+def test_the_scan_that_keeps_a_copy_from_deciding_a_card_is_led_to_by_the_file_it_reads_and_always_runs():
+    """It guards an approval rule by reading the module's text, imports nothing from it, and once failed on dev unnoticed."""
+    scan = "tests/hosts/test_agent_copy_scan.py"
+    importers = sel.Importers(ROOT, sel.all_test_files(ROOT))
+    assert scan in importers.reading("agentogami/hosts/quality_starter.py")
+    assert scan not in importers.reading("agentogami/hosts/admin_routes.py")
+    assert scan in sel.SMOKE
 
 
 def test_the_smoke_set_and_the_exclusion_list_name_files_that_exist():

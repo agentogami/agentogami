@@ -1,10 +1,10 @@
 import type { MessageKey } from '../i18n';
-import { ungradedOf, ungradedWords, type Ungraded } from './testWords';
+import { restWords, ungradedOf, ungradedWords, type Ungraded } from './testWords';
 
 /** A self-test's counts as a person reads them: the cases that got a verdict (passed or failed) are the graded ones; a case a limit
  * stopped before its verdict, or one with no verdict, is not graded, and never counted as an answer that did not pass. `failed` is
  * the report's own count of answers that failed (`totals.failed`, the review card's `gates.failed`, the strip's `test.failed`); an
- * older host that sends none reads as before: every case graded. */
+ * older host that sends none reads as before: every case graded. `untested`: the cases the test could not run, in neither count. */
 export type Graded = { passed: number; graded: number; failed: number; notGraded: number };
 
 export function gradedCounts(passed: number, of: number, failed: number | null | undefined, untested = 0): Graded {
@@ -15,33 +15,39 @@ export function gradedCounts(passed: number, of: number, failed: number | null |
   return { passed, graded: passed + failed, failed, notGraded };
 }
 
+type Say = (key: MessageKey, vars?: Record<string, string | number>) => string;
+type Num = (value: number) => string;
+
+/** "1 not graded · 8 could not run": the questions with no verdict, each by its reason (testWords.ts `restWords`); '' when every one has one. */
+export function restLine(say: Say, num: Num, notGraded: number, couldNotRun: number): string {
+  return restWords(notGraded, couldNotRun).map(words => say(words.key as MessageKey, { n: num(words.vars.n) })).join(' · ');
+}
+
 /** A test's counts in one short line, wherever a list shows them (before and after, by kind, by part): "9 of 10 graded passed · 2 not
- * graded", "9 of 12 passed" when every question was graded, and "Not graded: 2" when none was (never "0 of 0 passed"). `untested`:
- * how many the test world could not run, said beside the count under their own words, never among the ones not graded. */
-export function gradedLine(say: (key: MessageKey, vars?: Record<string, string | number>) => string, num: (value: number) => string,
-  totals: { passed: number; of: number; failed?: number | null }, untested = 0): string {
+ * graded", "9 of 12 passed" when every question was graded, and only the rest when none was (never "0 of 0 passed"). */
+export function gradedLine(say: Say, num: Num, totals: { passed: number; of: number; failed?: number | null; could_not_run?: number }): string {
+  const untested = totals.could_not_run ?? 0;
   const { passed, graded, notGraded } = gradedCounts(totals.passed, totals.of, totals.failed, untested);
-  const apart = untested > 0 ? say('quality.untested.count', { n: num(untested) }) : '';
-  if (apart && graded === 0 && notGraded === 0) return apart;
-  const counted = notGraded === 0 ? say(apart ? 'quality.passedOfRan' : 'quality.passedOf', { passed: num(passed), of: num(graded), graded: num(graded) })
-    : graded === 0 ? say('quality.notGradedCount', { n: num(notGraded) })
-    : say('quality.passedOfGradedNone', { passed: num(passed), graded: num(graded), n: num(notGraded) });
-  return apart ? `${counted} · ${apart}` : counted;
+  const rest = restLine(say, num, notGraded, untested);
+  if (rest === '') return say('quality.passedOf', { passed: num(passed), of: num(graded) });
+  return graded === 0 ? rest : `${say('quality.passedOfRan', { passed: num(passed), graded: num(graded) })} · ${rest}`;
 }
 
 /** The review and Go live cards' sentence of a finished test, by its counts: with every case graded, the sentence as before; with
  * cases not graded and no answer that failed, that the test could not finish (there is nothing to fix yet: run the rest); with both,
  * the graded count and the rest said plainly. `state`: the card's `issues` (some gate missed) or `passed`. */
-export function builtTestWords(state: 'issues' | 'passed', passed: number, of: number, failed: number | null | undefined,
-  ungraded: Ungraded | null = null): { key: MessageKey; vars: Record<string, number> } {
+export function builtTestLine(say: Say, num: Num, state: 'issues' | 'passed', test: { passed: number; of: number; failed: number | null | undefined;
+  untested: number; ungraded?: Ungraded | null }): string {
+  const { passed, of, failed, untested } = test;
   // a test that graded nothing says why, in the one wording every place uses (testWords.ts)
-  const why = ungradedOf({ passed, of, failed, ungraded });
-  if (why !== null) return ungradedWords(why, of, 'card') as { key: MessageKey; vars: Record<string, number> };
-  const counts = gradedCounts(passed, of, failed);
-  if (counts.notGraded === 0) return { key: state === 'issues' ? 'review.built.issues' : 'review.built.passed', vars: { passed, of } };
-  if (state === 'issues' && counts.failed === 0) return { key: 'review.built.notFinished', vars: { n: counts.notGraded, of } };
-  return { key: state === 'issues' ? 'review.built.issuesGraded' : 'review.built.passedGraded',
-    vars: { passed, graded: counts.graded, n: counts.notGraded } };
+  const why = ungradedOf({ passed, of, failed, untested, ungraded: test.ungraded });
+  if (why !== null) return notRunLine(say, num, why, of);
+  const counts = gradedCounts(passed, of, failed, untested);
+  const rest = restLine(say, num, counts.notGraded, untested);
+  if (rest === '') return say(state === 'issues' ? 'review.built.issues' : 'review.built.passed', { passed: num(passed), of: num(of) });
+  // a question the test could not run is no unfinished test: running it again meets the same
+  if (state === 'issues' && counts.failed === 0 && untested === 0) return say('review.built.notFinished', { n: num(counts.notGraded), of: num(of) });
+  return say(state === 'issues' && counts.failed > 0 ? 'review.built.issuesGraded' : 'review.built.passedGraded', { passed: num(passed), graded: num(counts.graded), rest });
 }
 
 /** The Tests panel's sentence of a test none of whose cases has a result (`not_run`): why, from the host's `ungraded`; an older host's

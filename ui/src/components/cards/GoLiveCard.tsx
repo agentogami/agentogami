@@ -9,7 +9,7 @@ import { CraneMark } from '@agentogami/brand';
 import { useAuth } from '../../hooks/useAuth';
 import { useText, type MessageKey } from '../../i18n';
 import { builtState } from '../builtState';
-import { builtTestWords, notRunLine } from '../gradedCounts';
+import { builtTestLine, notRunLine } from '../gradedCounts';
 import { useHostText, useNumber } from '../hostPhrases';
 import { liveRefusal, LiveRefusalNote, routeLine, routeRefusedStart } from '../LivePanel';
 import { keptNote } from '../liveErrorLine';
@@ -89,10 +89,8 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
   const test = testOf(card);
   const counts = test.passed !== null && test.of !== null ? { passed: test.passed, of: test.of } : null;
   // cases a limit stopped before their verdict are not graded: never "things to improve" to fix when no answer failed
-  const builtLine = (kind: 'issues' | 'passed') => {
-    const words = builtTestWords(kind, counts!.passed, counts!.of, card.gates?.failed ?? test.failed, test.ungraded);
-    return t(words.key, Object.fromEntries(Object.entries(words.vars).map(([name, value]) => [name, num(value)])));
-  };
+  const builtLine = (kind: 'issues' | 'passed') => builtTestLine(t, num, kind, { ...counts!, failed: card.gates?.failed ?? test.failed,
+    untested: card.gates?.untested ?? test.untested ?? 0, ungraded: test.ungraded });
   const testLine = state === 'improving' ? t('review.built.improving') : state === 'changed' ? t('review.built.changed') : state === 'testing' ? t('review.built.testing') : state === 'starting' ? t('review.built.starting') : state === 'finishing' ? t('review.built.finishing')
     : state === 'untested' ? t(onAskTest ? 'review.built.untestedAsk' : 'review.built.untested')
     : state === 'not_run' ? test.of !== null ? notRunLine(t, num, test.ungraded, test.of) : t('review.built.notTestable')

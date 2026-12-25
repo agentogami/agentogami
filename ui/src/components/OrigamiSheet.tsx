@@ -38,6 +38,7 @@ export function OrigamiSheet({
   onHandOff,
   canHandOff,
   latestRunId,
+  reporting,
   selfTestIdle,
   onContinueSelfTest,
   onAskFix,
@@ -61,6 +62,7 @@ export function OrigamiSheet({
   onHandOff: (input: string, platformText?: string) => Promise<string>;
   canHandOff: () => boolean;
   latestRunId: string;
+  reporting: boolean;
   selfTestIdle: boolean;
   onContinueSelfTest: () => Promise<boolean>;
   onAskFix: (note: string) => void;
@@ -138,7 +140,7 @@ export function OrigamiSheet({
     {(tab === 'try' || tryMounted) && (built && tryCard
       ? <section ref={trySurface} hidden={tab !== 'try'} className="origami-try-surface" aria-label="Try it">
         <div className="origami-try-bar">
-          <span>{build.number !== null ? t('card.try.metaN', { n: num(build.number) }) : t('card.try.meta')}</span>
+          {build.pending ? <Loader /> : <span>{build.number !== null ? t('card.try.metaN', { n: num(build.number) }) : t('card.try.meta')}</span>}
           <div className="origami-try-actions">
             <Button variant="quiet" onClick={() => onAskFix(t('sheet.flagTeachPrompt'))}><Flag aria-hidden="true" />{t('sheet.flagTeach')}</Button>
             <Link className="ui-button ui-button--quiet" to={tryPage}>{t('card.try.page')}</Link>
@@ -152,7 +154,7 @@ export function OrigamiSheet({
       <GoLiveCard workspaceId={workspaceId} onAskTest={onAskFix} />
       {tryCard && built && <section data-card="try" className="talk-card" aria-label="Try it">
         <header><IconTile icon={MessageCircle} /><div><h3>{t('card.try.title')}</h3>
-          <p className="talk-card-meta">{build.number !== null ? t('card.try.metaN', { n: num(build.number) }) : t('card.try.meta')}</p></div></header>
+          {build.pending ? <Loader /> : <p className="talk-card-meta">{build.number !== null ? t('card.try.metaN', { n: num(build.number) }) : t('card.try.meta')}</p>}</div></header>
         <div className="talk-card-actions">
           <Button onClick={onOpenTryClick}>{t('card.try.open')}</Button>
           <Link className="ui-button ui-button--quiet" to={tryPage}>{t('card.try.page')}</Link>
@@ -160,7 +162,7 @@ export function OrigamiSheet({
       </section>}
       <DraftCard workspaceId={workspaceId} ready={handOffReady} onAsk={async request => { await onHandOff(request); }} />
       <TestReportCard workspaceId={workspaceId} onAskFix={onAskFix} />
-      <SelfTestNotice workspaceId={workspaceId} latestRunId={latestRunId} idle={selfTestIdle} onContinue={onContinueSelfTest} />
+      <SelfTestNotice workspaceId={workspaceId} latestRunId={latestRunId} reporting={reporting} idle={selfTestIdle} onContinue={onContinueSelfTest} />
       <WeeklyCard workspaceId={workspaceId} />
       <SourcesCard workspaceId={workspaceId} keyCards={keyCards} />
       <div className="origami-paper">

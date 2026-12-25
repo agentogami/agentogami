@@ -318,7 +318,7 @@
   "studio.knowledgeLeftSame": "{names}：智能体已经有同名文件。请使用“高级 › 文件”来替换它。",
   "studio.selfTestDone": "自测已完成：{total} 项中通过 {passed} 项。",
   "studio.selfTestContinue": "继续与 Brain 对话",
-  "studio.selfTestDoneGaps": "自测已完成：{graded} 项已评分的测试中通过 {passed} 项，{n} 项未评分。",
+  "studio.selfTestDoneGaps": "自测已完成：{graded} 项已评分的测试中通过 {passed} 项 · {rest}。",
   "studio.autopilotWoke": "自测已完成。Brain 会自行继续。",
   "studio.selfTestReport": "自测已完成。Brain 会报告结果。",
   "studio.improveAfterBuild": "你的智能体已构建完成，可以使用。Brain 会继续自行测试并改进它。",

@@ -9,7 +9,7 @@ import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
 import { useLanguage, useText } from '../../i18n';
 import { ClientRequestLines } from '../ClientRequestLines';
 import { GroundingLines } from '../GroundingLines';
-import { gradedCounts, notRunLine } from '../gradedCounts';
+import { gradedCounts, notRunLine, restLine } from '../gradedCounts';
 import { ungradedOf } from '../testWords';
 import { useNumber } from '../hostPhrases';
 import { money } from '../money';
@@ -18,7 +18,7 @@ import { RerunSelfTest } from '../RerunSelfTest';
 import { SelfTestState, useQualityView } from '../SelfTestState';
 import { reviewInterval } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
-import { Button, IconTile, TestRunBar } from '../ui/primitives';
+import { Button, IconTile, Loader, TestRunBar } from '../ui/primitives';
 import './cards.css';
 
 /** Studio redesign slice 3: the final test's report as a card in the conversation, made by the host from the stored report and never from
@@ -90,22 +90,20 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   return <section className="talk-card" aria-label="Test report" data-state={test.state}>
     <header><IconTile icon={FlaskConical} tone={test.state === 'passed' ? 'success' : 'primary'} />
       <div><h3>{t('card.test.title')}</h3>
-        <p className="talk-card-meta">{build.number !== null ? t('card.test.versionN', { n: num(build.number) }) : t('card.test.version')}</p></div></header>
+        {build.pending ? <Loader /> : <p className="talk-card-meta">{build.number !== null ? t('card.test.versionN', { n: num(build.number) }) : t('card.test.version')}</p>}</div></header>
     <SelfTestState selfTest={stopped} />
     {notRun && <p className="talk-card-meta">{notRunLine(t, num, test.ungraded, test.of ?? gates?.of ?? 0)}</p>}
     {/* a report none of whose answers was graded says why, never "0 of 0 graded passed" */}
     {nothingGraded && <p className="talk-card-meta">{notRunLine(t, num, nothingGraded, of ?? 0)}</p>}
     {finished && !nothingGraded && passed !== null && of !== null && <>
       {/* cases a limit stopped before their verdict are not graded: the count is of the graded ones, and the rest is said */}
-      <p className="talk-card-big"><strong className="nums">{num(passed)}</strong> <span>{counts.notGraded > 0
-        ? t('card.test.ofGradedPassed', { graded: num(counts.graded), n: num(counts.notGraded) })
-        : untested > 0 ? t('card.test.ofRanPassed', { graded: num(counts.graded) }) : t('card.test.ofPassed', { of: num(of) })}
-        {untested > 0 && ` · ${t('quality.untested.count', { n: num(untested) })}`}</span></p>
+      <p className="talk-card-big"><strong className="nums">{num(passed)}</strong> <span>{counts.graded < of
+        ? `${t('card.test.ofRanPassed', { graded: num(counts.graded) })} · ${restLine(t, num, counts.notGraded, untested)}` : t('card.test.ofPassed', { of: num(of) })}</span></p>
       {/* red only for answers that failed (an older host sends no count: every case not passed, as before) */}
       <TestRunBar passed={passed} failed={gates?.failed ?? of - passed} total={of} />
       <p className="talk-card-meta">{t(passed === of ? 'card.test.allGood' : onlyNotGraded ? 'card.test.notFinished' : nothingToFix ? 'card.test.ranPassed' : 'card.test.report')}</p></>}
     {details && <details className="talk-card-details"><summary>{t('card.test.found')}</summary>
-      <ClientRequestLines className="spec-review-requests" accepted={gates?.accepted_exceptions.includes('client_requests') ?? false}
+      <ClientRequestLines className="spec-review-requests" accepted={gates?.accepted_exceptions.includes('client_requests') ?? false} couldNotRun={untested}
         items={requests.map(item => ({ id: item.id, quote: item.quote, question: item.question ?? '', outcome: item.outcome,
           criterion: item.criterion, requestOwn: item.request_own }))} />
       <RequestTestLines className="spec-review-request-tests" tests={gates?.client_request_tests} />

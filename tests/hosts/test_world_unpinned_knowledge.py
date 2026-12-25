@@ -115,7 +115,7 @@ def test_the_world_refuses_an_unpinned_index_with_its_own_class_and_the_same_wor
     monkeypatch.setattr(test_world, 'authorized_action', lambda: action)
 
     @contextlib.asynccontextmanager
-    async def access(given):
+    async def access(given, *, reading=False):
         yield (SimpleNamespace(resource_name='quality_x'), SimpleNamespace(knowledge_refs=[]), None)
     world.access = access
 

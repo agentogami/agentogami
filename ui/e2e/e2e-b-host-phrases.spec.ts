@@ -51,8 +51,8 @@ test('every sentence template reads its numbers and names back from the host sen
   const sample: Array<[string, string]> = [
     ['8 of 9 test questions passed.', '۸ از ۹ پرسش آزمایشی قبول شد.'],
     ['8 of 9 test questions passed. Open Quality to see what did not pass.', '۸ از ۹ پرسش آزمایشی قبول شد. برای دیدن موارد ناموفق، تب «کیفیت» را باز کنید.'],
-    ['8 of 9 graded test questions passed; 2 were not graded. Open Quality to see why.',
-      '۸ از ۹ پرسش آزمایشی ارزیابی‌شده قبول شد؛ ۲ پرسش ارزیابی نشد. برای دیدن علت، تب «کیفیت» را باز کنید.'],
+    ['8 of 9 graded test questions passed (2 not graded). Open Quality to see why.',
+      '۸ از ۹ پرسش آزمایشی ارزیابی‌شده قبول شد (۲ ارزیابی نشد). برای دیدن علت، تب «کیفیت» را باز کنید.'],
     ['Delivered — tested locally (not yet deployed): Blue Door FAQ · Version 3.', 'تحویل داده شد — به‌صورت محلی آزمایش شد (هنوز مستقر نشده): Blue Door FAQ · نسخهٔ ۳.'],
     ['Delivered — tested locally (not yet deployed): Blue Door FAQ.', 'تحویل داده شد — به‌صورت محلی آزمایش شد (هنوز مستقر نشده): Blue Door FAQ.'],
     ['Your agent is live: Blue Door FAQ · Version 3.', 'دستیار شما فعال است: Blue Door FAQ · نسخهٔ ۳.'],
@@ -145,21 +145,19 @@ test('the live step shows the agent name and "Version N" in Persian and English,
   expect(out.fa + out.en).not.toMatch(/[0-9a-f]{12}/);
 });
 
-// Final pass round 7: "6 of 11 graded test questions passed, and 1 were not graded." The host and Studio say one question in the
-// singular in English (the host's sentence too, hosts/blueprint.py); Persian takes a singular verb after any number, so it reads the same.
-test('one question not graded is singular: the host sentence, the review card and the Quality notes', async ({ page }) => {
+// One reason, one word: a question that ran and got no verdict is "not graded", one the test could not run "could not run", and a test with
+// both says both. The counts take no verb, so one question reads like two.
+test('the questions with no verdict are counted by their reason: the host sentence, the review card and the Quality notes', async ({ page }) => {
   const out = await inPage<string[]>(page, `return [
-    phrases.hostPhrase('6 of 11 graded test questions passed; 1 was not graded. Open Quality to see why.', en),
-    phrases.hostPhrase('6 of 11 graded test questions passed; 1 was not graded. Open Quality to see why.', fa),
-    en('review.built.issuesGraded', { passed: 6, graded: 11, n: 1 }), en('review.built.issuesGraded', { passed: 6, graded: 11, n: 2 }),
-    en('review.built.passedGraded', { passed: 6, graded: 11, n: 1 }), en('quality.paymentNote', { n: 1 }), en('quality.dayLimitNote', { n: 1 }),
-    fa('review.built.issuesGraded', { passed: 6, graded: 11, n: 1 })];`);
-  expect(out[0]).toBe('6 of 11 graded test questions passed; 1 was not graded. Open Quality to see why.');
-  expect(clean(out[1])).toBe('۶ از ۱۱ پرسش آزمایشی ارزیابی‌شده قبول شد؛ ۱ پرسش ارزیابی نشد. برای دیدن علت، تب «کیفیت» را باز کنید.');
-  expect(out[2]).toContain('6 of 11 graded test questions passed, and 1 was not graded.');
-  expect(out[3]).toContain('and 2 were not graded.');
-  expect(out[4]).toBe('6 of 11 graded test questions passed; 1 was not graded.');
+    phrases.hostPhrase('6 of 11 graded test questions passed (1 not graded). Open Quality to see why.', en),
+    phrases.hostPhrase('6 of 11 graded test questions passed (1 not graded · 8 could not run). Open Quality to see why.', en),
+    phrases.hostPhrase('6 of 11 graded test questions passed (1 not graded · 8 could not run). Open Quality to see why.', fa),
+    phrases.hostPhrase('6 of 11 graded test questions passed (8 could not run). Open Quality to see why.', fa),
+    en('quality.paymentNote', { n: 1 }), en('quality.dayLimitNote', { n: 1 })];`);
+  expect(out[0]).toBe('6 of 11 graded test questions passed (1 not graded). Open Quality to see why.');
+  expect(out[1]).toBe('6 of 11 graded test questions passed (1 not graded · 8 could not run). Open Quality to see why.');
+  expect(clean(out[2])).toBe('۶ از ۱۱ پرسش آزمایشی ارزیابی‌شده قبول شد (۱ ارزیابی نشد · ۸ اجرا نشد). برای دیدن علت، تب «کیفیت» را باز کنید.');
+  expect(clean(out[3])).toBe('۶ از ۱۱ پرسش آزمایشی ارزیابی‌شده قبول شد (۸ اجرا نشد). برای دیدن علت، تب «کیفیت» را باز کنید.');
+  expect(out[4]).toContain('so 1 test was not graded.');
   expect(out[5]).toContain('so 1 test was not graded.');
-  expect(out[6]).toContain('so 1 test was not graded.');
-  expect(clean(out[7])).toContain('۱ پرسش ارزیابی نشد');
 });

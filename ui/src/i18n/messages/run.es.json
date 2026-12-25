@@ -321,7 +321,7 @@
   "studio.knowledgeLeftSame": "{names}: el agente ya tiene un archivo con este nombre. Utiliza Avanzado › Archivos para reemplazarlo.",
   "studio.selfTestDone": "La autoprueba ha terminado: {passed} de {total} superadas.",
   "studio.selfTestContinue": "Continuar con Brain",
-  "studio.selfTestDoneGaps": "La autoprueba ha terminado: {passed} de {graded} pruebas evaluadas se superaron y {n} no se evaluaron.",
+  "studio.selfTestDoneGaps": "La autoprueba ha terminado: {passed} de {graded} pruebas evaluadas superadas · {rest}.",
   "studio.autopilotWoke": "La autoprueba ha terminado. Brain continúa por su cuenta.",
   "studio.selfTestReport": "La autoprueba ha terminado. Brain informa del resultado.",
   "studio.improveAfterBuild": "Tu agente está creado y listo para usar. Brain sigue probándolo y mejorándolo por su cuenta.",

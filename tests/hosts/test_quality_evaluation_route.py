@@ -459,11 +459,16 @@ def test_a_repeat_while_the_first_is_admitting_a_busy_session_and_a_build_change
             await asyncio.wait_for(entered.wait(), 30)
             again = await _post(api, wid, 'slow-1')
             assert again.status_code == 409 and 'still being admitted' in again.json()['detail'], again.text
+            # the attack: a second press (another button, another tab) while the first is on its way starts and queues nothing
+            pressed = await asyncio.gather(*(_post(api, wid, f'slow-other-{n}') for n in range(2)))
+            assert [answer.status_code for answer in pressed] == [409, 409], [answer.text for answer in pressed]
             gate.set()
             done = await first
             assert done.status_code == 202, done.text
             third = await _post(api, wid, 'slow-1')
             assert third.status_code == 202 and third.json() == done.json(), third.text
+            late = await _post(api, wid, 'slow-late')
+            assert late.status_code == 409 and 'is already running' in late.json()['detail'], late.text
             assert len(await _jobs(kernel, wid)) == 1
     run_async(scenario())
 

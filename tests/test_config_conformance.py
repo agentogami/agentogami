@@ -47,6 +47,11 @@ class TestKernelOwnedDefaults:
     `WindowContextManager`, `with_retry` and `dispatch_one`): one assertion per number a kernel module now owns. The legacy-only
     defaults retired with their engine (see the disposition in the module docstring)."""
 
+    def test_the_relays_stop(self) -> None:
+        # REFERENCE-PARAMETERS "The outbox relay's stop" row (PROPOSED)
+        from agentogami.hosts import wiring
+        assert wiring._RELAY_STOP_S == 2.0
+
     def test_the_developer_on_ramp_numbers(self) -> None:
         # REFERENCE-PARAMETERS "Developer on-ramp" rows (NET-NEW, PROPOSED, OBSERVED and reused, each named there)
         from agentogami.hosts import dev, dev_chat

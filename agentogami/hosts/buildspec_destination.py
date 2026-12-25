@@ -940,7 +940,9 @@ class _KernelBuildDestination(BrainBuildDestination):
             return None
         match = next((item for item in found if item["instructions"] == compiled.instructions), None)
         return {"rounds": len(found), "measured": match is not None,
-                **({"passed": match["passed"], "failed": match.get("failed"), "of": match["of"]} if match is not None else {})}
+                **({"passed": match["passed"], "failed": match.get("failed"), "of": match["of"],
+                   # said only when there are some, so the card of a build prepared before keeps its digest
+                   **({"could_not_run": match["could_not_run"]} if match.get("could_not_run") else {})} if match is not None else {})}
 
     def _self_test_cap(self, ref):
         """The cap of one self-test of this build, from the deployment (budget.self_test_cap), else USD 1.00. It

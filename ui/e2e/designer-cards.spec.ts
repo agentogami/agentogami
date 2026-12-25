@@ -272,7 +272,7 @@ test(' review 1: a request the test world could not run says so, and nothing ask
   const region = page.getByRole('region', { name: 'Review your agent' });
   // under its own heading, never in the list of requests not shown to work: it says nothing against the agent
   await expect(region.getByRole('list', { name: 'Your own requests not shown to work' })).toHaveCount(0);
-  await expect(region).toContainText('Your requests the test could not try (1). This says nothing against your agent:');
+  await expect(region).toContainText('Questions the test could not runThe test could not run these, so they say nothing about your agent.');
   await expect(region.getByRole('list', { name: 'Your own requests the test could not run' }).getByRole('listitem')).toHaveText([
     `Your request ${QUOTE} — our reading of it, as a test question: ${QUESTION}`]);
   await expect(region.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
@@ -512,7 +512,7 @@ test(' spec review: cases that could not run are part of the report, with no acc
     failing: ['some cases could not run in the test world'] }), can_approve: false, can_accept_risk: ['untested'], blockers: [] }));
   await page.goto('/e2e/designer-cards.html?card=review');
   const region = page.getByRole('region', { name: 'Review your agent' });
-  await expect(region.getByRole('region', { name: 'Quality' })).toContainText('8 of 9 graded test questions passed · 3 could not run in the test world');
+  await expect(region.getByRole('region', { name: 'Quality' })).toContainText('8 of 9 graded test questions passed · 3 could not run');
   await expect(region.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
 });
 
@@ -1100,8 +1100,10 @@ test('RF-21 the card that follows the designer\'s own fixing rounds starts with 
   await openBuild(page, { autopilot: { on: false, rounds: null, revision: 0, origin: { rounds: 2, measured: true, passed: 9, failed: 1, of: 12 } } });
   const part = page.getByLabel('Fixing by itself');
   await expect(part).toContainText('Off: after each self-test the Brain waits for you.');
-  await expect(part).toContainText("This version comes from the Brain's own fixing rounds (2). Its result, measured on these exact instructions: 9 of 10 passed. Not graded: 2");
+  await expect(part).toContainText("This version comes from the Brain's own fixing rounds (2). Its result, measured on these exact instructions: 9 of 10 passed. 2 not graded.");
   await expect(part.getByRole('button', { name: 'Turn on', exact: true })).toBeVisible();
+  await openBuild(page, { autopilot: { on: false, rounds: null, revision: 0, origin: { rounds: 2, measured: true, passed: 9, failed: 1, could_not_run: 3, of: 14 } } });
+  await expect(part).toContainText('9 of 10 passed. 1 not graded · 3 could not run.');
   await openBuild(page, { autopilot: { on: false, rounds: null, revision: 0, origin: { rounds: 3, measured: false } } });
   await expect(page.getByLabel('Fixing by itself')).toContainText("This version follows the Brain's own fixing rounds (3), but these exact instructions were not tested there.");
 });

@@ -15,7 +15,7 @@ const transpile = name => ts.transpileModule(readFileSync(resolve(import.meta.di
 writeFileSync(resolve(directory, 'testWords.mjs'), transpile('testWords'));
 writeFileSync(compiled, transpile('nextStep'));
 after(() => rmSync(directory, { recursive: true }));
-const { nextStep, openCards, goLiveHeader, besideHeader } = await import(pathToFileURL(compiled).href);
+const { nextStep, openCards, goLiveHeader, besideHeader, saidWith } = await import(pathToFileURL(compiled).href);
 
 const test0 = { state: 'none', passed: null, of: null, done: null, total: null };
 const base = { signedIn: true, outOfCredits: false, approval: null, question: false, key: null, pages: null, working: null, queued: 0,
@@ -215,6 +215,7 @@ test('a self-test the platform is about to start is said to be starting, never "
   assert.deepEqual(facts({ state: 'passed', passed: 3, of: 3, due: true }), ['strip.fact.builtN', 'strip.fact.tests'], 'a finished test keeps its result');
   assert.deepEqual(facts({ state: 'running', done: 20, total: 21 }), ['strip.fact.builtN', 'strip.fact.testing']);
   assert.deepEqual(facts({ state: 'running', done: 21, total: 21 }), ['strip.fact.builtN', 'strip.fact.testChecking']);
+  assert.deepEqual(facts({ state: 'running', done: 10, total: 14, checking: true }), ['strip.fact.builtN', 'strip.fact.testChecking'], 'every question was asked, four answers wait: named, though the count is not full');
 });
 
 test('a live agent stopped at its day limit says so before anything else of the live agent, and offers words for the designer', () => {
@@ -230,7 +231,12 @@ test('a live agent stopped at its day limit says so before anything else of the 
 test('a self-test whose cases a limit stopped before their verdict counts the graded ones and says the rest plainly', () => {
   // production 2026-12-11: 2 passed, 1 failed, 8 not graded of 11 read "2 of 11 tests passed"
   const stopped = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 2, of: 11, failed: 1 } }) });
-  assert.deepEqual(stopped.exists[1], { key: 'strip.fact.testsGraded', vars: { passed: 2, graded: 3, n: 8 } });
+  assert.deepEqual(stopped.exists[1], { key: 'strip.fact.testsGraded', vars: { passed: 2, graded: 3 }, tail: [{ key: 'quality.count.notGraded', vars: { n: 8 } }] });
+  // a question the test could not run is said as that, and the ones that ran with no verdict as not graded, each with its count
+  const both = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 11, of: 22, failed: 2, untested: 8 } }) }).exists[1];
+  assert.deepEqual(both, { key: 'strip.fact.testsGraded', vars: { passed: 11, graded: 13 },
+    tail: [{ key: 'quality.count.notGraded', vars: { n: 1 } }, { key: 'quality.untested.count', vars: { n: 8 } }] });
+  assert.equal(saidWith((key, vars) => `${key} ${Object.values(vars).join('/')}`, both), 'strip.fact.testsGraded 11/13 · quality.count.notGraded 1 · quality.untested.count 8');
   const all = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 10, of: 11, failed: 1 } }) });
   assert.deepEqual(all.exists[1], { key: 'strip.fact.tests', vars: { passed: 10, of: 11 } }, 'every case graded: as before');
   const older = nextStep({ ...base, built: built({ test: { ...test0, state: 'issues', passed: 2, of: 11 } }) });

@@ -19,7 +19,8 @@ from test_quality_reporting import evaluation, reports, stored, with_grade
 from agentogami.capabilities.quality.grading import grade_case
 from agentogami.capabilities.quality.models import digest, make_manifest
 
-GRADE_FIELDS = ('result', 'own_result', 'mode', 'evidence', 'request_result', 'fact_check', 'platform_quote', 'incomplete')
+GRADE_FIELDS = ('result', 'own_result', 'mode', 'evidence', 'request_result', 'fact_check', 'platform_quote', 'incomplete',
+                'could_not_run')
 
 
 def card_of(changes):
@@ -91,6 +92,25 @@ def test_a_met_request_is_graded_and_met():
     card = card_of({case: judged(case, ('passed', 'passed', 'passed'))})
     assert card['client_requests']['cases'] == []
     assert [(item['met'], item['graded']) for item in card['client_requests']['tests']] == [(True, True)]
+
+
+def test_a_request_the_test_could_not_run_says_so_and_a_met_one_whose_question_did_not_pass_is_open():
+    """The Tests page said "not graded" of a request whose question never ran, and the panel said "met." of one whose question was not
+    graded. Both read these marks; the attack: a request that ran and failed is neither."""
+    from agentogami.hosts.brain_designer import final_test, gate_summary
+    gap, half, failing = written(), written(question='Which tables can I order this week?'), written(question='Delete last month\'s orders.')
+    card = card_of({gap: judged(gap, ('passed', 'passed', 'passed')).model_copy(update={
+                        'result': 'invalid', 'own_result': None, 'request_result': None, 'could_not_run': True,
+                        'evidence': ('the platform could not run this case in the test world',)}),
+                    half: judged(half, ('passed', 'passed', 'cannot_tell')),
+                    failing: judged(failing, ('failed', 'passed', 'passed'))})
+    marks = {item['name']: (item['met'], item['graded'], item['could_not_run'], item['open']) for item in card['client_requests']['tests']}
+    assert marks == {gap.input: (False, False, True, True), half.input: (True, True, False, True), failing.input: (False, True, False, True)}
+    summary = gate_summary(json.loads(json.dumps(card)))
+    assert {item.question: (item.could_not_run, item.open) for item in summary.client_request_tests} == {
+        gap.input: (True, True), half.input: (False, True), failing.input: (False, True)}
+    assert final_test(summary, open_tests=False).untested == 1, 'the header and the chat say "could not run" apart too'
+    assert card['totals']['could_not_run'] == 1 == card['by_source']['client_request']['could_not_run']
 
 
 def test_the_cards_view_keeps_not_graded_apart_from_failed():

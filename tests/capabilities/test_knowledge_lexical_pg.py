@@ -784,7 +784,7 @@ def test_the_test_world_path_keeps_the_flag_from_its_port_to_the_pinned_copys_re
             prepared=SimpleNamespace(tool="search_knowledge")))
 
         @asynccontextmanager
-        async def access(action):
+        async def access(action, *, reading=False):
             yield SimpleNamespace(resource_name=copy_schema), SimpleNamespace(knowledge_refs=[{"index_name": "manuals"}]), None
         world = SimpleNamespace(access=access, scope=SimpleNamespace(client_id="client", tenant_id="tenant"),
                                 host=SimpleNamespace(engine=engine))
