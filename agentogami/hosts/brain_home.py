@@ -186,7 +186,8 @@ def _in_words(test):
     pair = {"passed": passed, "graded": of, "failed": of - passed, "not_graded": rest}
     # `of` beside `totals` says which version was tested; without `totals` (an earlier build's) it is the count of the questions
     kept = {**test, "totals": pair} if "totals" in test else {key: value for key, value in {**test, **pair}.items() if key != "of"}
-    return {**kept, "result": graded.said(counts, failed=True, waits=test.get("waits_for_client") or 0)}
+    return {**kept, "result": graded.said(counts, failed=True, waits=test.get("waits_for_client") or 0,
+                                           no_data=test.get("no_data_cases") or 0)}
 
 
 async def quality_facts(kernel, products, authority, principal, wid, failed_from=None):

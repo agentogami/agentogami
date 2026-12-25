@@ -203,6 +203,7 @@
   "record.pages_read": "{n} pages read",
   "record.pages_read.one": "{n} page read",
   "record.document_read": "A document read ({n} pages)",
+  "record.self_test_started": "The self-test has started. It is part of the build you approved.",
   "record.self_test": "Self-test finished",
   "record.self_testOf": "Self-test finished: {n} of {of} test questions passed",
   "record.self_testGraded": "Self-test finished: {passed} of {graded} graded tests passed · {n} not graded",

@@ -55,7 +55,7 @@ def test_the_staged_set_holds_the_clients_request_case_the_brain_cannot_forge_it
 
     async def scripted(self, deps, child, model):
         briefs.append((self.task_id, child.brief))
-        return json.dumps({'cases': [{'quote': ASK, 'question': QUESTION, 'request': f'Does what the client asked: "{ASK}"', 'criteria': ['Gives the email itself.']}]})
+        return json.dumps({'cases': [{'for': 'assistant', 'quote': ASK, 'question': QUESTION, 'request': f'Does what the client asked: "{ASK}"', 'criteria': ['Gives the email itself.']}]})
     monkeypatch.setattr(quality_critic_run.QualityCriticRunner, '_ask', scripted)
     # a build made before review 1's fix: the build made no improvement task, so the first staging waits ("not yet")
     from agentogami.hosts.buildspec_destination import _KernelBuildDestination
@@ -83,6 +83,8 @@ def test_the_staged_set_holds_the_clients_request_case_the_brain_cannot_forge_it
         ToolCall('stage_quality_set', {**base, 'draft_id': 'one', 'payload': {'cases': [CASE], 'settings': {}}}), Text('Staged'),
         ToolCall('stage_quality_set', {**base, 'draft_id': 'forged', 'payload': {'cases': [CASE, forged], 'settings': {}}}),
         Text('Refused'),
+        ToolCall('stage_quality_set', {**base, 'draft_id': 'blank', 'payload': {'cases': [
+            {**CASE, 'input': 'Is the [item] in stock?'}], 'settings': {}}}), Text('Blank'),
         by_sha('approve_quality_set', 'one'), Text('Published'),
         retire, Text('Asked'),
         ToolCall('stage_quality_set', {**base, 'draft_id': 'two', 'payload': {'cases': [], 'settings': {}}}), Text('Restaged')])
@@ -126,6 +128,15 @@ def test_the_staged_set_holds_the_clients_request_case_the_brain_cannot_forge_it
             assert receipt['client_request_cases']['in_draft'] == 1, staged
             await _turn(api, kernel, wid, 'd638-forged')
             assert 'client_request_platform_only' in json.dumps(_results(model)[-1])
+            # a question that leaves a blank: refused with what to do, nothing stored, the refusal in the engine's own record
+            asked = await _turn(api, kernel, wid, 'd638-blank')
+            refused = json.loads(_results(model)[-1]['content'][0]['text'])
+            assert refused['code'] == 'blank_in_question' and 'cases[0] asks with the blank [item]' in refused['error'], refused
+            from agentogami.kernel.state import tables
+            async with kernel.host.engine.connect() as conn:
+                assert (await conn.execute(select(drafts.c.sha256).where(drafts.c.draft_key == draft_key(wid, 'set', 'blank')))).all() == []
+                [row] = (await conn.execute(select(tables.operations).where(tables.operations.c.run_id == asked))).mappings()
+            assert row['tool'] == 'stage_quality_set' and row['status'] == 'failed', dict(row)
             await _turn(api, kernel, wid, 'd638-approve')
             held = shared['one']['payload']['cases']
             [platform] = [case for case in held if case['source'] == 'client_request']
@@ -188,7 +199,7 @@ def test_review1_the_build_makes_the_task_so_the_first_staging_writes_cases_and_
 
     async def scripted(self, deps, child, model):
         briefs.append((self.task_id, child.brief))
-        return json.dumps({'cases': [{'quote': ASK, 'question': QUESTION, 'request': f'Does what the client asked: "{ASK}"', 'criteria': ['Gives the email itself.']}]})
+        return json.dumps({'cases': [{'for': 'assistant', 'quote': ASK, 'question': QUESTION, 'request': f'Does what the client asked: "{ASK}"', 'criteria': ['Gives the email itself.']}]})
     monkeypatch.setattr(quality_critic_run.QualityCriticRunner, '_ask', scripted)
     from agentogami.hosts.test_world import demo_fixture
     from agentogami.capabilities.quality.models import QualityScope
@@ -284,7 +295,7 @@ async def _timed_out(request):
 
 
 _OVERLOADED = Error(529, 'Overloaded', code='overloaded_error')
-_CASES = Text(json.dumps({'cases': [{'quote': ASK, 'question': QUESTION, 'request': f'Does what the client asked: "{ASK}"', 'criteria': ['Gives the email itself.']}]}))
+_CASES = Text(json.dumps({'cases': [{'for': 'assistant', 'quote': ASK, 'question': QUESTION, 'request': f'Does what the client asked: "{ASK}"', 'criteria': ['Gives the email itself.']}]}))
 
 
 @pytest.mark.postgres

@@ -469,3 +469,33 @@ test('a question that allows fewer calls says how many the agent made in the rea
     }
   }
 });
+
+test('a question without a grade gives one plain reason, and no code or tool id of the engine reaches the reader', async () => {
+  const { caseLineWords, notGradedReasons } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  const what = name => ({ what: `\u2068${name}\u2069` });
+  const failed = 'a tool call failed during this case: ';
+  assert.deepEqual(caseLineWords(failed + 'opening hours failed with rows_not_approved'), { key: 'quality.whyLine.toolNoData', vars: what('opening hours') });
+  for (const line of ['check the stock failed with bad_key', 'check the stock raised Timeout: no answer', 'check the stock failed (no error detail recorded)'])
+    assert.deepEqual(caseLineWords(failed + line), { key: 'quality.whyLine.toolFailed', vars: what('check the stock') });
+  assert.deepEqual(caseLineWords(failed + '3 more failed tool calls are not listed'), { key: 'quality.whyLine.moreToolsFailed', vars: { n: '3' } });
+  const gap = why => `the platform could not run this case: the test world cannot answer opening hours (${why}); this says nothing about your agent`;
+  assert.deepEqual(caseLineWords(gap('the world holds no rows for hours, stores')), { key: 'quality.whyLine.noTestData', vars: what('opening hours') });
+  assert.deepEqual(caseLineWords(gap("the client's database could not be reached (host unreachable); code database_host_unreachable")),
+    { key: 'quality.whyLine.databaseClosed', vars: what('opening hours') });
+  // the checker's verdict lines, all of which read "passed" once their verdict is cut off: one sentence names the point it could not settle
+  const lines = ['cannot_tell: "The task was created, so this passed."', 'passed: "It says so."', 'passed: "Right language."'];
+  assert.deepEqual(notGradedReasons(lines, ['Creates the task.']),
+    { words: [{ key: 'quality.whyLine.undecidedPoint', vars: { point: '\u2068Creates the task\u2069' } }], rest: lines });
+  assert.deepEqual(notGradedReasons(lines, []).words, [{ key: 'quality.whyLine.undecided', vars: {} }], 'only a point of the platform was left open');
+  const cut = [...lines.slice(1), 'not confirmed: self-test budget (rule case: 1 of 3 runs ran, all must pass)'];
+  assert.deepEqual(notGradedReasons(cut, []).words, [{ key: 'quality.whyLine.notConfirmed', vars: { n: '1', of: '3' } }]);
+  // a tool that failed is said beside the reason; a line nobody has words for keeps the list as it was
+  assert.deepEqual(notGradedReasons([...lines, failed + 'opening hours failed with rows_not_approved'], ['Creates the task.']).words.map(item => item.key),
+    ['quality.whyLine.undecidedPoint', 'quality.whyLine.toolNoData']);
+  assert.equal(notGradedReasons(['run stopped before completing (limit_reached: budget)'], []), null);
+  for (const language of ['en', 'es', 'fr', 'fa', 'ar', 'zh-CN', 'ja', 'ko']) {
+    const words = JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/i18n/messages/agent.${language}.json`), 'utf8'));
+    for (const [key, held] of [['undecidedPoint', '{point}'], ['notConfirmed', '{of}'], ['toolNoData', '{what}'], ['toolFailed', '{what}'], ['noTestData', '{what}'],
+      ['databaseClosed', '{what}'], ['moreToolsFailed', '{n}'], ['undecided', '']]) assert.ok(words[`quality.whyLine.${key}`]?.includes(held), `${language} ${key}`);
+  }
+});

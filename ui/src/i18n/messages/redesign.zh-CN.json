@@ -197,6 +197,7 @@
   "record.restore": "你回到了早期的版本",
   "record.pages_read": "已读取 {n} 个页面",
   "record.document_read": "已读取一份文档（{n} 页）",
+  "record.self_test_started": "自测已开始。它是你批准的构建的一部分。",
   "record.self_test": "自测已完成",
   "record.self_testOf": "自测已完成：{of} 个测试问题中通过 {n} 个",
   "record.self_testGraded": "自测已完成：{graded} 项已评分的测试中通过 {passed} 项 · {n} 项未评分",

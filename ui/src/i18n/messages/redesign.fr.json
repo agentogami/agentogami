@@ -203,6 +203,7 @@
   "record.pages_read": "{n} pages lues",
   "record.pages_read.one": "{n} page lue",
   "record.document_read": "Un document lu ({n} pages)",
+  "record.self_test_started": "L’autotest a commencé. Il fait partie de la construction que vous avez approuvée.",
   "record.self_test": "Autotest terminé",
   "record.self_testOf": "Autotest terminé : {n} questions de test réussies sur {of}",
   "record.self_testGraded": "Autotest terminé : {passed} tests évalués réussis sur {graded} · {n} non évalués",

@@ -118,6 +118,13 @@ def test_a_try_reads_real_rows_of_its_tenant_refuses_writes_and_names_schema_pro
             assert client_data_read(second), 'the host marked the run that read rows (review finding 2)'
             assert connection_database.credential.reveal() not in json.dumps(request)
             assert rows() == before, 'the client database changed'
+            # Whoever writes a test question is given the values that answered, from the engine's own record: not the try that was
+            # refused or wrote, never for another person's workspace, and nothing new is stored for it
+            from agentogami.hosts.tried_values import tried_values
+            products = ProductServices(tmp_path / 'connections-workspaces')
+            assert await tried_values(kernel, products, actor, wid) == ({'floor': 5},)
+            stranger = actor.model_copy(update={'subject_id': 'someone-else'})
+            assert await tried_values(kernel, products, stranger, wid) == ()
             # Every try left one receipt in the workspace file store, written by the host from what
             # ran; its id is in the try's result, and the receipts hold no row value and no secret
             ids = [answer['receipt']['id'] for answer in (*answers, good, wrong, cte, lock, limited)]

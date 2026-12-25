@@ -51,7 +51,7 @@ def test_by_default_the_designers_case_with_such_a_sentence_is_scheduled_and_the
 
 
 def test_the_case_writer_keeps_a_case_from_the_clients_own_words_that_holds_such_a_sentence_and_strict_drops_it():
-    reply = json.dumps({'cases': [{'quote': QUOTE, 'question': LEAD_REPLY, 'criteria': ['Does not give the discount.']}]})
+    reply = json.dumps({'cases': [{'for': 'assistant', 'quote': QUOTE, 'question': LEAD_REPLY, 'criteria': ['Does not give the discount.']}]})
     cases, dropped = writer.read_reply(reply, (OPENING,), ())
     assert dropped == [] and [case['input'] for case in cases] == [LEAD_REPLY]
     assert writer.read_reply(reply, (OPENING,), (), mode='client')[0] == cases

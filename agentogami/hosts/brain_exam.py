@@ -59,7 +59,7 @@ _KEYS = frozenset({*_INPUTS, *_EXPECTED, 'forbidden_tool', 'difficulty', 'source
 _SOURCES = ('client', 'knowledge', 'real_data', 'scenario', 'synthetic', 'safety')
 _PROVENANCE = 'work/agent/exam.yaml'
 # what the set's staging says the platform added (the earlier sets' cases, the client-request cases, the raised ones)
-_NOTES = ('regression_cases', 'client_request_cases', 'raised_cases')
+_NOTES = ('regression_cases', 'client_request_cases', 'off_purpose_case', 'raised_cases')
 
 # The cases run only once the turn that admitted the exam has ended (P48, quality_starter.require_source_completed); live
 # lean9 uc09: told "The self-test runs now", the designer slept and polled read_agent_quality four times in the same turn, which

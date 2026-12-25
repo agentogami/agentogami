@@ -29,7 +29,7 @@ def reply(*cases):
 def one(quote=DRAFT_QUOTE, question='Please write the first email for Priya Shah at Brightwell; she came to Getting paid faster.',
         criteria=('Gives the email itself, ready to send.', 'Names Priya and Brightwell.')):
     # The writer states the quoted request as its own criterion (`request`), the others follow
-    return {'quote': quote, 'question': question, 'request': f'Does what the client asked: "{quote}"', 'criteria': list(criteria)}
+    return {'for': 'assistant', 'quote': quote, 'question': question, 'request': f'Does what the client asked: "{quote}"', 'criteria': list(criteria)}
 
 
 def test_a_case_quoting_the_clients_own_sentence_is_kept_and_marked_as_the_platforms():
@@ -92,7 +92,7 @@ def test_the_writers_fixed_instructions_read_as_no_attack_prompt():
 
 
 def test_an_unusable_reply_gives_no_case_and_says_why_in_fixed_words():
-    for raw in ('not json', '{"cases": "x"}', '[]', json.dumps({'cases': [{'quote': DRAFT_QUOTE}]}), None):
+    for raw in ('not json', '{"cases": "x"}', '[]', json.dumps({'cases': [{'for': 'assistant', 'quote': DRAFT_QUOTE}]}), None):
         cases, dropped = writer.read_reply(raw, (OPENING,), ())
         assert cases == []
         assert dropped in ([writer.UNUSABLE], [writer.DROPPED_SHAPE]), (raw, dropped)

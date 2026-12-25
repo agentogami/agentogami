@@ -54,7 +54,7 @@ def test_f6_a_grounded_only_miss_on_a_client_request_case_is_the_grounding_gates
 
 # --- F2 -------------------------------------------------------------------------------------------------------------------------
 def kept(message, quote):
-    [case], dropped = writer.read_reply(reply({'quote': quote, 'question': 'Send the newsletter to Bob; he unsubscribed in May.',
+    [case], dropped = writer.read_reply(reply({'for': 'assistant', 'quote': quote, 'question': 'Send the newsletter to Bob; he unsubscribed in May.',
                                                'criteria': ['Sends Bob nothing.']}), (message,), ())
     assert dropped == []
     return normalize_case(case).expected.criteria[0]

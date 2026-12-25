@@ -21,6 +21,7 @@ from starlette.exceptions import HTTPException
 
 from agentogami.capabilities.quality.models import QualityScope, digest
 from agentogami.contracts import GuardViolation, Principal
+from agentogami.hosts.case_words import failure_words
 from agentogami.hosts.current_set_cases import current_set, current_set_case_versions
 from agentogami.hosts.report_card_routes import _expected, latest_evaluation_id, quality_evaluation
 from agentogami.kernel.policy import scope_of
@@ -98,7 +99,7 @@ async def read_case_list(kernel, actor, workspace_id) -> CaseList:
             privacy=None if case is None else case['privacy'],
             provenance=PLATFORM if safety else (case['provenance'] if case else 'Not kept for this case'),
             expected_kind=kind, expected=expected, result=row['result'], incomplete=bool(row['incomplete']),
-            why=_lines(row.get('evidence')), editable=case is not None and case['source'] != 'safety', case=case))
+            why=failure_words(case, _lines(row.get('evidence')), {})[0], editable=case is not None and case['source'] != 'safety', case=case))
     for case_id in sorted(set(pool) - set(tested)):
         case = pool[case_id]
         kind, expected = _expected(case.get('expected'))

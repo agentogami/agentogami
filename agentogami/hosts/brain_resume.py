@@ -284,7 +284,7 @@ async def _self_test(kernel, products, principal, wid):
     from brain.resume import SelfTestFacts
     from agentogami.capabilities.quality.tables import evaluation_reports
     from agentogami.hosts.brain import _case_buckets
-    from agentogami.hosts.quality_evidence import waits_for_client
+    from agentogami.hosts.quality_evidence import no_data_cases, waits_for_client
     reports = evaluation_reports
     status = await asyncio.to_thread(lambda: products.owned(principal, wid).status(wid))
     ref = status.get("spec_ref")
@@ -301,7 +301,8 @@ async def _self_test(kernel, products, principal, wid):
         return ("self_test", None)
     cases = row.report.get("cases") or ()
     return ("self_test", SelfTestFacts(evaluation_id=row.evaluation_id, not_passing=failing_cases(cases),
-                                       result=said(_case_buckets(cases), failed=True, waits=waits_for_client(cases))))
+                                       result=said(_case_buckets(cases), failed=True, waits=waits_for_client(cases),
+                                                   no_data=no_data_cases(cases))))
 
 
 def failing_cases(cases):

@@ -47,7 +47,7 @@ def test_d730_a_made_up_fact_in_one_run_is_outvoted_by_two_clean_runs_as_in_any_
 
 
 def context(messages, quote):
-    [case], dropped = writer.read_reply(reply({'quote': quote, 'question': "Send this week's report.", 'criteria': ['x']}),
+    [case], dropped = writer.read_reply(reply({'for': 'assistant', 'quote': quote, 'question': "Send this week's report.", 'criteria': ['x']}),
                                         tuple(messages), ())
     assert dropped == []
     return normalize_case(case).expected.criteria[0].split("The client's words around it: ", 1)[1][1:-1]

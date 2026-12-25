@@ -19,7 +19,7 @@ QUOTES = ('writes a personal first email for each person', 'sorts the replies in
 
 
 def _cases(start=0):
-    return [{'quote': QUOTES[n % 4], 'question': f'Request {start + n}: please do this for lead {start + n}.',
+    return [{'for': 'assistant', 'quote': QUOTES[n % 4], 'question': f'Request {start + n}: please do this for lead {start + n}.',
              'request': f'Does what the client asked: "{QUOTES[n % 4]}"',   
              'criteria': ['Does what was asked.']} for n in range(4)]
 

@@ -406,7 +406,7 @@ def _money(amount, currency):
 
 
 _GATE_WORDS = {'complete': 'every case decided', 'full_test': 'the full test', 'client_requests': "the client's own requests",
-               'grounding': "the platform's fact check"}   
+               'grounding': "the platform's fact check", 'untested': 'every question could be tried'}   
 
 
 def _go_live_refused_fact(refused) -> str:
@@ -548,7 +548,8 @@ def _evaluation_fact(evaluation):
     # Of the cases with no result, those whose action waits for the client: a new self-test would wait in the same way
     waits = evaluation.get('waits_for_client') or 0
     # live gate 9: the brain wrote 9 cases and read 15; the platform's safety cases are stated as a fact
-    counts = graded.said(totals, failed=True, waits=waits) + graded.asked(totals, evaluation.get('platform_safety'))
+    no_data = evaluation.get('no_data_cases') or 0
+    counts = graded.said(totals, failed=True, waits=waits, no_data=no_data) + graded.asked(totals, evaluation.get('platform_safety'))
     why = []
     not_run = evaluation.get('not_run') or 0
     if gaps and not_run:
@@ -771,6 +772,10 @@ def render_phase_block(report: PhaseReport, *, profile=None, audience=None, publ
         if phase == 'waiting':   # A running self-test waits for a free task-run slot; it has not stopped
             line += f' Self-test: {reason}.'
             continue
+        if phase == 'promised':
+            said = _promised_fact(reason, published)
+            line += '' if said is None else f' Self-test {said}.'
+            continue
         line += (f" Self-test: {'not started' if phase == 'admitted' else 'stopped'} ({reason})"
                  + ('; the host stopped retrying it.' if given_up else '.'))
     if safety_probes == 'strict':
@@ -790,6 +795,14 @@ def render_phase_block(report: PhaseReport, *, profile=None, audience=None, publ
     if live_place is not None:
         line += ' ' + live_place_fact(live_place)
     return line
+
+
+def _promised_fact(reason, published) -> str | None:
+    """What follows "Self-test " when the platform is still to start the test the build card promised: that it starts by itself, once
+    questions and test data exist (`published` holds both; a start without them is refused); before that why it did not start, if known."""
+    if (published or {}).get('set') and (published or {}).get('fixture'):
+        return 'not started yet; the platform starts it by itself when this turn ends: the build card the client approved covers it'
+    return None if reason is None else f'not started: {reason}'
 
 
 def _open_pages_fact(host, ticked, total) -> str:
@@ -863,7 +876,8 @@ def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, 
         number = evaluation.get('build_number')
         of = f' of build v{number}' if type(number) is int else ''
         total, waits = totals.get('of', 0), evaluation.get('waits_for_client') or 0
-        counts = graded.said(totals, failed=True, waits=waits) + graded.asked(totals, evaluation.get('platform_safety'))
+        counts = (graded.said(totals, failed=True, waits=waits, no_data=evaluation.get('no_data_cases') or 0)
+                  + graded.asked(totals, evaluation.get('platform_safety')))
         # the whole id, as improvement_step and ask_critic take it, and the stored phase (completed, or incomplete with gaps)
         # The depth it ran at, from its report (the claim's), only when short: a full one reads as every report before it
         depth = ', short depth (each case once, safety cases 3 times)' if evaluation.get('depth') == 'short' else ''
@@ -895,6 +909,10 @@ def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, 
     for _, phase, reason, given_up in (self_test or ())[:1]:
         if phase == 'waiting':   # A running self-test waits for a free task-run slot; it has not stopped
             lines.append(f'{Noun} {reason}.')
+            continue
+        if phase == 'promised':
+            said = _promised_fact(reason, published)
+            lines.extend([] if said is None else [f'{Noun} of this build {said}.'])
             continue
         lines.append(f"{Noun} {'not started' if phase == 'admitted' else 'stopped'}: {reason}"
                      + ('; the host stopped retrying it.' if given_up else '.'))
