@@ -153,8 +153,8 @@ def test_a_self_test_write_reaches_only_the_fake_of_the_clients_api_never_the_li
 
 @pytest.mark.parametrize('change', ['none', 'another-build', 'not-a-connector-write', 'safety-case', 'platform-case', 'expects-pause',
                                     'live-binder', 'world-without-owner', 'another-case-run', 'another-build-approval',
-                                    'closing', 'judge-role'])
-def test_the_self_test_decides_only_its_own_builds_connector_writes_to_the_fake(change):
+                                    'closing', 'judge-role', 'copys-click', 'copy-row-unreadable'])
+def test_the_self_test_decides_only_its_own_builds_connector_writes_to_the_fake(change, monkeypatch):
     """WR1 (manager decision, round 2): the self-test's check, for each thing it must refuse. `none` is the one case it
     decides: this case's run of this build, a connector write, a world whose writes reach only the fake."""
     from types import SimpleNamespace
@@ -191,6 +191,30 @@ def test_the_self_test_decides_only_its_own_builds_connector_writes_to_the_fake(
     operation = SimpleNamespace(run_id=run.run_id, tool=tool.name, tool_version=tool.version, effect=tool.effect)
     approval = SimpleNamespace(requested_by='u1', decided_by=self_test_actor(
         'build-approval-2' if change == 'another-build-approval' else 'build-approval-1'))
+    if change in ('copys-click', 'copy-row-unreadable'):
+        # The test of a copied agent, started by its new owner's click: that click approved a test and no build card, so it decides
+        # nothing, although everything else here would let the card through (as `none` shows).
+        from contextlib import asynccontextmanager
+        from agentogami.contracts import Principal, PrincipalKind
+        from agentogami.hosts import agent_copy_origins
+
+        async def is_copy(session, scope, claim):
+            if change == 'copy-row-unreadable':
+                raise OSError('the row cannot be read')
+            return claim is starter.job.claim
+
+        @asynccontextmanager
+        async def units(scope):
+            yield SimpleNamespace(session=None)
+        monkeypatch.setattr(agent_copy_origins, 'is_copy_claim', is_copy)
+        starter.job.claim.op_id = 'route:eval-run-1'
+        starter.scope, starter.source = None, SimpleNamespace(host=SimpleNamespace(units=units))
+        starter.principal = Principal(client_id='c1', tenant_id='t1', subject_id='u1', kind=PrincipalKind.USER, scopes=())
+        if change == 'copys-click':   # what `decide_for_self_test` asks before it decides a pending card
+            assert run_async(starter._self_test_eligible(approval, operation, run)) is False
+        else:
+            with pytest.raises(OSError):
+                run_async(starter._self_test_eligible(approval, operation, run))
     decided = run_async(starter.self_test_decision(approval, operation, run))
     assert decided is (change == 'none'), change
     if change == 'another-build-approval':   # before deciding, the actor is not checked yet; the decided card is

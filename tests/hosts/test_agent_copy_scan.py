@@ -36,12 +36,17 @@ def test_the_route_module_references_only_the_public_entries():
 
 
 def test_a_copys_click_never_auto_decides_a_card():
-    """§6 `decide_for_self_test`: `_self_test_eligible` refuses a copy's own job first, before anything else it reads (a card therefore waits and the case grades from the pause)."""
+    """§6 `decide_for_self_test`: a copy's own job is refused first in `_stand_in_call`, before anything else it reads (a card therefore waits and the case grades from the
+    pause), and that is the one check a self-test says yes through: a pending or decided card (`_self_test_eligible`) and a call that needs no card (`self_test_word`). What
+    both answer for a copy is tested in test_http_recipe_writes.py (`copys-click`)."""
     tree = ast.parse((ROOT / 'agentogami/hosts/quality_starter.py').read_text(encoding='utf-8'))
-    function = next(node for node in ast.walk(tree) if isinstance(node, ast.AsyncFunctionDef) and node.name == '_self_test_eligible')
-    first_test = next(node for node in function.body if isinstance(node, ast.If))
-    assert 'await' in ast.dump(first_test.test) or 'Await' in ast.dump(first_test.test)
-    assert '_copy_claim' in ast.dump(first_test.test)
+    functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.AsyncFunctionDef)}
+    first_test = next(node for node in functions['_stand_in_call'].body if isinstance(node, ast.If))
+    assert ast.unparse(first_test) == 'if await self._copy_claim():\n    return False'
+    answers = [ast.unparse(node.value) for node in ast.walk(functions['_self_test_eligible']) if isinstance(node, ast.Return)]
+    assert sorted(answers) == ['False', 'await self._stand_in_call(operation, run)'], 'a card has no other way to a yes'
+    yes = [ast.unparse(node.value) for node in ast.walk(functions['self_test_word']) if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == 'stands_in']
+    assert sorted(yes) == ['False', 'not self.platform_case and await self._stand_in_call(call, run)'], 'nor has a call without a card'
 
 
 def test_the_core_is_called_only_by_the_owner_copy_and_by_acceptance():
