@@ -198,6 +198,11 @@ class NextReads:
         self.flow, self.golive, self.kernel = flow, golive, kernel
 
     async def read(self, actor, wid) -> AgentNext:
+        from agentogami.kernel.runtime.workspace_reads import one_page_read
+        with one_page_read():
+            return await self._read_parts(actor, wid)
+
+    async def _read_parts(self, actor, wid) -> AgentNext:
         await self.flow.evaluation._human(actor, wid)   # the current human owner of THIS workspace, or GuardViolation
         card = await self.flow.review(actor, wid)
         version = await asyncio.to_thread(self._version, actor, wid) if card.spec is not None else None

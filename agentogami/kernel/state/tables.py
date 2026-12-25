@@ -30,7 +30,9 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    and_,
     func,
+    literal_column,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -166,6 +168,11 @@ runs = Table(
 
 # migration 0068: the operator's Overview page reads a whole client's runs, calls and day rows by time (`hosts/admin_overview.py`).
 Index("ix_runs_client_created", runs.c.client_id, runs.c.created_at)
+# migration 0073: the runs of one conversation, and the children of a run or of a tree. Few runs have a parent, so those two stay almost
+# empty and a root run's write does not touch them; a query must say `parent_run_id IS NOT NULL` (or name the parent) to be answered by them.
+Index("ix_runs_session", runs.c.client_id, runs.c.tenant_id, runs.c.session_id)
+Index("ix_runs_child_root", runs.c.client_id, runs.c.tenant_id, runs.c.root_run_id, postgresql_where=runs.c.parent_run_id.is_not(None))
+Index("ix_runs_child_parent", runs.c.client_id, runs.c.tenant_id, runs.c.parent_run_id, postgresql_where=runs.c.parent_run_id.is_not(None))
 
 run_segments = Table(
     "run_segments",
@@ -430,6 +437,14 @@ outbox_events = Table(
     _created_at(),
     PrimaryKeyConstraint("event_id", name="pk_outbox_events"),
 )
+
+# The workspace a run's admission names. Its keys are written into the statement, not bound, so that a query asks for exactly the
+# expression the index below holds (SQLAlchemy's own `payload["workspace"]["workspace_id"]` is another expression to Postgres).
+admitted_workspace_id = (outbox_events.c.payload.op("->", return_type=JSONB)(literal_column("'workspace'"))
+                         .op("->>", return_type=Text)(literal_column("'workspace_id'")))
+# migration 0073: the admissions that name a workspace, by it; the other event types, and admissions without one, are not in it.
+Index("ix_outbox_events_admitted_workspace", outbox_events.c.client_id, outbox_events.c.tenant_id, admitted_workspace_id,
+      postgresql_where=and_(outbox_events.c.type == "run.admitted", admitted_workspace_id.is_not(None)))
 
 # migration 0068 (the Overview page): the settlement events of a whole client by time; the other event types are never read there.
 Index("ix_outbox_events_settled_created", outbox_events.c.client_id, outbox_events.c.created_at,

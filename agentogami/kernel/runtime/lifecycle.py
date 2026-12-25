@@ -1967,12 +1967,12 @@ class Runtime:
 
     async def _tree(self, uow: SqlUnitOfWork, run: Run) -> list[str]:
         """The run and every run under it (its children, theirs, ...), in `run_id` order: read, unlocked, from the
-        runs of its tree (`root_run_id`) in the unit's client and tenant, linked by `parent_run_id`."""
+        children of its tree (`root_run_id`) in the unit's client and tenant, linked by `parent_run_id`."""
         runs = tables.runs
         rows = (await uow.session.execute(
             select(runs.c.run_id, runs.c.parent_run_id).where(
                 runs.c.client_id == uow.scope.client_id, runs.c.tenant_id == uow.scope.tenant_id,
-                runs.c.root_run_id == run.root_run_id,
+                runs.c.root_run_id == run.root_run_id, runs.c.parent_run_id.is_not(None),
             )
         )).all()
         children: dict[str, list[str]] = {}
