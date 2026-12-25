@@ -1709,28 +1709,25 @@ class QualityCaseStarter:
                 # one exempt `runtime.execute` below (the single-writer law allows exactly one such site).
                 helper = bool(getattr(case, 'turn_runs', None)) and lease.run_id not in case.turn_runs
                 try:
-                    # Making or reattaching the world takes the client's task-controls lock in several short units. One
-                    # refused busy wrote nothing (and a world left half made is dropped before the refusal is raised), so
-                    # the step runs again: before, one such refusal ended the run and cost the question its result.
                     if helper:
-                        await busy_retried(lambda: case.world.continue_world(lease, case.record))
+                        await case.world.continue_world(lease, case.record)
                     elif case._resuming:
                         # WR1: the same run after the self-test decided its card: the world it paused in is reattached
                         # (test_world._prepare_serial), and `before` stays the snapshot taken before the first turn acted
                         case._resuming = False
-                        case.record = await busy_retried(lambda: case.world.prepare(
-                            lease, version_id=case.request.fixture_version, sha256=case.request.fixture_sha256)
-                            if case._turn == 0 else case.world.continue_world(lease, case.record))
+                        case.record = (await case.world.prepare(lease, version_id=case.request.fixture_version,
+                            sha256=case.request.fixture_sha256) if case._turn == 0
+                            else await case.world.continue_world(lease, case.record))
                     elif case._turn == 0:
-                        case.record = await busy_retried(lambda: case.world.prepare(lease,
-                            version_id=case.request.fixture_version, sha256=case.request.fixture_sha256))
+                        case.record = await case.world.prepare(lease,version_id=case.request.fixture_version,
+                            sha256=case.request.fixture_sha256)
                         # 98-C C2: `before` on the ready world, before the FIRST turn can act.
                         # A refused snapshot is recorded (graded invalid); the run still
                         # executes so it ends terminal and quiescent.
                         case.before, case.state_error = await take_snapshots(case)
                     else:
                         # The same scratch world serves the next turn of the same session.
-                        case.record = await busy_retried(lambda: case.world.continue_world(lease, case.record))
+                        case.record = await case.world.continue_world(lease, case.record)
                     await case.target.runtime.execute(lease)
                 except BaseException as exc:
                     if not helper:
