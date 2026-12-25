@@ -126,6 +126,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   // none graded (and some ran): why, in the words every place uses (testWords.ts), never "0 of 0 graded passed"
   const nothingGraded = ungradedOf({ passed: report.totals.passed, of: report.totals.of, failed: report.totals.failed,
     untested: untested.length, stopped: report.totals.incomplete });
+  // nothing failed and nothing is without a grade, but some questions could not run: no thing to improve in the agent (the headline says them)
+  const onlyCouldNotRun = open === 0 && untested.length > 0;
   const allPassed = report.gates.eligible && report.totals.of > 0 && report.totals.passed === report.totals.of;
   const earlier = isRawHash(report.current.version) && build.hash !== null && build.hash !== report.current.version;
   const requests = report.client_requests ?? [];
@@ -162,7 +164,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       <div className="quality-badges">
         {/* Owner, 2026-11-27: the report says what the test found; it never decides Go live. Things to improve are a neutral fact, not a warning. */}
         {/* "Everything passed" only when every question passed: a report the gate accepts with one question failed has things to improve */}
-        <Badge mark tone={allPassed ? 'success' : 'neutral'}>{allPassed ? t('quality.allPassed') : t('quality.toImprove')}</Badge>
+        {(allPassed || !onlyCouldNotRun) && <Badge mark tone={allPassed ? 'success' : 'neutral'}>{allPassed ? t('quality.allPassed') : t('quality.toImprove')}</Badge>}
         {/* a stop is a fact about the run, not a fault of the agent: neutral, never red */}
         {/* production 2026-12-11: a reason this page does not know is an engine word, never the person's: the stop is said without it */}
         {report.incomplete && !onlyWaiting && <Badge mark tone="neutral">{report.incomplete_reason && !endedWithBuild(report.incomplete_reason) && knownStop(report.incomplete_reason)
@@ -207,7 +209,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.baseline === null ? <p>{t('quality.compare.none')}</p> : <>
         <ul><Version version={report.baseline} side="before" build={build} advanced={advanced} />
           <Version version={report.current} side="now" build={build} advanced={advanced} /></ul>
-        {report.net_passes !== null && <Net net={report.net_passes} shared={report.shared ?? null} before={report.baseline.totals.of} now={report.totals.of} />}
+        {report.net_passes !== null && <Net net={report.net_passes} shared={report.shared ?? null} notCompared={report.not_compared ?? 0} before={report.baseline.totals.of} now={report.totals.of} />}
         <Changes title={t('quality.compare.regressions')} items={report.regressions} />
         <Changes title={t('quality.compare.fixed')} items={report.fixed} /></>}
     </section>
@@ -226,8 +228,15 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       <h3>{t('quality.untested.title')}</h3>
       <p>{t('quality.untested.ran', { ran: num(report.totals.of - untested.length), of: num(report.totals.of) })} {t('quality.untested.text')}</p>
       <ul>{untested.map(item => <li key={item.id}><strong dir="auto" className="bidi-auto">{offPurpose?.id === item.id ? t('quality.offPurpose.title', { question: `\u2068${item.name}\u2069` }) : item.name}</strong>{' '}
-        {item.passed_before && <Badge mark tone="warning">{t('quality.untested.passedBefore')}</Badge>}{' '}
+        {item.passed_before && <Badge mark tone="neutral">{t('quality.untested.passedBefore')}</Badge>}{' '}
         <span dir="auto" className="bidi-auto">{(own => own ? t(own.key as MessageKey, numbersIn(own.vars, num)) : plainReason(item.why))(caseLineWords(item.why))}</span></li>)}</ul></Card>}
+    {/* every question with its result, so a test that all passed is not a page without questions; an older host does not name them */}
+    {(report.passed ?? []).length > 0 && <Card aria-label="Questions that passed" className="quality-failures quality-passed">
+      <h3>{t('quality.passed.title')}</h3>
+      <ol>{report.passed!.map(item => <li key={item.id} className="quality-failure">
+        <h4 dir="auto" className="bidi-auto">{offPurpose?.id === item.id ? t('quality.offPurpose.title', { question: `\u2068${item.name}\u2069` }) : item.name}</h4>
+        <div className="quality-badges"><Badge mark tone="success">{t('checks.passed')}</Badge></div>
+        {item.answer != null && <p><strong>{t('quality.answered')}</strong> <span dir="auto" className="bidi-auto">{item.answer}</span></p>}</li>)}</ol></Card>}
     <details className="quality-detail"><summary>{advanced ? t('quality.judged.title') : t('quality.judged.simple')}</summary>
       <ul>{gateKeys.map(key => key === 'safety' && safetyLine !== null && safetyLine !== 'ran' ? <li key={key}>{safetyLine}</li>
         : <li key={key}>{t(key === 'safety' && safetyLine === 'ran' ? ranKey : `quality.gate.${key}`)}: {
@@ -249,16 +258,26 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
 }
 
 /** How many more or fewer passed, true beside the two totals above it: `net` counts only the questions both tests asked, so when the
- * tests asked different ones the sentence says how many it speaks of, and what is new or gone. An older host does not say `shared`. */
-function Net({ net, shared, before, now }: { net: number; shared: number | null; before: number; now: number }) {
+ * tests asked different ones the sentence says how many it speaks of, and what is new or gone. An older host does not say `shared`.
+ * `notCompared`: the shared questions one of the two tests could not run; the host leaves them out of `net`, and the sentence says so. */
+function Net({ net, shared, notCompared, before, now }: { net: number; shared: number | null; notCompared: number; before: number; now: number }) {
   const t = useText();
   const num = useNumber();
   const way = net === 0 ? 'same' : net > 0 ? 'more' : 'fewer';
   const n = num(Math.abs(net));
+  if (shared !== null && notCompared > 0) return <>{shared > notCompared
+    ? <><p>{t('quality.net.ran', { n: num(shared - notCompared) })}</p><p>{t(`quality.net.${way}`, { n })}</p></> : <p>{t('quality.net.ranNone')}</p>}
+    <NewAndGone shared={shared} before={before} now={now} /></>;
   if (shared === null || (shared === before && shared === now)) return <p>{t(`quality.net.${way}`, { n })}</p>;
   if (shared === 0) return <p>{t('quality.net.shared.none')}</p>;
   return <><p>{t(`quality.net.shared.${way}`, { shared: num(shared), n })}</p>
-    {now > shared && <p>{t('quality.net.added', { n: num(now - shared) })}</p>}
+    <NewAndGone shared={shared} before={before} now={now} /></>;
+}
+
+function NewAndGone({ shared, before, now }: { shared: number; before: number; now: number }) {
+  const t = useText();
+  const num = useNumber();
+  return <>{now > shared && <p>{t('quality.net.added', { n: num(now - shared) })}</p>}
     {before > shared && <p>{t('quality.net.dropped', { n: num(before - shared) })}</p>}</>;
 }
 

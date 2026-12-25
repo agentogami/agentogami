@@ -184,6 +184,7 @@
   "run.step.inputPreview": "پیش‌نمایش ورودی",
   "run.step.resultPreview": "پیش‌نمایش نتیجه",
   "selftest.running": "در حال آزمایش دستیار شما: {done} از {total} مورد",
+  "selftest.checking": "در حال آزمایش دستیار شما: همهٔ پرسش‌ها پرسیده شدند. اکنون پاسخ‌ها بررسی می‌شوند.",
   "selftest.runningName": "در حال آزمایش دستیار شما",
   "run.time.s": "{n} ثانیه",
   "run.time.ms": "{m} دقیقه و {s} ثانیه",

@@ -152,6 +152,8 @@
   "buildcard.retires": "Test questions it retires",
   "buildcard.retires.lead": "This build retires {n} test questions that no longer fit the new design. Your approval covers them too.",
   "buildcard.retires.lead.one": "This build retires 1 test question that no longer fits the new design. Your approval covers it too.",
+  "buildcard.retires.leadAny": "Test questions this build retires: {n}. Your approval covers this too.",
+  "buildcard.retires.blank": "It leaves a blank to fill in, so no answer could pass it.",
   "buildcard.retires.from": "From your words: “{quote}”",
   "buildcard.changes": "What this build changes",
   "buildcard.changes.help": "Compared with the build you approved before. Open a part to read each line it adds or removes.",

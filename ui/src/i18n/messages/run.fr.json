@@ -184,6 +184,7 @@
   "run.step.inputPreview": "Aperçu de l’entrée",
   "run.step.resultPreview": "Aperçu du résultat",
   "selftest.running": "Test de votre agent : {done} cas sur {total}",
+  "selftest.checking": "Test de votre agent : toutes les questions ont été posées. Les réponses sont en cours de vérification.",
   "selftest.runningName": "Test de votre agent",
   "run.time.s": "{n} s",
   "run.time.ms": "{m} min {s} s",

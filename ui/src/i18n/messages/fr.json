@@ -152,6 +152,8 @@
   "buildcard.retires": "Questions de test qu’elle retire",
   "buildcard.retires.lead": "Cette version retire {n} questions de test qui ne correspondent plus à la nouvelle conception. Votre approbation les couvre aussi.",
   "buildcard.retires.lead.one": "Cette version retire 1 question de test qui ne correspond plus à la nouvelle conception. Votre approbation la couvre aussi.",
+  "buildcard.retires.leadAny": "Questions de test retirées par cette version : {n}. Votre approbation le couvre aussi.",
+  "buildcard.retires.blank": "Elle laisse un blanc à remplir : aucune réponse ne pouvait la réussir.",
   "buildcard.retires.from": "D’après vos mots : « {quote} »",
   "buildcard.changes": "Ce que cette construction change",
   "buildcard.changes.help": "Par rapport à la construction que vous avez approuvée avant. Ouvrez une partie pour lire chaque ligne ajoutée ou retirée.",

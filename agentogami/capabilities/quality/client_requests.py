@@ -48,8 +48,9 @@ MATERIAL_RULE = ("A question holds every row, reply or text it asks about, writt
 # Said as a rule only, it did not hold: an owner's questions to the Brain about their conversation came back as a visitor's. Each case
 # says whom the words are for, and code keeps only the assistant's (`read_reply`).
 DESIGNER_RULE = ('In messages the client speaks to the one who builds the assistant. for says whose job the quoted words are: "assistant" '
-                 "for what the client says the assistant must do or answer for the people it serves; \"builder\" for what the client asks or "
-                 "tells the builder: a question about this conversation, the design, the assistant's name or a connection, or a request to "
+                 "for what the client says the assistant must do or answer for the people it serves, and for an answer of the assistant they "
+                 "call wrong, also when they ask the builder to repair it (question is then what that person asked, with the value the client "
+                 "names); \"builder\" for what the client asks or tells the builder: a question about this conversation, the design, the assistant's name or a connection, or a request to "
                  "read, upload, build, test, publish or show something. Only the assistant's words make a case.")
 # A client told the builder how an action runs, and the same sentence came back as a visitor's message, which no answer could pass:
 # nothing here said who types the question. The sentence repeated is dropped by code (`_same_words`)
@@ -123,6 +124,11 @@ def blank_in(text) -> str | None:
     return found.group(0) if found else None
 
 
+def case_blank(case) -> str | None:
+    """The first blank a test case asks with, in its question or in one of its turns, or None."""
+    return next(filter(None, map(blank_in, (case.get('input'), *(case.get('turns') or ())))), None)
+
+
 def _flat(text) -> str:
     return ' '.join(str(text).split())
 
@@ -174,6 +180,11 @@ def read_count(messages) -> int:
             return count
         used += len(text)
     return len(messages)
+
+
+def says(message, quote) -> bool:
+    """Whether `message` holds `quote` in one of its sentences (whitespace aside), as a kept case's quote does."""
+    return any(quote in _flat(sentence) for sentence in _SENTENCES.split(str(message or '')))
 
 
 def quotable(messages, documents=()) -> bool:

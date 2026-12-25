@@ -11,7 +11,7 @@ admitted under that approval, the platform starts it there: a host-made run (no 
 `unclassified`), whose body is `QualityEvaluation.admit_promised`. That is the admission every self-test shares, so its budget, its
 set and world, the one-open-test rule and every named refusal are the same; the client's unchanged set and world are carried to the
 build first, as `eval_run` carries them. The run's request key names the approval, so a replay, a second worker or a restart starts
-it once. A message the client sent after the build does not take the promise back; a stop of the turn that built does.
+it once. The questions are brought up to date first (hosts/set_renewal.py), outside that run. A message the client sent after the build does not take the promise back; a stop of the turn that built does.
 
 **When it cannot start.** The host-made run ends with the reason in plain words. The reason is stated on the status line and on the
 Tests page (`not_started`), and the Brain gets one turn of the platform (`UNTESTED_INPUT`), in which it can make the missing test
@@ -209,15 +209,19 @@ async def outlook(kernel, principal, wid) -> tuple:
 
 # ---- the scanner's step ----------------------------------------------------------------------------------------------------------
 
-async def start_due(kernel, products, refused, *, now=None) -> list[str]:
+async def start_due(kernel, products, refused, renewals=None, *, now=None) -> list[str]:
     """One pass: the promised self-test, or the Brain's turn on its refusal, for each recent build that is due. Returns the run ids it
     started. `refused` ({approval_id: reason}) keeps, on this process, why the host's start gate admitted no run at all: there is no
-    run to hold it, and the next pass asks the gate again. One build's failure never stops the pass."""
+    run to hold it, and the next pass asks the gate again. `renewals` holds the renewal of each build's test questions
+    (`set_renewal.renewed`), which comes before its start. One build's failure never stops the pass."""
     from agentogami.hosts.improve_after_build import recent_builds
-    started = []
-    for build in (await recent_builds(kernel, now or datetime.now(timezone.utc))).values():
+    started, renewals = [], {} if renewals is None else renewals
+    recent = list((await recent_builds(kernel, now or datetime.now(timezone.utc))).values())
+    for approval_id in [key for key, task in renewals.items() if task.done() and key not in {build['approval_id'] for build in recent}]:
+        del renewals[approval_id]
+    for build in recent:
         try:
-            run_id = await _one(kernel, products, build, refused)
+            run_id = await _one(kernel, products, build, refused, renewals)
         except Exception:   # noqa: BLE001 - one build's failure never stops the pass; the next pass decides again
             log.warning('promised self-test: approval %s not started', build['approval_id'], exc_info=True)
             continue
@@ -226,7 +230,7 @@ async def start_due(kernel, products, refused, *, now=None) -> list[str]:
     return started
 
 
-async def _one(kernel, products, build, refused):
+async def _one(kernel, products, build, refused, renewals):
     from agentogami.contracts import TERMINAL_RUN_STATUSES, Conflict, ConflictKind
     from agentogami.hosts.quality_authority import may_evaluate
     from agentogami.hosts.workspace_sessions import owned_workspace
@@ -260,6 +264,9 @@ async def _one(kernel, products, build, refused):
     workspace = await owned_workspace(products, kernel.host.units, principal, session)
     if workspace is None:
         return None
+    from agentogami.hosts.set_renewal import renewed
+    if step == 'start' and not await renewed(kernel, products, principal, wid, approval_id, renewals):
+        return None      # the case writer still reads the client's words: the next pass starts the test
     try:
         if step == 'start':
             run_id = await _start(kernel, principal, session, wid, workspace, approval_id, _keys(approval_id)[len(tries)])

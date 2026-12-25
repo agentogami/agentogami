@@ -1206,7 +1206,7 @@ async def open_kernel(
                 # The independent case writer a staged set gets its cases from the client's own words from (the same source
                 # kernel with tasks: its one request runs under the committed build's improvement task)
                 from agentogami.hosts.quality_client_requests import ClientRequestWriter
-                quality.client_requests = ClientRequestWriter(kernel, products)
+                quality.client_requests = evaluations.client_requests = ClientRequestWriter(kernel, products)
                 quality.gate_now = _gate_now(kernel, products, authority)   # The retire tool's result states the gate
                 quality.sample_world_of = _sample_world_of(kernel, products)   # stage_quality_fixture's sample_world
         yield kernel

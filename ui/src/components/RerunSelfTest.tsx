@@ -17,7 +17,7 @@ const IDLE_POLL_MS = 15_000;          // NET-NEW: how often the review read is a
 const HIDE_AFTER_START_MS = 10_000;   // NET-NEW: after a start is accepted the button stays away while the running state reaches the page
 
 /** The Quality tab's "Run the self-test again" (only the client's own press runs a finished self-test of the same build again). Shown when
- * the tab has a report and no self-test is running (the live count's read, and the host's own "retrying" state). A press posts a request id that
+ * the tab has a report and no self-test is running (the live count's read, and the host's own "retrying" state) or about to start by itself. A press posts a request id that
  * is kept while the outcome is unknown (a transport failure or a 5xx), so a retry of the same press answers the same evaluation; a definite refusal (4xx)
  * ends that press, the next one has a new id, and the refusal is shown as the host wrote it. */
 export function RerunSelfTest({ workspaceId, view, variant = 'primary' }: { workspaceId: string; view: QualityView;
@@ -47,7 +47,7 @@ export function RerunSelfTest({ workspaceId, view, variant = 'primary' }: { work
     return () => clearTimeout(timer);
   }, [started]);
   const report = view.report;
-  showing.current = Boolean(report && !review.data?.self_test && !view.self_test?.retrying && !started);
+  showing.current = Boolean(report && !review.data?.self_test && !view.self_test?.retrying && !view.self_test_due && !started);
   if (!report || !showing.current) return null;
 
   async function press() {

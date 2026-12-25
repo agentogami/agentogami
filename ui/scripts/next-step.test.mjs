@@ -208,6 +208,15 @@ test('a built version with no test set is never "being tested"; while the design
   assert.deepEqual(nextStep({ ...base, built: running }).exists.map(item => item.key), ['strip.fact.builtN', 'strip.fact.testingBare'], 'a running self-test is being tested');
 });
 
+test('a self-test the platform is about to start is said to be starting, never "not tested yet"; once every question was asked, the answers are being checked', () => {
+  const facts = (test, over = {}) => nextStep({ ...base, built: built({ test: { ...test0, ...test } }), ...over }).exists.map(item => item.key);
+  assert.deepEqual(facts({ due: true }), ['strip.fact.builtN', 'strip.fact.testStarting']);
+  assert.deepEqual(facts({ due: false }), ['strip.fact.builtN', 'strip.fact.notTested'], 'no test was promised, or it could not start');
+  assert.deepEqual(facts({ state: 'passed', passed: 3, of: 3, due: true }), ['strip.fact.builtN', 'strip.fact.tests'], 'a finished test keeps its result');
+  assert.deepEqual(facts({ state: 'running', done: 20, total: 21 }), ['strip.fact.builtN', 'strip.fact.testing']);
+  assert.deepEqual(facts({ state: 'running', done: 21, total: 21 }), ['strip.fact.builtN', 'strip.fact.testChecking']);
+});
+
 test('a live agent stopped at its day limit says so before anything else of the live agent, and offers words for the designer', () => {
   const live = { built: built({ clicked: true, canGoLive: false }), live: serving(), conversations: 41 };
   const dayLimit = { amount: 'USD 5.00', at: '14:05' };

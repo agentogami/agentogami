@@ -105,6 +105,12 @@ class KernelLearnFacts:
                            and (e.get('payload') or {}).get('path') == 'lessons-learned.md')
         return await asyncio.to_thread(count)
 
+    async def test_due(self, actor, wid):
+        """Whether the platform will start the self-test the committed build's card promised, and nothing has refused it so far."""
+        from agentogami.hosts.promised_test import outlook
+        reason, due = await outlook(self.kernel, actor, wid)
+        return due and reason is None
+
     async def reaches(self, actor, wid):
         """What the committed build can reach (`build_checks.reached`)."""
         from agentogami.hosts.build_checks import reached

@@ -126,29 +126,73 @@ def test_an_unmarked_invalid_case_still_counts_against_the_agent(evidence):
     assert report['gates']['raw']['overall'] is False and report['gates']['raw']['untested'] is True   # 3 of 5
 
 
-def test_a_case_that_passed_before_and_could_not_run_now_is_still_a_regression():
-    """Review 1 (4): it leaves `regressions` unmet (waivable), is listed as passed before, and reaches the comparison."""
+def test_a_case_that_passed_before_and_could_not_run_now_is_no_regression():
+    """The page says of it "this says nothing against your agent", so the comparison says nothing against it either: it is the
+    `untested` gate's alone (accepted by name), and listed with the word that it passed before."""
     mod, manifest, mine, current = b00(untested=0, failed=0, passed=5)
     now = with_grade(current, mine[0], result='invalid', evidence=(GAP,), could_not_run=True)
     report = mod.build_report(manifest, mine, now, baseline=current)
-    assert report['regressions'] == [digest(mine[0])] and report['gates']['raw']['regressions'] is False
+    assert report['regressions'] == [] and report['gates']['raw']['regressions'] is True
+    assert report['comparison']['net_passes'] == 0
     assert report['gates']['raw']['untested'] is False
     assert report['untested']['cases'][0]['passed_before'] is True
     from agentogami.hosts.brain_designer import acceptable_gates
-    assert acceptable_gates({'complete': True, **report['gates']['raw']}, False) == ['regressions', 'untested']
+    assert acceptable_gates({'complete': True, **report['gates']['raw']}, False) == ['untested']
 
 
-def test_the_roll_up_keeps_a_regression_that_could_not_run_now():
+@pytest.mark.parametrize('stored_as_before', [False, True])
+def test_the_roll_up_does_not_call_it_a_regression_nor_count_it_as_a_lost_pass(stored_as_before):
+    """Also of a report stored when such a case was still listed under its regressions."""
     from test_quality_reporting import TARGET
     mod, manifest, mine, current = b00(untested=0, failed=0, passed=5)
     before = evaluation(manifest, tuple(mine) + tuple(item.case for item in manifest.safety),
                         target=TARGET.model_copy(update={'version': 'baseline', 'spec_hash': 'old'}))
     now = with_grade(current, mine[0], result='invalid', evidence=(GAP,), could_not_run=True)
+    body = mod.build_report(manifest, mine, now)
+    if stored_as_before:
+        body = {**body, 'regressions': [digest(mine[0])]}
+    card = mod.rollup(sealed(body, 'eval-2'), sealed(mod.build_report(manifest, mine, before), 'eval-1'), baseline_expected=True)
+    assert card['regressions'] == [] and card['gates']['raw']['regressions'] is True
+    assert card['comparison']['regressions'] == 0 and card['comparison']['net_passes'] == 0
+    assert card['comparison']['not_run'] == 1, 'the page says how many of the questions in both tests are not compared'
+    assert card['gates']['raw']['untested'] is False and card['untested']['cases'][0]['passed_before'] is True
+
+
+def _earlier(manifest, mine):
+    """The evaluation of the version before, on the same questions: all passed."""
+    from test_quality_reporting import TARGET
+    return evaluation(manifest, tuple(mine) + tuple(item.case for item in manifest.safety),
+                      target=TARGET.model_copy(update={'version': 'baseline', 'spec_hash': 'old'}))
+
+
+def test_a_real_failure_beside_it_is_still_a_regression():
+    mod, manifest, mine, current = b00(untested=0, failed=0, passed=5)
+    now = with_grade(with_grade(current, mine[0], result='invalid', evidence=(GAP,), could_not_run=True), mine[1], result='failed')
     card = mod.rollup(sealed(mod.build_report(manifest, mine, now), 'eval-2'),
+                      sealed(mod.build_report(manifest, mine, _earlier(manifest, mine)), 'eval-1'), baseline_expected=True)
+    assert [row['id'] for row in card['regressions']] == [digest(mine[1])] and card['comparison']['net_passes'] == -1
+
+
+def test_a_question_that_could_not_run_before_and_passes_now_is_not_called_fixed():
+    mod, manifest, mine, current = b00(untested=0, failed=0, passed=5)
+    before = with_grade(_earlier(manifest, mine), mine[0], result='invalid', evidence=(GAP,), could_not_run=True)
+    card = mod.rollup(sealed(mod.build_report(manifest, mine, current), 'eval-2'),
                       sealed(mod.build_report(manifest, mine, before), 'eval-1'), baseline_expected=True)
-    assert card['gates']['raw']['regressions'] is False
-    assert [row['id'] for row in card['regressions']] == [digest(mine[0])]
-    assert card['untested']['cases'][0]['passed_before'] is True
+    assert card['fixed'] == [] and card['comparison']['net_passes'] == 0 and card['comparison']['not_run'] == 1
+
+
+def test_attack_an_improved_version_is_not_kept_when_a_question_that_passed_stops_running():
+    """The improvement loop keeps a candidate only when it breaks nothing. One that fixes a question and makes another, which
+    passed, impossible to run is not kept: leaving that question out of the comparison the person reads must not open this."""
+    from agentogami.capabilities.quality.improvement import judge, pins_of
+    mod, manifest, mine, current = b00(untested=0, failed=0, passed=5)
+    before = with_grade(with_grade(_earlier(manifest, mine), mine[1], result='failed'), mine[2], result='failed')
+    now = with_grade(current, mine[0], result='invalid', evidence=(GAP,), could_not_run=True)
+    card = {**mod.rollup(sealed(mod.build_report(manifest, mine, now), 'eval-2'),
+                         sealed(mod.build_report(manifest, mine, before), 'eval-1'), baseline_expected=True), 'candidate_id': 'c' * 64}
+    assert card['comparison']['regressions'] == 0 and card['comparison']['net_passes'] == 2
+    verdict = judge(card, pins_of(card), 0)
+    assert verdict.kept is False and verdict.reason == 'breaks_passing_case'
 
 
 def _set_report(numbers, version, evaluation_id, *, could_not_run=(), world=None):
@@ -169,16 +213,16 @@ def _set_report(numbers, version, evaluation_id, *, could_not_run=(), world=None
 
 
 @pytest.mark.parametrize('world', [None, 'd' * 64])
-def test_a_shared_case_that_passed_before_and_could_not_run_now_is_a_regression_across_case_sets(world):
-    """Review 2 (2): the usual path (the set is restaged at every rebuild, so the baseline is another case set; shared cases match
-    by their content digest). A shared case that passed before and could not run now is a regression, waivable, also in another
-    test world: "could not run" is the platform's structural mark, not a single-sample flip."""
+def test_a_shared_case_that_passed_before_and_could_not_run_now_is_no_regression_across_case_sets(world):
+    """The usual path (the set is restaged at every rebuild, so the baseline is another case set; shared cases match by their
+    content digest): the same rule, also in another test world."""
     before = _set_report((1, 2, 3, 4), 'v1', 'old')
     now = _set_report((3, 4, 5, 6), 'v2', 'new', could_not_run=(4,), world=world)
     view = reports().rollup(now, before, allow_shared=True)
-    assert [(item['name'], item['before'], item['after']) for item in view['regressions']] == [('Question 4?', 'passed', 'invalid')]
-    assert view['comparison']['regressions'] == 1
-    assert view['gates']['raw']['regressions'] is False and view['gates']['raw']['untested'] is False
+    assert view['regressions'] == [] and view['comparison']['regressions'] == 0
+    assert view['comparison']['net_passes'] == 0 and view['comparison']['not_run'] == 1
+    assert len(view['comparison']['shared']) > 2, 'it is still said to be in both tests'
+    assert view['gates']['raw']['regressions'] is True and view['gates']['raw']['untested'] is False
     assert view['untested']['cases'][0]['passed_before'] is True
     # a new case that could not run has nothing to lose: no regression
     clean = reports().rollup(_set_report((3, 4, 5, 6), 'v2', 'new2', could_not_run=(5,)), before, allow_shared=True)

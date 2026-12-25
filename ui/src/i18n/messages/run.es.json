@@ -184,6 +184,7 @@
   "run.step.inputPreview": "Vista previa de la entrada",
   "run.step.resultPreview": "Vista previa del resultado",
   "selftest.running": "Probando tu agente: {done} de {total} casos",
+  "selftest.checking": "Probando tu agente: ya se hicieron todas las preguntas. Ahora se revisan las respuestas.",
   "selftest.runningName": "Probando tu agente",
   "run.time.s": "{n} s",
   "run.time.ms": "{m} min {s} s",

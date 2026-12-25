@@ -2097,6 +2097,19 @@ test('the build card lists the test questions it retires, with the words of thos
   await expect(page.getByLabel('Test questions it retires')).toHaveCount(0);
 });
 
+test('the build card says why it retires a question with a blank in it', async ({ page }, info) => {
+  const retires = [{ question: 'Is the [item] in stock?', quote: '', blank: true }, { question: 'Delete task 12.', quote: 'Deleting I want to confirm each one myself.' }];
+  await openBuild(page, { retires });
+  const list = page.getByLabel('Approval request').getByLabel('Test questions it retires');
+  await expect(list).toContainText('Test questions this build retires: 2. Your approval covers this too.');   // they are not all about the new design
+  await expect(list.getByRole('listitem')).toHaveText(['Is the [item] in stock? It leaves a blank to fill in, so no answer could pass it.',
+    'Delete task 12. From your words: “Deleting I want to confirm each one myself.”']);
+  await page.screenshot({ path: info.outputPath('build-card-retires-blank-en.png'), fullPage: true });
+  await openBuild(page, { retires: retires.slice(0, 1) }, '&lang=fa');
+  await expect(page.getByLabel('پرسش‌های آزمایشی که کنار گذاشته می‌شوند')).toContainText('جایی خالی برای پر کردن دارد، پس هیچ پاسخی نمی‌توانست قبول شود.');
+  await page.screenshot({ path: info.outputPath('build-card-retires-blank-fa.png'), fullPage: true });
+});
+
 test(' /  the build card says what the designer assumed and how the agent reads its documents, in English and Persian', async ({ page }, info) => {
   await openBuild(page, { knowledge_sources: ['Campaign rules.md', 'Email playbook.md'], pinned_knowledge: ['Campaign rules.md', 'Email playbook.md'],
     knowledge_search: { reason: 'default' },
