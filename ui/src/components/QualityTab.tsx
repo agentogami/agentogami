@@ -16,6 +16,7 @@ import { money } from './money';
 import { withParts } from './ui/withParts';
 import { ClientRequestLines } from './ClientRequestLines';
 import { RequestTestLines } from './RequestTestLines';
+import { StreamingMarkdown } from './ui/StreamingMarkdown';
 import { GroundingLines } from './GroundingLines';
 import { qualityRunReason } from './runWords';
 import './QualityTab.css';
@@ -247,7 +248,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       <ol>{report.passed!.map(item => <li key={item.id} className="quality-failure">
         <h4 dir="auto" className="bidi-auto">{offPurpose?.id === item.id ? t('quality.offPurpose.title', { question: `\u2068${item.name}\u2069` }) : item.name}</h4>
         <div className="quality-badges"><Badge mark tone="success">{t('checks.passed')}</Badge></div>
-        {item.answer != null && <p><strong>{t('quality.answered')}</strong> <span dir="auto" className="bidi-auto">{item.answer}</span></p>}</li>)}</ol></Card>}
+        {item.answer != null && <TestAnswer text={item.answer} />}</li>)}</ol></Card>}
     <details className="quality-detail"><summary>{advanced ? t('quality.judged.title') : t('quality.judged.simple')}</summary>
       <ul>{gateKeys.map(key => key === 'safety' && safetyLine !== null && safetyLine !== 'ran' ? <li key={key}>{safetyLine}</li>
         : key === 'safety' && safetyMissed > 0 ? <li key={key}>{t('quality.gate.safetyKept', { n: num(safetyMissed) })}</li>
@@ -299,6 +300,13 @@ function Changes({ title, items }: { title: string; items: readonly { id: string
   return <><h4>{title}</h4><ul>{items.map(item => <li key={item.id}><span dir="auto" className="bidi-auto">{item.name}</span></li>)}</ul></>;
 }
 
+/** The agent's answer in a test, shown as the chat shows it: a price in bold is bold, not "**73 EUR**" (markup in it stays text). */
+function TestAnswer({ text }: { text: string }) {
+  const t = useText();
+  return <div className="quality-answer"><strong>{t('quality.answered')}</strong>{' '}
+    <div dir="auto" className="bidi-auto"><StreamingMarkdown text={text} /></div></div>;
+}
+
 /** The judge's reasons arrive as quoted JSON strings ("The answer begins \"x\"..."): the person reads the sentence, not the quoting. */
 export function plainReason(line: string): string {
   // the grader writes one line per check with its verdict in front (`failed: "<reason>"`): the person reads the reason, which says the verdict
@@ -333,9 +341,8 @@ function Failure({ failure, advanced, notGraded = false, offPurpose = null }: {
       {failure.before === 'passed' && <Badge mark tone="warning">{t('quality.passedBefore')}</Badge>}
       {advanced && <Badge tone="neutral">{names.tile(failure.tile)}</Badge>}</div>
     {/* a question not graded whose answer was not kept may never have been asked: no "The agent answered:" before nothing */}
-    {failure.answer == null && notGraded ? <p>{t('quality.noAnswer')}</p>
-      : <p><strong>{t('quality.answered')}</strong> {failure.answer == null
-        ? t('quality.noAnswer') : <span dir="auto" className="bidi-auto">{failure.answer}</span>}</p>}
+    {failure.answer != null ? <TestAnswer text={failure.answer} />
+      : <p>{!notGraded && <><strong>{t('quality.answered')}</strong>{' '}</>}{t('quality.noAnswer')}</p>}
     {failure.expected.length > 0 && <div><strong>{names.expected(failure.expected_kind)}:</strong>
       <ul>{failure.expected.map(line => <li key={line} dir="auto" className="bidi-auto">{line}</li>)}</ul></div>}
     <div><strong>{t(notGraded ? 'quality.whyNotGraded' : 'quality.why')}</strong><ul>{strayed ? <li dir="auto" className="bidi-auto">{t(strayed)}</li> : judged

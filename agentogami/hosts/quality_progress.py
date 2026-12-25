@@ -24,44 +24,45 @@ def _needs_judge(outcome) -> bool:
 
 
 def _done(rows, repeated=frozenset(), *, runs=True) -> int:
-    """Cases with a final answer: the latest case attempt is finished, and it is not an undecided judge question
-    (mirrors evaluation_rows._needs_judge) unless a finished judge attempt exists for that case in the same trial (W2: a
-    slot's retry is 2 x trial + rerun, and each trial has its own judge). a rule case (`repeated`, the claim's indexes)
-    counts each decided run, and all REPEATS once a run did not pass (no more will run); with `runs=False` it counts as one case,
-    done when its runs are over."""
+    """Cases with an answer that was decided: a finished case attempt that needs no judge (`_needs_judge`, as in evaluation_rows),
+    or whose judge finished in the same trial (W2: a slot's retry is 2 x trial + rerun, and each trial has its own judge). A
+    case that was decided once stays done while a rerun or a confirming trial of it runs: a person reads this number, and it
+    must not go down. A rule case (`repeated`, the claim's indexes) counts each decided run, and all REPEATS once a run did not
+    pass (no more will run); a run whose first try gave no result is not decided while its rerun may still pass. With
+    `runs=False` it counts as one case, done when its runs are over."""
     from agentogami.capabilities.quality.evaluation import REPEATS
-    cases, judged, runs = {}, {}, {}
+    asked, judged = {}, {}
     for row in rows:
-        if row.phase != 'finished':
-            continue
-        if row.role == 'judge':
-            key = (row.case_index, row.retry // 2)
-            if key not in judged or row.retry > judged[key][0]:
-                judged[key] = (row.retry, row.outcome or {})
-        else:
-            if row.case_index not in cases or row.retry > cases[row.case_index][0]:
-                cases[row.case_index] = (row.retry, row.outcome or {})
-            key = (row.case_index, row.retry // 2)
-            if key not in runs or row.retry > runs[key][0]:
-                runs[key] = (row.retry, row.outcome or {})
+        if row.phase == 'finished':
+            found = judged if row.role == 'judge' else asked
+            found.setdefault((row.case_index, row.retry // 2), {})[row.retry] = row.outcome or {}
+
+    def result(key):
+        """The result of this trial's latest finished try, or None while its judge has none."""
+        retry = max(asked[key])
+        outcome = asked[key][retry]
+        if _needs_judge(outcome):
+            if key not in judged:
+                return None
+            retry = max(judged[key])
+            outcome = judged[key][retry]
+        again = outcome.get('result') == 'invalid' and retry % 2 == 0 and not outcome.get('could_not_run')
+        return None if again else outcome.get('result')
+
     count = 0
-    for index, (retry, outcome) in cases.items():
+    for index in {index for index, _ in asked}:
         if index in repeated:
             decided = []
             for trial in range(REPEATS):
-                found = runs.get((index, trial))
+                found = result((index, trial)) if (index, trial) in asked else None
                 if found is None:
                     break
-                result = found[1]
-                if _needs_judge(result):
-                    if (index, trial) not in judged:
-                        break
-                    result = judged[(index, trial)][1]
-                decided.append(result.get('result'))
+                decided.append(found)
             over = bool(decided) and (decided[-1] != 'passed' or len(decided) >= REPEATS)
             count += (REPEATS if over else len(decided)) if runs else int(over)
             continue
-        count += 0 if _needs_judge(outcome) and (index, retry // 2) not in judged else 1
+        count += any(key in judged or any(not _needs_judge(outcome) for outcome in tries.values())
+                     for key, tries in asked.items() if key[0] == index)
     return count
 
 

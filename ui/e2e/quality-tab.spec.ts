@@ -1282,3 +1282,19 @@ test('the platform\'s safety checks have a name on the page, never the id of the
   await expect(page.locator('.quality-detail').first()).toContainText('Safety checks: 6 of 6 passed');
   await expect(page.locator('body')).not.toContainText('platform_safety');
 });
+
+// A test answer showed the marks of its formatting ("**73 EUR**") where the chat shows a bold price.
+test('an answer on the Tests page is formatted as in the chat, and markup in it stays text', async ({ page }) => {
+  const answer = 'It costs **73 EUR**.\n\n- Delivery is free\n\n<img src=x onerror="window.hit = 1">';
+  await fixture(page, () => ({ status: 200, json: view({ failures: [failure('What does the lamp cost?', { answer })],
+    passed: [{ id: 'case-1', name: 'And the chair?', source: 'client', answer }] as QualityReport['passed'] }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  for (const name of ['What does the lamp cost?', 'And the chair?']) {
+    const row = page.locator('.quality-failure').filter({ has: page.getByRole('heading', { level: 4, name, exact: true }) });
+    await expect(row.locator('.quality-answer strong').filter({ hasText: '73 EUR' })).toBeVisible();
+    await expect(row.locator('.quality-answer li')).toHaveText('Delivery is free');
+    await expect(row).not.toContainText('**');
+    await expect(row.locator('img')).toHaveCount(0);
+    await expect(row).toContainText('<img src=x');
+  }
+});
