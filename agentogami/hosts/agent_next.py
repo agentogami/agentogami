@@ -230,7 +230,11 @@ class NextReads:
         return value if isinstance(value, int) and not isinstance(value, bool) else None
 
     async def _live(self, actor, wid):
-        return None if self.golive is None else await self.golive.view(actor, wid)
+        if self.golive is None:
+            return None
+        from agentogami.kernel.runtime.workspace_reads import outside_page_read
+        with outside_page_read():   # this view may package the agent, and looks twice for knowledge that changed meanwhile
+            return await self.golive.view(actor, wid)
 
     async def _pages(self, actor, wid):
         if self.kernel is None or getattr(self.kernel, 'knowledge', None) is None:

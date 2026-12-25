@@ -550,6 +550,29 @@ def test_what_one_page_read_found_is_never_another_persons_answer(brain_api_db, 
 
 
 @pytest.mark.postgres
+def test_the_go_live_step_of_a_page_read_sees_a_run_that_starts_meanwhile(brain_api_db, brain_client, tmp_path_factory):
+    """The status read may package an agent that goes live. Packaging looks twice at the runs that read its knowledge, to notice one
+    that changed it meanwhile, so what the page remembers must not answer the second look."""
+    from agentogami.hosts.agent_next import NextReads
+    from agentogami.kernel.runtime.workspace_reads import one_page_read
+
+    async def scenario():
+        async with world(brain_api_db, brain_client, tmp_path_factory.mktemp('perf-live'), agents=1, cards=0, turns=2) as (api, kernel, [wid], _):
+            async def view(actor, workspace):
+                first = len(await _associated(kernel, workspace))
+                started = await api.post(f'/api/sessions/brain:{workspace}/runs', headers=_headers(),
+                                         json={'input': 'Read one more page', 'request_key': 'meanwhile', 'mode': 'chat'})
+                assert started.status_code == 202, started.text
+                return first, len(await _associated(kernel, workspace))
+            with one_page_read():
+                assert len(await _associated(kernel, wid)) == 2          # the page's facts, read before the go-live step
+                reads = NextReads(None, golive=SimpleNamespace(view=view), kernel=kernel)
+                assert await reads._live(_who(kernel.spec_ref.client_id), wid) == (2, 3)
+                assert len(await _associated(kernel, wid)) == 2          # the page itself still shows one moment
+    run_async(scenario())
+
+
+@pytest.mark.postgres
 def test_the_status_read_a_turn_and_the_sweeps_never_scan_every_run_of_the_deployment(brain_api_db, brain_client, tmp_path_factory):
     """Beside a self-test the status line took seconds: each of these reads went through every run ever made. The plans are asked of
     Postgres for the statements the host really sends, with thousands of other runs in the table."""

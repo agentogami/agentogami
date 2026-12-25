@@ -384,6 +384,16 @@ def one_page_read():
         _PAGE_READ.reset(token)
 
 
+@contextmanager
+def outside_page_read():
+    """For a step inside a page read that may write: `associated_workspace_runs` asks the database each time, as for any write."""
+    token = _PAGE_READ.set(None)
+    try:
+        yield
+    finally:
+        _PAGE_READ.reset(token)
+
+
 def _root_candidates(uow, owner, workspace_ids):
     """`owner`'s root runs in the designer conversation of one of these workspaces, or whose admission names one of them.
 
