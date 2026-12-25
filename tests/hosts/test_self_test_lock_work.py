@@ -115,3 +115,35 @@ def test_the_approved_set_is_two_reads_whatever_its_size_and_a_changed_case_is_r
                 with pytest.raises(GuardViolation, match='approved quality set is unavailable'):
                     await read()
     run_async(scenario())
+
+
+@pytest.mark.postgres
+def test_one_step_asks_for_each_lock_once_and_reads_the_journal_once(brain_api_db, brain_client, tmp_path):
+    """The step every claim, admission and finish repeats, inside the client's task lock. It asked for the policy lock twice (four round
+    trips each) and read the job, its owner's workspace and the attempts in seven statements where two hold the same facts."""
+    settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path, brain_client)
+    source = CensusTransport('anthropic', _script(products, wid, shared, settings)[:-2])
+
+    async def scenario():
+        from agentogami.hosts.quality_starter import QualityCaseStarter
+        async with _serve(settings, client, products, source) as (api, kernel):
+            shared['kernel'] = kernel
+            await _published(api, kernel, wid, 'one-step')
+            assert (await _post(api, wid, 'one-step-1')).status_code == 202
+            [job] = await _jobs(kernel, wid)
+            async with httpx.AsyncClient(transport=CensusTransport('anthropic', [])) as http:
+                async with QualityCaseStarter(kernel, job, products=products).open(http_client=http) as case:
+                    sent, engine, task = [], kernel.host.engine.sync_engine, asyncio.current_task()
+
+                    def seen(conn, cursor, statement, *_):
+                        if asyncio.current_task() is task:
+                            sent.append(statement)
+                    async with case._build_read(), case.target.host.units(scope_of(case.principal)) as uow:
+                        event.listen(engine, 'before_cursor_execute', seen)
+                        try:
+                            await case.current(uow)
+                        finally:
+                            event.remove(engine, 'before_cursor_execute', seen)
+            assert sum('pg_advisory_xact_lock' in item for item in sent) == 2, 'the policy lock and the task lock, once each'
+            assert sum('evaluation_jobs' in item or 'evaluation_attempt' in item for item in sent) == 2, sent
+    run_async(scenario())

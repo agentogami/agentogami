@@ -994,10 +994,10 @@ class QualityCaseStarter:
         starter can never act beside the case's live attempt. Only
         finish()'s own commit recheck passes `finished` (that attempt's id).
         """
-        job = await evaluation_rows.read_job(conn, self.scope, self.job.evaluation_id)
+        job, reserved = await evaluation_rows.read_journal(conn, self.scope, self.job.evaluation_id)
         if job.claim != self.job.claim or job.phase not in JOURNAL_OPEN:
             raise GuardViolation('evaluation job changed')
-        attempts = await evaluation_rows.read_attempts(conn, self.scope, self.job.evaluation_id)
+        attempts = tuple(item for item, _ in reserved)
         slot = (self.ROLE, self.case_index, self.retry)
         mine = [item for item in attempts if (item.claim.role, item.claim.case_index, item.claim.retry) == slot]
         # P37 / other cases may be open beside this one (at most MAX_OPEN_ATTEMPTS in all, this one included);
@@ -1014,7 +1014,7 @@ class QualityCaseStarter:
             raise GuardViolation('evaluation attempt already finished')
         pending = PendingAttempt(attempt_id=state.attempt_id, evaluation_id=state.evaluation_id,
             job_sha256=digest(job.claim), claim=state.claim,
-            job_revision=await evaluation_rows._reserved_revision(conn, self.scope, state))
+            job_revision=next(revision for item, revision in reserved if item is state))
         return job, attempts, pending, state
 
     async def _world_authorize(self, connection, selected):

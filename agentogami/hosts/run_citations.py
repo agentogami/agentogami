@@ -24,7 +24,6 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 
-from agentogami.capabilities.knowledge.store import cited_name
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.state import tables
 from agentogami.kernel.state.repositories import in_scope
@@ -51,6 +50,7 @@ class Citation(BaseModel):
 def _citation(source: object) -> Citation | None:
     if not isinstance(source, str):
         return None
+    from agentogami.capabilities.knowledge.store import cited_name   # here: a host whose agents have no knowledge never loads it
     place = " ".join(cited_name(source).replace("\0", "").split())
     if not place:
         return None
