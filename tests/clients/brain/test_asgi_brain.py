@@ -166,13 +166,13 @@ async def _execute(kernel, run_id):
 
 def assert_canonical_reopen(brain_api_db, brain_client, tmp_path, monkeypatch):
     from brain.ext.workspace import WorkspaceStore
-    from clients.brain.snapshot import _snapshot
+    from clients.brain.snapshot import _playbook_snapshot, _workspace_snapshot
     workspace = "ws_brain-poison"
     workspaces = tmp_path / "workspaces"
     poisoned = workspaces / "t1" / workspace / "transcripts" / "brain.jsonl"
     poisoned.parent.mkdir(parents=True)
     poisoned.write_text("brain-poison-must-not-be-read: not JSON\n", encoding="utf-8")
-    before = _snapshot(workspaces)
+    before = _workspace_snapshot(workspaces)
     monkeypatch.setattr(WorkspaceStore, "brain_transcript_path", lambda *_: pytest.fail("brain looked up legacy JSONL"))
     # The legacy JSONL store (`agentogami.persistence`) and the legacy `buildspec.build()` no longer exist (05.73): the guard that the
     # brain used neither is now structural. The poisoned file, the path tripwire and the tree snapshot stay.
@@ -191,6 +191,8 @@ def assert_canonical_reopen(brain_api_db, brain_client, tmp_path, monkeypatch):
             await _execute(kernel, first)
             assert (await api.get(f"/api/runs/{first}", headers=_headers())).json()["status"] == "completed"
             first_census = await model_census(host.units, scope, first, first_model)
+        playbooks = _playbook_snapshot(workspaces)
+        assert playbooks, "the host's start keeps its playbooks"
         # Neither an engine nor its run-local notes survives this reopen.
         async with _serving(settings, brain_client, second_model) as (api, kernel, host):
             response = await _start(api, session, "Continue from my needs")
@@ -231,6 +233,7 @@ def assert_canonical_reopen(brain_api_db, brain_client, tmp_path, monkeypatch):
                 for run_id in (first, second):
                     found = await connection.execute(text("SELECT payload FROM messages WHERE run_id=:r ORDER BY idx"), {"r": run_id})
                     per_run.extend(row.payload for row in found)
+            assert _playbook_snapshot(workspaces) == playbooks, 'the reopen wrote the kept playbooks again'
             return ModelMessagesTypeAdapter.validate_json(json.dumps(per_run))
     messages = run_async(scenario())
     assert brain_state(messages).needs == "- [S1] Private customer replies\n- [S2] Cheap replies"
@@ -247,7 +250,7 @@ def assert_canonical_reopen(brain_api_db, brain_client, tmp_path, monkeypatch):
         assert "[S1] Private customer replies" in json.dumps(bodies[2]["messages"])
         assert "[S2] Cheap replies" in json.dumps(bodies[3]["messages"])
     assert "brain-poison" not in json.dumps(bodies)
-    assert _snapshot(workspaces) == before
+    assert _workspace_snapshot(workspaces) == before
     assert [part.content for message in messages for part in message.parts
             if isinstance(part, (UserPromptPart, TextPart))] == [
                 "My shop sells tea", "first answer", "Continue from my needs", "second answer"]

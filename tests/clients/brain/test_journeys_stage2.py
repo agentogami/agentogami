@@ -32,7 +32,7 @@ from clients.brain.test_asgi_brain import (
     fetch, settings_for,
 )
 from clients.brain.test_check_spec import RUN_TABLES, VALID, _changed_rows, _tables, _tree, _tree_changes
-from clients.brain.snapshot import _snapshot
+from clients.brain.snapshot import _snapshot, _workspace_snapshot
 from wiring_harness import app_name, eventually, new_id, open_connections
 from agentogami.adapters.secrets import EnvSecretResolver
 from agentogami.contracts import Scope, ToolBinding
@@ -222,7 +222,7 @@ def assert_hard_kill_resume(pg_schema, brain_client, tmp_path):
     workspaces = tmp_path / "workspaces"
     pack = Path(__file__).resolve().parents[2] / "fixtures" / "research" / "pack-b14-budgets.js"
     ResearchStore(workspaces / ".platform").copy_in(pack, "610e405cf3707e32")
-    before = (_snapshot(brain_client), _snapshot(workspaces))
+    before = (_snapshot(brain_client), _workspace_snapshot(workspaces))
     brain = BrainJourney(pg_schema, brain_client, workspaces)
     check_kill_and_resume(brain, "Parents ask about exact fees", script=SCRIPT, read_call=READ_CALL)
     run_id = brain.last_id
@@ -272,7 +272,7 @@ def assert_hard_kill_resume(pg_schema, brain_client, tmp_path):
     segments = brain.rows("SELECT generation, end_reason FROM run_segments WHERE run_id=:r ORDER BY generation", r=run_id)
     assert segments == [{"generation": 1, "end_reason": "interrupted"},
                         {"generation": 3, "end_reason": "completed"}]  # recovery fences 1->2; claim takes 3
-    assert before == (_snapshot(brain_client), _snapshot(workspaces))
+    assert before == (_snapshot(brain_client), _workspace_snapshot(workspaces))
     assert not list(workspaces.rglob("brain.jsonl"))
     print("\n".join(brain.crash_log))
     print(census.summary())
