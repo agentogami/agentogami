@@ -237,6 +237,38 @@ async def prime_reads(uow, reads, session_ids):
 _UNSET_WORKSPACE = object()
 
 
+async def _verified_session(uow, principal, session_id, *, expected, max_hops, reads):
+    """What every root of one session agrees on: (their owner, their binding, the sessions their chains add); (None, None, ()) when
+    the session has no roots. It raises when a root is another owner's or differs from the others or from `expected`.
+
+    Remembered in `reads` like the chain walks: verifying each root of a conversation asked all of its roots again, so a
+    conversation of n turns cost n times n comparisons for one read. A session that raised is not remembered."""
+    runs = tables.runs
+    await prime_reads(uow, reads, {session_id})   # four reads for the whole conversation, not three for each of its runs
+    if ("roots", session_id) in reads:
+        ids = reads[("roots", session_id)]   # read in bulk by prime_reads, with this query's filter and scope
+    else:
+        ids = (await uow.session.execute(select(runs.c.run_id).where(
+            *in_scope(runs, uow.scope), runs.c.session_id == session_id,
+            runs.c.parent_run_id.is_(None), runs.c.root_run_id == runs.c.run_id,
+        ))).scalars().all()
+    added = []
+    for run_id in ids:
+        if ("run", run_id) in reads:
+            run = reads[("run", run_id)]
+        else:
+            run = reads[("run", run_id)] = await uow.runs.get(run_id)
+        if (run.principal.subject_id, run.principal.kind) != (principal.subject_id, principal.kind):
+            raise NotFound("no owned workspace session")
+        binding = await _workspace_chain(uow, run, max_hops=max_hops, sessions=added, reads=reads)
+        if expected is not _UNSET_WORKSPACE and binding != expected:
+            raise GuardViolation("workspace session attribution is ambiguous")
+        expected = binding
+    if not ids:
+        return None, None, ()
+    return (principal.subject_id, principal.kind), expected, tuple(dict.fromkeys(added))
+
+
 async def _workspace_sessions(uow, principal, pending, *, expected, max_hops, source_sessions=None, reads=None):
     """Close over every root's source sessions without recursive session scans.
 
@@ -244,7 +276,6 @@ async def _workspace_sessions(uow, principal, pending, *, expected, max_hops, so
     follow-on has no fresh_from pointer. Check that older session's roots too.
     max_hops still bounds each fresh chain, never the number of ordinary turns.
     """
-    runs = tables.runs
     visited = set()
     reads = {} if reads is None else reads
     while pending:
@@ -252,25 +283,19 @@ async def _workspace_sessions(uow, principal, pending, *, expected, max_hops, so
         if session_id in visited:
             continue
         visited.add(session_id)
-        await prime_reads(uow, reads, {session_id})   # four reads for the whole conversation, not three for each of its runs
-        if ("roots", session_id) in reads:
-            ids = reads[("roots", session_id)]   # read in bulk by prime_reads, with this query's filter and scope
-        else:
-            ids = (await uow.session.execute(select(runs.c.run_id).where(
-                *in_scope(runs, uow.scope), runs.c.session_id == session_id,
-                runs.c.parent_run_id.is_(None), runs.c.root_run_id == runs.c.run_id,
-            ))).scalars().all()
-        for run_id in ids:
-            if ("run", run_id) in reads:
-                run = reads[("run", run_id)]
-            else:
-                run = reads[("run", run_id)] = await uow.runs.get(run_id)
-            if (run.principal.subject_id, run.principal.kind) != (principal.subject_id, principal.kind):
-                raise NotFound("no owned workspace session")
-            binding = await _workspace_chain(uow, run, max_hops=max_hops, sessions=pending, reads=reads)
-            if expected is not _UNSET_WORKSPACE and binding != expected:
-                raise GuardViolation("workspace session attribution is ambiguous")
-            expected = binding
+        known = reads.get(("session", session_id, max_hops))
+        if known is None:
+            known = reads[("session", session_id, max_hops)] = await _verified_session(uow, principal, session_id,
+                expected=expected, max_hops=max_hops, reads=reads)
+        owner, binding, added = known
+        if owner is None:
+            continue   # a session with no roots says nothing
+        if owner != (principal.subject_id, principal.kind):
+            raise NotFound("no owned workspace session")
+        if expected is not _UNSET_WORKSPACE and binding != expected:
+            raise GuardViolation("workspace session attribution is ambiguous")
+        expected = binding
+        pending.extend(added)
     if source_sessions is not None:
         source_sessions.update(visited)
     return None if expected is _UNSET_WORKSPACE else expected
@@ -392,6 +417,12 @@ def outside_page_read():
         yield
     finally:
         _PAGE_READ.reset(token)
+
+
+def page_memo() -> dict | None:
+    """What the page read under way has found so far, for a fact that several parts of the page read; None outside one, where a reader
+    asks again each time. A reader keys what it keeps by everything the answer depends on."""
+    return _PAGE_READ.get()
 
 
 def _root_candidates(uow, owner, workspace_ids):
@@ -554,7 +585,21 @@ async def read_workspace_transcript(units, actor, workspace_id, *, subject_id=No
     The latest run is the newest turn of the conversation. A run a host drove itself (`host_body` in its admission: the
     start of a self-test from the page, the weekly check's) says nothing in it, so once it has ended the turn before it is
     the latest again.
+
+    Inside `one_page_read` the conversation is read and decoded once, however many facts of the page are taken from it.
     """
+    page = _PAGE_READ.get()
+    key = ("transcript", actor.client_id, actor.tenant_id, actor.subject_id, actor.kind, actor.scopes, subject_id, workspace_id)
+    if page is not None and key in page:
+        session_id, turn, visible = page[key]
+        return session_id, turn, list(visible)
+    session_id, turn, visible = await _read_transcript(units, actor, workspace_id, subject_id)
+    if page is not None:
+        page[key] = session_id, turn, list(visible)
+    return session_id, turn, visible
+
+
+async def _read_transcript(units, actor, workspace_id, subject_id):
     from agentogami.kernel.runtime.lifecycle import _readable
     from agentogami.kernel.runtime.compatibility import require_contract_origin
 
@@ -571,17 +616,18 @@ async def read_workspace_transcript(units, actor, workspace_id, *, subject_id=No
             raise GuardViolation("workspace run order is ambiguous")
         latest, binding = associated[-1]
         await check_workspace_history(uow, latest.principal, latest.session_id, latest.run_id, binding, reads=reads)
-        visible = []
-        for run, _binding in associated:
-            if run.session_id != latest.session_id:
-                continue
+        visible, shown = [], [run for run, _binding in associated if run.session_id == latest.session_id]
+        for run in shown:
             require_contract_origin(run.contracts_version)
-            rows = (await uow.session.execute(select(messages.c.idx, messages.c.payload, messages.c.sdk_version,
-                messages.c.session_id).where(
-                *in_scope(messages, uow.scope), messages.c.run_id == run.run_id,
-            ).order_by(messages.c.idx))).all()
-            if any(row.session_id != run.session_id for row in rows):
+        stored = {run.run_id: [] for run in shown}   # One read for the conversation, not one for each of its turns
+        for row in (await uow.session.execute(select(messages.c.run_id, messages.c.idx, messages.c.payload, messages.c.sdk_version,
+                messages.c.session_id).where(*in_scope(messages, uow.scope), messages.c.run_id.in_(sorted(stored)))
+                .order_by(messages.c.run_id, messages.c.idx))).all():
+            if row.session_id != latest.session_id:
                 raise GuardViolation("workspace message conversation differs from its run")
+            stored[row.run_id].append(row)
+        for run in shown:
+            rows = stored[run.run_id]
             visible.extend((run.run_id, row.idx, message) for row, message in zip(rows, _readable(rows)))
         turn = latest.run_id
         for run, _binding in reversed(associated):

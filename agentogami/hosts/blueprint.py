@@ -20,10 +20,10 @@ from agentogami.hosts.committed_build import read_committed_build
 from agentogami.hosts.inbox import read_inbox
 from agentogami.hosts.knowledge_routes import job_view
 from agentogami.hosts.purpose_confirmation import _needs as purpose_needs
-from agentogami.hosts.workspace_transcripts import _credential_requests, _wire_transcript
+from agentogami.hosts.workspace_transcripts import connection_needs
 from agentogami.kernel.policy import scope_of
 from agentogami.hosts.agent_copy_origins import knowledge_origins
-from agentogami.kernel.runtime.workspace_reads import associated_workspace_runs, read_workspace_transcript
+from agentogami.kernel.runtime.workspace_reads import associated_workspace_runs, one_page_read, outside_page_read
 
 
 class BlueprintTile(BaseModel):
@@ -242,15 +242,7 @@ def card_holds(need, current) -> bool:
 
 
 async def _connections(kernel, products, credentials, principal, wid, check):
-    _, _, rows = await read_workspace_transcript(kernel.host.units, principal, wid)
-    requests = await _credential_requests(kernel, products, principal, wid, rows)
-    transcript = _wire_transcript(rows, requests)
-    needs = {}
-    for message in transcript:
-        for part in message.get('parts', []):
-            if part.get('kind') == 'credential_request':
-                need = part['need']
-                needs[need['ref']] = need  # latest canonical request supersedes an older destination
+    needs = await connection_needs(kernel, products, principal, wid)
     # A key card the draft no longer uses (a removed connector) is not a connection this agent needs
     from agentogami.hosts.brain_designer_facts import needs_use
     withdrawn = (await needs_use(kernel, products, principal, wid, needs)).withdrawn
@@ -382,7 +374,8 @@ async def _serving(golive, principal, wid, build):
     if golive is None or not golive.configured or build is None:
         return None
     try:
-        await golive.view(principal, wid)
+        with outside_page_read():   # this view may write (a receipt it read back), so it reads what stands now
+            await golive.view(principal, wid)
     except Exception:   # the live step falls back to the ledger's records; the review shows the reason
         return None
     return await asyncio.to_thread(golive.state_of, wid)
@@ -464,8 +457,9 @@ def blueprint_router(kernel, products, authenticator):
     async def blueprint(workspace_id: str, request: Request, principal: actor):
         await asyncio.to_thread(products.owned, principal, workspace_id)
         from agentogami.hosts.report_card_routes import quality_evaluation
-        return await read_blueprint(kernel, products, request.app.state.credentials,
-            request.app.state.approval_service, principal, workspace_id,
-            quality=quality_evaluation(kernel, products, authenticator), golive=golive)
+        with one_page_read():
+            return await read_blueprint(kernel, products, request.app.state.credentials,
+                request.app.state.approval_service, principal, workspace_id,
+                quality=quality_evaluation(kernel, products, authenticator), golive=golive)
 
     return router

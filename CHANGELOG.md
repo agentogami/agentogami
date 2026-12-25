@@ -6,6 +6,11 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the pages of a grown agent answer faster. The status line, the review card and the blueprint checked the text of the whole
+  conversation with the Brain on every read, read it one turn at a time and compared every turn with every other. They now read it once,
+  check each turn once and look only at the messages that asked for a key.
+- Fix: a host at rest no longer cancels ended runs again. Every scanner pass locked every run a paused or stopped task had ever had; it
+  now takes up such a task only while a run of it is still open.
 - Fix: a version whose self-test has just finished is never called "not tested yet", and no first test is offered for it. The page read the report first and the open tests some steps later, so a test that ended in between was in neither. A newer test that nothing drives any more no longer hides the result of the test before it either.
 - Fix: the Brain is given a self-test's counts in the page's own words, "13 of 13 graded passed · 9 could not run". It read "9 not graded (could not run 9)", and wrote that nine checks could not be graded.
 - Fix (Studio): Stop is said everywhere from the click. The header says "Your agent is stopping" (it said that nothing needs you), and the four cards of Use your agent say "Stopping…"; the website chat box no longer says "Not set up yet".
