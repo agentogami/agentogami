@@ -1,5 +1,5 @@
 /** 04.88: browser-only write-only card transport through the ONE auth seam. */
-import { ApiFixError, requestJson, requestWithAuth } from './client';
+import { ApiFixError, getApiAuthRevision, requestJson, requestWithAuth } from './client';
 import { notifyBlueprintChanged } from './blueprintClient';
 
 export type CredentialKind = 'postgresql' | 'mysql' | 'http' | 'ssh' | 'smtp';
@@ -150,6 +150,17 @@ export function credentialMatches(need: ConnectionNeed, current: CredentialMetad
 function path(ref: string): string {
   if (!refPattern.test(ref)) throw new Error('Invalid credential ref');
   return `/api/credentials/${encodeURIComponent(ref)}`;
+}
+
+let together: { revision: number; read: Promise<CredentialMetadata[]> } | null = null;
+/** The read the cards of one conversation open with: they open together, so they share the one on its way (what is saved, never a value).
+ * No card ends it for the others. After its own action a card asks for itself (`listCredentials`). */
+export function listCredentialsTogether(): Promise<CredentialMetadata[]> {
+  const revision = getApiAuthRevision();
+  if (together?.revision === revision) return together.read;
+  const mine = { revision, read: listCredentials(new AbortController().signal).finally(() => { if (together === mine) together = null; }) };
+  together = mine;
+  return mine.read;
 }
 
 export async function listCredentials(signal: AbortSignal): Promise<CredentialMetadata[]> {

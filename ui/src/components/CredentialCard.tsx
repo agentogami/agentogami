@@ -1,6 +1,6 @@
 /** 04.88 / D148,D153: secret values go directly to the write-only card route. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AddressNotPublic, addressWords, connectionNeed, credentialMatches, databaseOf, destinationWords, keyDestination, listCredentials, mailDestination, mcpSignInName, readCredentialMetadata, setDedicated, storeCredential, testCredential, typedDatabase } from '../api/credentialClient';
+import { AddressNotPublic, addressWords, connectionNeed, credentialMatches, databaseOf, destinationWords, keyDestination, listCredentials, listCredentialsTogether, mailDestination, mcpSignInName, readCredentialMetadata, setDedicated, storeCredential, testCredential, typedDatabase } from '../api/credentialClient';
 import type { ConnectionNeed, CredentialMetadata, DatabaseDestination, MailDestination } from '../api/credentialClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useText, type MessageKey } from '../i18n';
@@ -69,8 +69,8 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
   const moved = !matches && current !== null && need.kind === 'http' && keyDestination(current.destination) !== null
     && keyDestination(need.destination) !== null;
 
-  async function reload(signal: AbortSignal) {
-    const rows = await listCredentials(signal);
+  async function reload(signal: AbortSignal, read = listCredentials(signal)) {
+    const rows = await read;
     const found = rows.find(row => row.ref === need.ref) || null;
     if (alive.current && !signal.aborted) {
       setCurrent(found); setLoading(false); setSaved(found !== null && credentialMatches(need, found));
@@ -85,7 +85,7 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
   useEffect(() => {
     alive.current = true;
     const controller = new AbortController(); active.current = controller;
-    void reload(controller.signal).catch(() => {
+    void reload(controller.signal, listCredentialsTogether()).catch(() => {
       if (alive.current && !controller.signal.aborted) setError(t('credential.loadFailed'));
     });
     return () => { alive.current = false; active.current?.abort(); clearEntry(); };
