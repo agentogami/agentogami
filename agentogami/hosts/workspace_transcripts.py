@@ -19,7 +19,7 @@ from agentogami.kernel.compose.questions import QuestionAnswer
 from agentogami.kernel.events.answer_signal import split_signal
 from agentogami.kernel.events.carried import is_carried
 from agentogami.kernel.runtime.workspace_reads import read_workspace_transcript, require_brain_run
-from agentogami.hosts.work_result import WorkspaceRunResult, workspace_run_result
+from agentogami.hosts.work_result import WorkspaceRunResult, host_started, workspace_run_result
 
 # The build card's tool (build_approval.BUILD_TOOL; kept here so this route does not import the brain product).
 BUILD_TOOL = "brain.build_agent"
@@ -628,7 +628,10 @@ def workspace_transcripts_router(kernel, products, authenticator):
     async def brain_result(workspace_id: str, run_id: str, principal: actor):
         await asyncio.to_thread(products.owned, principal, workspace_id)
         await require_brain_run(kernel.host.units, principal, workspace_id, run_id)
-        return await workspace_run_result(kernel, principal, workspace_id, run_id)
+        shown = await workspace_run_result(kernel, principal, workspace_id, run_id)
+        if shown["status"] == "completed" and await host_started(kernel, principal, run_id):
+            return {**shown, "host_started": True}
+        return shown
 
     @router.get("/workspaces/{workspace_id}/brain/transcript", response_model=BrainTranscript)
     async def transcript(workspace_id: str, principal: actor):

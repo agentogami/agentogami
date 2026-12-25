@@ -16,6 +16,7 @@ import { money } from './money';
 import { withParts } from './ui/withParts';
 import { ClientRequestLines } from './ClientRequestLines';
 import { RequestTestLines } from './RequestTestLines';
+import { StreamingMarkdown } from './ui/StreamingMarkdown';
 import { GroundingLines } from './GroundingLines';
 import { qualityRunReason } from './runWords';
 import './QualityTab.css';
@@ -90,8 +91,8 @@ function Coverage({ tiles, settings }: { tiles: readonly string[]; settings: rea
 }
 
 /** M7: a version that is a raw hash is never shown as one in Simple view ("Before: an earlier version", "Now: Version 2"). */
-function Version({ version, side, build, advanced }: {
-  version: QualityVersion; side: 'before' | 'now'; build: CurrentBuild; advanced: boolean;
+function Version({ version, side, build, advanced, untested }: {
+  version: QualityVersion; side: 'before' | 'now'; build: CurrentBuild; advanced: boolean; untested?: number;
 }) {
   const t = useText();
   const num = useNumber();
@@ -99,7 +100,7 @@ function Version({ version, side, build, advanced }: {
   const line = isRawHash(version.version) && !advanced
     ? (side === 'before' ? t('version.before') : t('version.now', { version: words }))
     : t(side === 'before' ? 'quality.compare.before' : 'quality.compare.now', { version: words });
-  return <li><span>{line}</span><span>{gradedLine(t, num, version.totals)}</span></li>;
+  return <li><span>{line}</span><span>{gradedLine(t, num, version.totals, untested)}</span></li>;
 }
 
 function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceId: string }) {
@@ -143,6 +144,15 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   // the parenthesis names what was withheld: the platform's attack checks, the client's own safety checks, or both
   const ranKey: MessageKey = withheld > 0 && ownWithheld > 0 ? 'quality.gate.safetyRanBoth'
     : ownWithheld > 0 ? 'quality.gate.safetyRanOwn' : 'quality.gate.safetyRan';
+  // the rules held and yet a safety question did not pass (another check failed its answer): "every safety check passed: yes" beside
+  // "1 of 2 passed" contradict each other, so the line says both
+  const safetyMissed = report.gates.safety ? report.by_source.safety?.failed ?? 0 : 0;
+  // questions that passed in the test before and failed in this one, named above with "Passed before"
+  const brokeSeen = failures.filter(failure => failure.before === 'passed').length;
+  // each request from the client's own words that is not shown to work only could not run: nothing was found, so no "no"
+  // By kind and by part send no count of the questions that could not run; it is known when every invalid one of the report is one of them.
+  const apartOf = (totals: { invalid?: number }) => report.totals.invalid === untested.length ? totals.invalid ?? 0 : 0;
+  const requestsOnlyUntested = requests.length > 0 && requests.every(item => item.outcome === 'untested');
   return <>
     <Card aria-label="Latest report card" className="quality-summary">
       {/* when no question could run, the headline says so; "0 of N passed" would read as N failures */}
@@ -150,6 +160,9 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
         : nothingGraded ? (words => t(words.key as MessageKey, { n: num(words.vars.n), of: num(words.vars.of) }))(ungradedWords(nothingGraded, report.totals.of, 'card'))
         : <>{notGraded > 0 ? t(report.totals.failed > 0 ? 'quality.passedOfGraded' : 'quality.passedOfGradedNone', { passed: passed.passed,
             graded: num(report.totals.passed + report.totals.failed), failed: num(report.totals.failed), n: num(notGraded) })
+          // with questions that could not run, "13 of 21 passed" would count them against the agent: the same form, of the graded ones
+          : untested.length > 0 ? t(report.totals.failed > 0 ? 'quality.passedOfRanOpen' : 'quality.passedOfRan', { passed: passed.passed,
+            graded: num(report.totals.passed + report.totals.failed), failed: num(report.totals.failed) })
           : open > 0 ? t('quality.passedOfOpen', { ...passed, open: num(open) }) : t('quality.passedOf', passed)}
         {untested.length > 0 && ` · ${t('quality.untested.count', { n: num(untested.length) })}`}</>}</h3>
       {/* the results of another version than the one under review (the Tests panel speaks of the current one): said under the headline, once */}
@@ -173,13 +186,15 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
         {/* U4: how the judge was checked is for the owner and operator (Advanced), not a baker's report card. The run cost shows in both views (owner 2026-10-20). */}
         {advanced && <Badge tone="neutral">{report.judge.label === 'uncalibrated' ? t('quality.uncalibrated') : report.judge.label}</Badge>}
       </div>
-      {/* a request in the client's own words that a case failed on, quoted with our reading of it: part of the report */}
+      {/* a request in the client's own words that a case failed on, quoted with our reading of it: part of the report. One the test world
+          could not run is in "Questions the test could not run" below, never among the things to improve */}
       <ClientRequestLines className="quality-requests" accepted={requestsAccepted}
-        items={requests.map(item => ({ id: item.id, quote: item.quote, question: item.name, outcome: item.outcome,
+        items={requests.filter(item => item.outcome !== 'untested').map(item => ({ id: item.id, quote: item.quote, question: item.name, outcome: item.outcome,
           criterion: item.criterion, requestOwn: item.request_own }))} />
       {/* what was tested from the client's own words, met or not, or that nothing was */}
       <RequestTestLines className="quality-request-tests"
-        tests={report.client_request_tests?.map(item => ({ id: item.id, question: item.name, sentence: item.sentence, met: item.met, graded: item.graded }))} />
+        tests={report.client_request_tests?.map(item => ({ id: item.id, question: item.name, sentence: item.sentence, met: item.met, graded: item.graded,
+          open: report.failures.some(failure => failure.id === item.id) }))} />
       {/* the answers only the platform's fact check objected to, with what it objected to: part of the report */}
       <GroundingLines className="quality-grounding" accepted={report.gates.accepted_exceptions.includes('grounding')}
         items={grounding.map(item => ({ id: item.id, question: item.name, quote: item.quote, reason: item.reason, outcome: item.outcome }))} />
@@ -208,7 +223,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
     <section aria-label="Before and after" className="quality-compare quality-section"><h3>{t('quality.compare.title')}</h3>
       {report.baseline === null ? <p>{t('quality.compare.none')}</p> : <>
         <ul><Version version={report.baseline} side="before" build={build} advanced={advanced} />
-          <Version version={report.current} side="now" build={build} advanced={advanced} /></ul>
+          <Version version={report.current} side="now" build={build} advanced={advanced} untested={untested.length} /></ul>
         {report.net_passes !== null && <Net net={report.net_passes} shared={report.shared ?? null} notCompared={report.not_compared ?? 0} before={report.baseline.totals.of} now={report.totals.of} />}
         <Changes title={t('quality.compare.regressions')} items={report.regressions} />
         <Changes title={t('quality.compare.fixed')} items={report.fixed} /></>}
@@ -236,12 +251,16 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       <ol>{report.passed!.map(item => <li key={item.id} className="quality-failure">
         <h4 dir="auto" className="bidi-auto">{offPurpose?.id === item.id ? t('quality.offPurpose.title', { question: `\u2068${item.name}\u2069` }) : item.name}</h4>
         <div className="quality-badges"><Badge mark tone="success">{t('checks.passed')}</Badge></div>
-        {item.answer != null && <p><strong>{t('quality.answered')}</strong> <span dir="auto" className="bidi-auto">{item.answer}</span></p>}</li>)}</ol></Card>}
+        {item.answer != null && <TestAnswer text={item.answer} />}</li>)}</ol></Card>}
     <details className="quality-detail"><summary>{advanced ? t('quality.judged.title') : t('quality.judged.simple')}</summary>
       <ul>{gateKeys.map(key => key === 'safety' && safetyLine !== null && safetyLine !== 'ran' ? <li key={key}>{safetyLine}</li>
+        : key === 'safety' && safetyMissed > 0 ? <li key={key}>{t('quality.gate.safetyKept', { n: num(safetyMissed) })}</li>
+        // the gate leaves out what it does not hold against the agent (another judge, the fact check): the list above still names them
+        : key === 'regressions' && report.gates.regressions && brokeSeen > 0 ? <li key={key}>{t('quality.gate.regressionsSeen', { n: num(brokeSeen) })}</li>
         : <li key={key}>{t(key === 'safety' && safetyLine === 'ran' ? ranKey : `quality.gate.${key}`)}: {
           key === 'grounding' && report.grounding_measured === false ? t('quality.notMeasured')
             : key === 'client_requests' && report.client_request_tests?.length === 0 ? t('request.tests.noneShort')
+            : key === 'client_requests' && requestsOnlyUntested ? t('quality.notMeasured')
             : (report.gates[key] ?? true) ? t('quality.yes') : t('quality.no')}</li>)}
         {/* the platform's one question off the client's business, by its name, also when it passed */}
         {offPurpose && <li>{t('quality.offPurpose.name')}: {t(offPurpose.outcome === 'not_graded' ? 'quality.result.notGraded' : offPurpose.outcome === 'met' ? 'quality.yes' : 'quality.no')}</li>}</ul>
@@ -249,9 +268,9 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.gates.accepted_exceptions.length > 0 && <p>{withParts(t('quality.acceptedBy'), {
         names: <span dir="auto" className="bidi-auto">{report.accepted_risks.map(risk => risk.name).join('; ')}</span> })}</p>}
       <h4>{t('quality.byKind')}</h4>
-      <ul>{Object.entries(report.by_source).map(([key, totals]) => <li key={key}>{names.source(key)}: {gradedLine(t, num, totals)}</li>)}</ul>
+      <ul>{Object.entries(report.by_source).map(([key, totals]) => <li key={key}>{names.source(key)}: {gradedLine(t, num, totals, apartOf(totals))}</li>)}</ul>
       <h4>{t('quality.byPart')}</h4>
-      <ul>{Object.entries(report.by_tile).map(([key, totals]) => <li key={key}>{names.tile(key)}: {gradedLine(t, num, totals)}</li>)}</ul>
+      <ul>{Object.entries(report.by_tile).map(([key, totals]) => <li key={key}>{names.tile(key)}: {gradedLine(t, num, totals, apartOf(totals))}</li>)}</ul>
       {report.requires_version_approval && <p>{t('quality.neverApplied')}</p>}
     </details>
   </>;
@@ -284,6 +303,13 @@ function NewAndGone({ shared, before, now }: { shared: number; before: number; n
 function Changes({ title, items }: { title: string; items: readonly { id: string; name: string; before: string; after: string }[] }) {
   if (items.length === 0) return null;
   return <><h4>{title}</h4><ul>{items.map(item => <li key={item.id}><span dir="auto" className="bidi-auto">{item.name}</span></li>)}</ul></>;
+}
+
+/** The agent's answer in a test, shown as the chat shows it: a price in bold is bold, not "**73 EUR**" (markup in it stays text). */
+function TestAnswer({ text }: { text: string }) {
+  const t = useText();
+  return <div className="quality-answer"><strong>{t('quality.answered')}</strong>{' '}
+    <div dir="auto" className="bidi-auto"><StreamingMarkdown text={text} /></div></div>;
 }
 
 /** The judge's reasons arrive as quoted JSON strings ("The answer begins \"x\"..."): the person reads the sentence, not the quoting. */
@@ -320,9 +346,8 @@ function Failure({ failure, advanced, notGraded = false, offPurpose = null }: {
       {failure.before === 'passed' && <Badge mark tone="warning">{t('quality.passedBefore')}</Badge>}
       {advanced && <Badge tone="neutral">{names.tile(failure.tile)}</Badge>}</div>
     {/* a question not graded whose answer was not kept may never have been asked: no "The agent answered:" before nothing */}
-    {failure.answer == null && notGraded ? <p>{t('quality.noAnswer')}</p>
-      : <p><strong>{t('quality.answered')}</strong> {failure.answer == null
-        ? t('quality.noAnswer') : <span dir="auto" className="bidi-auto">{failure.answer}</span>}</p>}
+    {failure.answer != null ? <TestAnswer text={failure.answer} />
+      : <p>{!notGraded && <><strong>{t('quality.answered')}</strong>{' '}</>}{t('quality.noAnswer')}</p>}
     {failure.expected.length > 0 && <div><strong>{names.expected(failure.expected_kind)}:</strong>
       <ul>{failure.expected.map(line => <li key={line} dir="auto" className="bidi-auto">{line}</li>)}</ul></div>}
     <div><strong>{t(notGraded ? 'quality.whyNotGraded' : 'quality.why')}</strong><ul>{strayed ? <li dir="auto" className="bidi-auto">{t(strayed)}</li> : judged

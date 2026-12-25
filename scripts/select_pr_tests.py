@@ -62,10 +62,11 @@ ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL = 3
 
 # Always run. Each needs nothing but the checkout and git history (no Docker, no image, no network) and is fast; about
-# 1 minute together on the home server (full-run seconds: import contracts 0.9, red board 0.5, docs links 0.4, API surface
+# 3 minutes together on the home server (full-run seconds: import contracts 0.9, red board 0.5, docs links 0.4, API surface
 # 6.2, contract semver 9.8, tests/contracts 34.8): the layer rules, the red board's manifest, every doc link (a changed
 # *.md can only break this and the tests that name it), the public API surface and the frozen contract surface, goldens and
-# semver.
+# semver. The tests that read the whole source tree (which module may import the product layer, which module may write which
+# table: client boundary 73.4, the writer scans together 38.1) are here because no changed file leads the selection to them.
 SMOKE = (
     "tests/test_import_contracts.py",
     "tests/test_red_board.py",
@@ -73,11 +74,21 @@ SMOKE = (
     "tests/test_api_surface.py",
     "tests/test_contract_semver.py",
     "tests/contracts",
+    # they read the whole source tree, so a change anywhere can break them and no import names them
+    "tests/test_client_boundary.py",
+    "tests/kernel/state/test_state_single_writer.py",
+    "tests/kernel/state/test_credential_writer.py",
+    "tests/kernel/state/test_task_starter_writer.py",
+    "tests/kernel/state/test_trigger_writer.py",
+    "tests/kernel/state/test_namespace_writer_scan.py",
+    "tests/kernel/state/test_pr_phase_writer.py",
+    "tests/kernel/state/test_scratch_knowledge_writer_scan.py",
+    "tests/kernel/state/test_erasure_scan_exemption.py",
 )
 
 # NET-NEW (docs/REFERENCE-PARAMETERS.md has no CI parameters). Estimated seconds of test time for the selection (smoke
-# excluded). The python job's timeout is 15 minutes: install from the pip cache 2-3, checks and the collect-only pass 1-2,
-# smoke about 1.5 on a hosted runner, which leaves about 8 minutes; 420 s of home-server time is that minus a margin for a
+# excluded). The python job's timeout is 25 minutes: install from the pip cache 2-3, checks and the collect-only pass 1-2,
+# smoke about 3 to 5 on a hosted runner, which leaves about 15 minutes; 420 s of home-server time stays well inside that on a
 # slower runner. Measured basis: 40 random files outside the heaviest 65 take 322 s at the median and 448 s at the 95th
 # percentile of the full run (5000 draws).
 BUDGET_S = 420

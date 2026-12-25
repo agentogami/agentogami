@@ -82,7 +82,8 @@ def unanswerable_quotes(events, taken_out=frozenset()) -> list[str]:
     record tests, that the writer has read again (`again`), or whose question the client took out on its own card (`taken_out`, ids)."""
     recorded = [case for payload in events for case in payload.get('cases') or () if case.get('quote')]
     settled = {case['quote'] for case in recorded if writer.case_blank(case) is None}
-    settled |= {quote for payload in events if 'cases' in payload for quote in payload.get('again') or ()}
+    settled |= {quote for payload in events if 'cases' in payload and writer.DROPPED_MANY not in (payload.get('dropped') or ())
+                for quote in payload.get('again') or ()}   # one that found no room still has no test
     return list(dict.fromkeys(case['quote'] for case in recorded if writer.case_blank(case) and case['quote'] not in settled
                               and digest(case) not in taken_out))
 
@@ -280,11 +281,15 @@ class ClientRequestWriter:
                 return None   # nothing new from the client since the last request: the cases it has stay
             read = 0
         new = messages[read:]   # Only the messages new since the writer last read the client's words
-        # A sentence whose question left a blank is read once more, before the new words (`unanswerable_quotes`)
+        # A sentence whose question left a blank is read once more (`unanswerable_quotes`), after the new words and with cases of its
+        # own in the request, so what the client says now never loses its question to what they said before
         again = unanswerable_quotes(events)
         again = again and unanswerable_quotes(events, await self.taken_out(principal, workspace_id))
+        again = [quote for quote in again if any(writer.says(text, quote) for text in messages[:read])][:writer.WRITER_CASES]
         reread = tuple(dict.fromkeys(text for text in messages[:read] if any(writer.says(text, quote) for quote in again)))
-        asked = (*reread, *new)
+        asked = (*new, *reread)
+        reread = reread[:max(0, writer.read_count(asked) - len(new))]   # one past the writer's window waits for the next build
+        again = [quote for quote in again if any(writer.says(text, quote) for text in reread)]
         if not writer.quotable(asked):   # nothing new the client said could be quoted (a new document alone is not): no request
             return None
         recorded = [case for payload in events for case in payload.get('cases') or ()]
@@ -295,7 +300,7 @@ class ClientRequestWriter:
             return None
         covered = [case['quote'] for case in answerable if case.get('quote')]
         # The workspace's first request may fill its room; a later one writes a few
-        at_most = writer.FIRST_CASES if not recorded else writer.WRITER_CASES
+        at_most = writer.FIRST_CASES if not recorded else writer.WRITER_CASES + len(again)
         brief = writer.brief_for(asked, documents, covered=covered, at_most=at_most)
         if any(payload.get('words_sha256') == brief.evidence_sha256 and writer.DROPPED_MANY not in (payload.get('dropped') or ())
                for payload in events[-1:]):
@@ -306,7 +311,7 @@ class ClientRequestWriter:
         # Beside their words only values for the questions, so none is left blank; which words are new is decided without them
         examples = await self.example_values(principal, workspace_id)
         # The messages read are those read before and those of `new` the writer's window held, never one past it
-        payload = {'task': task, 'words_sha256': brief.evidence_sha256, 'messages_read': read + max(0, writer.read_count(asked) - len(reread)),
+        payload = {'task': task, 'words_sha256': brief.evidence_sha256, 'messages_read': read + min(len(new), writer.read_count(asked)),
                    **({'again': again} if reread else {})}
         key = self._key(principal, workspace_id, task)
         tried, allowed = await self.tries(principal, task)
@@ -338,7 +343,7 @@ class ClientRequestWriter:
                 return self._not_yet(key, 'it did not finish')
             else:
                 from agentogami.hosts.quality_driver import host_probe_mode   # The deployment's mode decides what is dropped
-                cases, dropped = writer.read_reply(raw, asked, documents, covered=covered, room=room, at_most=at_most,
+                cases, dropped = writer.read_reply(raw, new, documents, reread=reread, covered=covered, room=room, at_most=at_most,
                                                    mode=host_probe_mode(getattr(self, 'kernel', None)))
                 payload.update(cases=cases, dropped=dropped)
         payload = json.loads(canonical(payload))

@@ -488,6 +488,25 @@ def test_round_14_review_1_the_drivers_judge_is_not_run_again_on_a_world_gap_but
     assert _next_step([undecided, attempt('judge', 0, other)], 0, judged=True, refused=frozenset()) == ('judge', 0, 1)
 
 
+def test_a_question_the_test_world_could_not_run_is_asked_once(tmp_path):
+    """A read the test may not make is refused at every try, and each second try was a whole run of the agent before the test could end. A
+    database that did not answer may answer a moment later, and a run that failed by itself keeps its rerun."""
+    from agentogami.adapters.sql.free import FreeSqlAccess
+    from agentogami.hosts.quality_driver import _next_step
+    from agentogami.hosts.quality_evidence import free_sql_grade
+    world = _target_with_the_kept_query(tmp_path, FreeSqlAccess('ask_database', {'acme.orders': ('id', 'total')}))
+    case = _case({'criteria': ['Names the revenue.']}, world, _fixture())
+
+    def after(code):
+        refused = {'ok': False, 'error': code, 'rows': [], 'columns': [], 'capped': False, 'untrusted': True}
+        grade = free_sql_grade(case, _grade('indeterminate'), _free_run(refused))
+        assert grade.could_not_run
+        return _next_step([SimpleNamespace(claim=SimpleNamespace(role='case', case_index=0, retry=0), phase='finished', grade=grade)],
+                          0, judged=True, refused=frozenset())
+    assert after('free_sql_not_approved') is None and after('credential_not_readonly') is None
+    assert after('database_connection_refused') == after('driver_unavailable') == ('case', 0, 1)
+
+
 def test_every_other_result_and_every_other_cause_keeps_the_grade_it_had(tmp_path):
     from agentogami.hosts.quality_evidence import world_gap_grade
     world = _target_with_the_kept_query(tmp_path, RUN_7[0])

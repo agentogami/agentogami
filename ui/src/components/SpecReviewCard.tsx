@@ -306,7 +306,9 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         <SelfTestState selfTest={quality.data?.self_test} />
         {card.gates ? <p role="status" className="agent-quality"><strong className="agent-quality-number">{num(card.gates.passed)}</strong>{' '}
           <span>{(graded => graded.notGraded > 0 ? t('agent.quality.ofGraded', { graded: num(graded.graded), n: num(graded.notGraded) })
-            : t('agent.quality.of', { of: num(card.gates!.of) }))(gradedCounts(card.gates.passed, card.gates.of, card.gates.failed))}</span>
+            : (card.gates!.untested ?? 0) > 0 ? t('card.test.ofRanPassed', { graded: num(graded.graded) })
+            : t('agent.quality.of', { of: num(card.gates!.of) }))(gradedCounts(card.gates.passed, card.gates.of, card.gates.failed, card.gates.untested ?? 0))}
+            {(card.gates.untested ?? 0) > 0 && ` · ${t('quality.untested.count', { n: num(card.gates.untested ?? 0) })}`}</span>
           <br /><Link to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/quality`}>{t('review.seeAll')}</Link></p>
           : <p role="status">{t('review.untested')}</p>}
         {/* a self-test stored before the fact check existed says so, as the Quality tab does; never "met" */}
