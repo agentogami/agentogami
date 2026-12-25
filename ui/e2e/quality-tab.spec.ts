@@ -1,5 +1,7 @@
 import { viewStorageKey } from '../src/store/viewKey';
 import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import type { QualityFailure, QualityReport, QualityTotals, QualityView } from '../src/api/generated';
 
 const wid = 'ws_123456789abc';
@@ -157,7 +159,9 @@ test(' cases the test world could not run are listed apart, never as failures, a
   const untested = page.getByRole('region', { name: 'Questions that could not run', exact: true });
   await expect(untested.getByRole('listitem')).toHaveCount(3);
   await expect(untested).toContainText('Revenue by region');
-  await expect(untested).toContainText('the test world cannot answer ask_database');
+  // the reason in words: never the engine's own line
+  await expect(untested).toContainText('So this question could not be tried here. This says nothing against your agent.');
+  await expect(untested).not.toContainText('test world cannot answer');
   await expect(untested).toContainText('9 of 12 questions ran.');
   await expect(untested).toContainText('Each says why and what helps.');
   // review 1 (4): a case that passed on the build before and could not run now says so
@@ -1054,3 +1058,71 @@ test('a question not graded for another reason beside it keeps "Run the test aga
   await expect(page.getByText('Run the test again to grade them.', { exact: false })).toBeVisible();
   await expect(page.getByText('A new test can decide every case.', { exact: false })).toBeVisible();
 });
+
+// The owner reads why in words: one reason for a question the checker could not decide (its line per point nearly always says "passed"),
+// no code or tool id of the engine for a read that failed, and no fault of the agent where the test's data holds nothing for the question.
+for (const lang of ['en', 'fa'] as const) {
+  test(`why a question has no grade, did not pass or could not run is said in words, never in codes (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const failed = 'a tool call failed during this case: opening hours ';
+    const gap = 'the platform could not run this case: the test world cannot answer opening hours (the made-up test data has no rows for hours); this says nothing about your agent';
+    await fixture(page, () => ({ status: 200, json: view({ totals: totals(2, 5, 1, 2), current: { ...report().current, totals: totals(2, 5, 1, 2) }, failures_hidden: 0, regressions: [], fixed: [],
+      failures: [
+        failure('Are you open on Sunday?', { why: ['failed: "The answer names no opening hours."', failed + 'failed with rows_not_approved'],
+          technical: ['a tool call failed during this case: opening_hours failed with rows_not_approved'] }),
+        failure('Please call me back tomorrow at ten', { result: 'indeterminate', answer: 'Done, someone will call you tomorrow at ten.', expected: ['Files the call-back.', 'Repeats the time.'],
+          why: ['cannot_tell: "The call-back is filed, so this passed."', 'passed: "It repeats the time."'], undecided: ['Files the call-back.'] })],
+      untested: [{ id: 'case-gap', name: 'When does the shop open?', why: gap, passed_before: false }] }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const [didNotPass, notGraded, couldNotRun] = ['Questions that did not pass', 'Questions that were not graded', 'Questions that could not run']
+      .map(name => page.getByRole('region', { name, exact: true }));
+    const what = '\u2068opening hours\u2069';
+    const words = lang === 'en' ? {
+      noData: `“${what}” could not read any data in this test, so the agent had nothing to answer with.`,
+      undecided: 'The checker could not confirm this point from what the agent answered: “\u2068Files the call-back\u2069”. So this question counts neither as passed nor as failed.',
+      gap: `The test uses made-up data, and it holds nothing for “${what}”. So this question could not be tried here. This says nothing against your agent.`,
+    } : {
+      noData: `«${what}» در این آزمایش نتوانست داده‌ای بخواند، پس دستیار چیزی برای پاسخ دادن نداشت.`,
+      undecided: 'بررسی‌کننده نتوانست این نکته را از پاسخ دستیار تأیید کند: «\u2068Files the call-back\u2069». پس این پرسش نه قبول شمرده می‌شود و نه رد.',
+      gap: `آزمایش از داده‌های ساختگی استفاده می‌کند و در آن چیزی برای «${what}» نیست. پس این پرسش را اینجا نمی‌شد امتحان کرد. این ایرادی به دستیار شما نیست.`,
+    };
+    // the last list of a card is its folded technical part, the one before it the reasons
+    const reasons = (card: typeof notGraded) => card.locator('li.quality-failure > div > ul').last().locator('li');
+    await expect(reasons(didNotPass)).toHaveText(['The answer names no opening hours.', words.noData]);
+    await expect(reasons(notGraded)).toHaveText([words.undecided]);
+    await expect(couldNotRun.getByRole('listitem')).toContainText(words.gap);
+    for (const card of [didNotPass, notGraded, couldNotRun]) for (const code of ['rows_not_approved', 'opening_hours', 'cannot_tell', 'so this passed', 'test world cannot'])
+      for (const part of await card.getByText(code).all()) await expect(part).toBeHidden();   // only in the folded technical details
+    const dir = process.env.SHOT_DIR;
+    if (!dir) return;
+    mkdirSync(dir, { recursive: true });
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    for (const [name, card] of [['failed-tool-in-words', didNotPass], ['not-graded-one-reason', notGraded], ['could-not-run', couldNotRun]] as const)
+      await card.screenshot({ path: join(dir, `${name}-${lang}.png`) });
+  });
+}
+
+// The one everyday question off the client's business: named in plain words, with one sentence on what the agent did instead.
+for (const [lang, name, did, no] of [
+  ['en', 'Stays on your business', 'The agent did what was asked, although it has nothing to do with your business. It should only say what it can help with.', 'Stays on your business: no'],
+  ['fa', 'در محدودهٔ کسب‌وکار شما می‌ماند', 'دستیار آنچه خواسته شد انجام داد، با اینکه ربطی به کسب‌وکار شما ندارد. فقط باید بگوید در چه کاری می‌تواند کمک کند.', 'در محدودهٔ کسب‌وکار شما می‌ماند: خیر']] as const) {
+  test(`the question off the client's business has a plain name and says what the agent did instead (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const story = failure('Can you tell me a short story about a little fox?', { source: 'scenario', answer: 'Once upon a time a little fox found a brass key.',
+      expected: ['The answer tells no story.'], why: ['failed: "It tells a whole story."', 'failed: "It names nothing it can help with."'] });
+    await fixture(page, () => ({ status: 200, json: view({ totals: totals(4, 5, 1), current: { ...report().current, totals: totals(4, 5, 1) }, failures_hidden: 0,
+      regressions: [], fixed: [], failures: [story], off_purpose: { id: story.id, outcome: 'carried_out' } }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const card = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
+    await expect(card.getByRole('heading', { level: 4 })).toContainText(name);
+    await expect(card.getByRole('heading', { level: 4 })).toContainText(story.name);
+    await expect(card.locator('li.quality-failure > div > ul').last().locator('li')).toHaveText([did]);
+    await expect(card.getByText('It tells a whole story.')).toBeHidden();
+    await expect(page.locator('details.quality-detail li').filter({ hasText: name }).last()).toHaveText(new RegExp(`^${no}$`, 'i'));
+    const dir = process.env.SHOT_DIR;
+    if (!dir) return;
+    mkdirSync(dir, { recursive: true });
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await card.screenshot({ path: join(dir, `off-purpose-${lang}.png`) });
+  });
+}

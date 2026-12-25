@@ -203,6 +203,7 @@
   "record.pages_read": "{n} páginas leídas",
   "record.pages_read.one": "{n} página leída",
   "record.document_read": "Documento leído ({n} páginas)",
+  "record.self_test_started": "La autoprueba ha empezado. Forma parte de la construcción que aprobaste.",
   "record.self_test": "Autoprueba terminada",
   "record.self_testOf": "Autoprueba terminada: se superaron {n} de {of} preguntas de prueba",
   "record.self_testGraded": "Autoprueba terminada: {passed} de {graded} pruebas evaluadas superadas · {n} sin evaluar",

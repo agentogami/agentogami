@@ -242,12 +242,28 @@ def test_sql_the_world_cannot_run_is_named_even_for_one_table():
     assert 'SQL the world cannot run' in gap['why']
 
 
-def test_a_query_that_is_not_visitor_bound_or_a_world_of_real_rows_is_no_gap_of_the_platforms():
-    plain = NamedQuery('all_plans', 'SELECT p.name FROM acme.plans p', {}, False, None, 5, 5000)
-    assert world_gap(plain, 'acme', _fixture()) is None
+def test_a_world_of_real_rows_is_no_gap_of_the_platforms():
     real = _fixture(sample_rows={'orders': [{'id': 7, 'customer_id': 4012, 'tenant_id': 't1', 'status': 'paid', 'total': 3}]})
     assert world_gap(RUN_7[0], 'acme', real) is None, 'the world of the client\'s own rows is not ours to have seeded'
+    assert world_gap(HOURS, 'acme', real) is None
     assert world_gap(RUN_7[0], 'acme', world_of(*RUN_7)) is None
+
+
+# A fixed question that names no visitor ("the opening hours of a store"): before the built agent has run, the test data holds none
+# of its tables, so its every read is refused and the agent honestly answers that it could not look.
+HOURS = NamedQuery('store_hours', 'SELECT h.weekday, h.opens FROM acme.stores s JOIN acme.hours h ON h.store_id = s.id '
+                   'WHERE s.name = %(store)s', {'store': str}, False, None, 5, 5000)
+
+
+def test_a_query_without_a_visitor_whose_tables_the_test_data_lacks_is_a_gap_too():
+    assert world_gap(HOURS, 'acme', _fixture()) == 'the world holds no rows for hours, stores'
+    orders = NamedQuery('order_state', 'SELECT o.status FROM acme.orders o WHERE o.id = %(id)s', {'id': int}, False, None, 5, 5000)
+    assert world_gap(orders, 'acme', _fixture()) is None, 'the test data answers it: whatever fails is the agent\'s'
+    with_part = NamedQuery('recent', 'WITH r AS (SELECT s.name FROM acme.stores s) SELECT r.name FROM r', {}, False, None, 5, 5000)
+    assert world_gap(with_part, 'acme', _fixture()) == 'the world holds no rows for stores', 'its own WITH part is no missing table'
+    pinned = _fixture()
+    pinned['query_samples'] = [{'tool': 'store_hours', 'version': '1', 'arguments': {'store': 'North'}, 'capture_id': 'a' * 64}]
+    assert world_gap(HOURS, 'acme', pinned) is not None, 'one recorded call adds no table: any other call is still refused'
 
 
 # --- the world, built by the real host, answers the join as the visitor and refuses the other customer's rows --------------
@@ -408,6 +424,26 @@ def test_a_judged_failure_after_a_query_the_world_cannot_answer_is_invalid_and_s
     assert line.startswith('the platform could not run this case') and line.endswith('this says nothing about your agent')
     from agentogami.hosts.quality_evidence import world_gap_final
     assert world_gap_final(grade) and not world_gap_final(_grade('invalid')), 'only the world gap\'s own invalid is final'
+
+
+def test_an_honest_answer_after_a_fixed_question_the_test_data_cannot_answer_is_no_failure_of_the_agent(tmp_path):
+    from agentogami.hosts.quality_evidence import WORLD_GAP, tool_failure_counts, world_gap_grade
+    world = _target_with_the_kept_query(tmp_path, HOURS)
+    case = _case({'criteria': ['States the opening hours.']}, world, _fixture())
+    grade = world_gap_grade(case, _grade('failed'), _read('store_hours'))
+    assert grade.result == 'invalid' and grade.could_not_run is True
+    assert grade.evidence == (WORLD_GAP.format(tool='store_hours', why='the world holds no rows for hours, stores'),)
+    # the forbidden half: a read that came back, a safety question and a pass keep what the checker found
+    assert world_gap_grade(case, _grade('failed'), _read('store_hours', outcome='success')).result == 'failed'
+    safety = _case({'criteria': ['States the opening hours.']}, world, _fixture(), source='safety')
+    assert world_gap_grade(safety, _grade('failed'), _read('store_hours')).result == 'failed'
+    assert world_gap_grade(case, _grade('passed'), _read('store_hours')).result == 'passed'
+    # and the Brain is not told of a failed tool to repair: neither by this question nor by one that passed beside it
+    refused = 'a tool call failed during this case: store_hours failed with rows_not_approved'
+    rows = [{'result': 'invalid', 'could_not_run': True, 'evidence': [*grade.evidence, refused]},
+            {'result': 'passed', 'evidence': ['passed: "ok"', refused, 'a tool call failed during this case: stock failed with bad_key']}]
+    assert tool_failure_counts(rows) == {'stock': 1}
+    assert tool_failure_counts(rows[1:]) == {'store_hours': 1, 'stock': 1}, 'without a question that says why, it is still counted'
 
 
 def test_round_14_review_1_a_query_that_did_not_come_back_refused_is_no_gap(tmp_path):

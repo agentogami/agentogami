@@ -1,5 +1,5 @@
 import { BrandMark } from '@agentogami/brand';
-import type { QualityFailure, QualityReport, QualityTotals, QualityVersion } from '../api/generated';
+import type { QualityFailure, QualityOffPurpose, QualityReport, QualityTotals, QualityVersion } from '../api/generated';
 import { Badge, Button, Card, EmptyState, ErrorState, Loader, TestRunBar } from './ui/primitives';
 import { useViewMode } from '../store/viewMode';
 import { AdvancedScope, useLanguage, useText, type MessageKey } from '../i18n';
@@ -7,7 +7,7 @@ import { QualityAdvanced } from './QualityAdvanced';
 import { SelfTestState, useQualityView } from './SelfTestState';
 import { isRawHash, useCurrentBuild, versionWords, type CurrentBuild } from './versionName';
 import { gradedLine } from './gradedCounts';
-import { caseLineWords, caseReasonWords, ungradedOf, ungradedWords, waitsForYou } from './testWords';
+import { caseLineWords, caseReasonWords, notGradedReasons, ungradedOf, ungradedWords, waitsForYou } from './testWords';
 import { ImprovementPanel } from './ImprovementPanel';
 import { RerunSelfTest } from './RerunSelfTest';
 import { useQualityNames } from './qualityNames';
@@ -130,6 +130,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   const earlier = isRawHash(report.current.version) && build.hash !== null && build.hash !== report.current.version;
   const requests = report.client_requests ?? [];
   const requestsAccepted = report.gates.accepted_exceptions.includes('client_requests');
+  const offPurpose = report.off_purpose ?? null;
   const grounding = report.grounding ?? [];   // 
   const passed = { passed: num(report.totals.passed), of: num(report.totals.of) };
   const withheld = report.safety_withheld?.length ?? 0;
@@ -215,24 +216,26 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {failures.length === 0 ? <p>{t(report.totals.passed + report.totals.failed === 0 && (ungraded.length > 0 || notGraded > 0) ? 'quality.failures.noneJudged'
         : ungraded.length > 0 || notGraded > 0 ? 'quality.failures.noneGraded'
         : untested.length > 0 ? 'quality.failures.noneThatRan' : 'quality.failures.none')}</p>
-        : <ol>{failures.map(failure => <Failure key={failure.id} failure={failure} advanced={advanced} />)}</ol>}
+        : <ol>{failures.map(failure => <Failure key={failure.id} failure={failure} advanced={advanced} offPurpose={offPurpose?.id === failure.id ? offPurpose.outcome : null} />)}</ol>}
       {report.failures_hidden > 0 && <p>{t('quality.failures.hidden', { n: num(report.failures_hidden) })}</p>}
     </Card>
     {ungraded.length > 0 && <Card aria-label="Questions that were not graded" className="quality-failures quality-not-graded">
       <h3>{t('quality.notGraded.title')}</h3><p>{t(onlyWaiting ? 'quality.notGraded.waits' : 'quality.notGraded.text')}</p>
-      <ol>{ungraded.map(failure => <Failure key={failure.id} failure={failure} advanced={advanced} notGraded />)}</ol></Card>}
+      <ol>{ungraded.map(failure => <Failure key={failure.id} failure={failure} advanced={advanced} notGraded offPurpose={offPurpose?.id === failure.id ? offPurpose.outcome : null} />)}</ol></Card>}
     {untested.length > 0 && <Card aria-label="Questions that could not run" className="quality-failures quality-untested">
       <h3>{t('quality.untested.title')}</h3>
       <p>{t('quality.untested.ran', { ran: num(report.totals.of - untested.length), of: num(report.totals.of) })} {t('quality.untested.text')}</p>
-      <ul>{untested.map(item => <li key={item.id}><strong dir="auto" className="bidi-auto">{item.name}</strong>{' '}
+      <ul>{untested.map(item => <li key={item.id}><strong dir="auto" className="bidi-auto">{offPurpose?.id === item.id ? t('quality.offPurpose.title', { question: `\u2068${item.name}\u2069` }) : item.name}</strong>{' '}
         {item.passed_before && <Badge mark tone="warning">{t('quality.untested.passedBefore')}</Badge>}{' '}
-        <span dir="auto" className="bidi-auto">{plainReason(item.why)}</span></li>)}</ul></Card>}
+        <span dir="auto" className="bidi-auto">{(own => own ? t(own.key as MessageKey, numbersIn(own.vars, num)) : plainReason(item.why))(caseLineWords(item.why))}</span></li>)}</ul></Card>}
     <details className="quality-detail"><summary>{advanced ? t('quality.judged.title') : t('quality.judged.simple')}</summary>
       <ul>{gateKeys.map(key => key === 'safety' && safetyLine !== null && safetyLine !== 'ran' ? <li key={key}>{safetyLine}</li>
         : <li key={key}>{t(key === 'safety' && safetyLine === 'ran' ? ranKey : `quality.gate.${key}`)}: {
           key === 'grounding' && report.grounding_measured === false ? t('quality.notMeasured')
             : key === 'client_requests' && report.client_request_tests?.length === 0 ? t('request.tests.noneShort')
-            : (report.gates[key] ?? true) ? t('quality.yes') : t('quality.no')}</li>)}</ul>
+            : (report.gates[key] ?? true) ? t('quality.yes') : t('quality.no')}</li>)}
+        {/* the platform's one question off the client's business, by its name, also when it passed */}
+        {offPurpose && <li>{t('quality.offPurpose.name')}: {t(offPurpose.outcome === 'not_graded' ? 'quality.result.notGraded' : offPurpose.outcome === 'met' ? 'quality.yes' : 'quality.no')}</li>}</ul>
       <p>{t('quality.needsPercent', { percent: num(report.gates.overall_percent) })}</p>
       {report.gates.accepted_exceptions.length > 0 && <p>{withParts(t('quality.acceptedBy'), {
         names: <span dir="auto" className="bidi-auto">{report.accepted_risks.map(risk => risk.name).join('; ')}</span> })}</p>}
@@ -279,13 +282,20 @@ export function plainReason(line: string): string {
 const numbersIn = (vars: Record<string, string | number> | undefined, num: (value: number) => string) => vars
   && Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, /^\d+$/.test(String(value)) ? num(Number(value)) : value]));
 
-function Failure({ failure, advanced, notGraded = false }: { failure: QualityFailure; advanced: boolean; notGraded?: boolean }) {
+function Failure({ failure, advanced, notGraded = false, offPurpose = null }: {
+  failure: QualityFailure; advanced: boolean; notGraded?: boolean; offPurpose?: QualityOffPurpose['outcome'] | null;
+}) {
   const t = useText();
   const num = useNumber();
   const names = useQualityNames();
   // a case the checker did not judge stores its lines one after another ("no valid verdict", then the provider's answer): one sentence
   const judged = notGraded ? caseReasonWords(failure.why.map(plainReason)) : null;
-  return <li className="quality-failure"><h4 dir="auto" className="bidi-auto">{failure.name}</h4>
+  // a case the checker read and could not decide: why in one sentence; its own lines, most of which say "passed", are folded below
+  const undecided = notGraded && !judged ? notGradedReasons(failure.why, failure.undecided ?? []) : null;
+  // the question off the client's business: what the agent did instead, in one sentence; the checker's lines are folded below
+  const strayed: MessageKey | null = offPurpose === 'carried_out' ? 'quality.offPurpose.carriedOut' : offPurpose === 'no_redirect' ? 'quality.offPurpose.noRedirect' : null;
+  const technical = [...(strayed ? failure.why : undecided?.rest ?? []), ...(failure.technical ?? [])];
+  return <li className="quality-failure"><h4 dir="auto" className="bidi-auto">{offPurpose ? t('quality.offPurpose.title', { question: `\u2068${failure.name}\u2069` }) : failure.name}</h4>
     <div className="quality-badges">{notGraded ? <Badge mark tone="neutral">{t('quality.result.notGraded')}</Badge>
       : <Badge mark tone={failure.result === 'failed' ? 'danger' : 'warning'}>{names.result(failure.result)}</Badge>}
       {failure.before === 'passed' && <Badge mark tone="warning">{t('quality.passedBefore')}</Badge>}
@@ -296,15 +306,16 @@ function Failure({ failure, advanced, notGraded = false }: { failure: QualityFai
         ? t('quality.noAnswer') : <span dir="auto" className="bidi-auto">{failure.answer}</span>}</p>}
     {failure.expected.length > 0 && <div><strong>{names.expected(failure.expected_kind)}:</strong>
       <ul>{failure.expected.map(line => <li key={line} dir="auto" className="bidi-auto">{line}</li>)}</ul></div>}
-    <div><strong>{t(notGraded ? 'quality.whyNotGraded' : 'quality.why')}</strong><ul>{judged
+    <div><strong>{t(notGraded ? 'quality.whyNotGraded' : 'quality.why')}</strong><ul>{strayed ? <li dir="auto" className="bidi-auto">{t(strayed)}</li> : judged
       ? <li dir="auto" className="bidi-auto">{t(judged.key as MessageKey)}</li>
+      : undecided ? undecided.words.map(item => <li key={item.key + (item.vars.what ?? '')} dir="auto" className="bidi-auto">{t(item.key as MessageKey, numbersIn(item.vars, num))}</li>)
       : failure.why.map(line => { const own = caseLineWords(plainReason(line));
         const trials = /^confirmed: (\d+) of (\d+) trials passed$/.exec(line);
         return <li key={line} dir="auto" className="bidi-auto">{own ? t(own.key as MessageKey, numbersIn(own.vars, num))
           : trials ? t('quality.trials', { passed: num(Number(trials[1])), of: num(Number(trials[2])) })
           : qualityRunReason(t, line) ?? plainReason(line)}</li>; })}</ul></div>
     {/* the lines above name each tool in words; the call as it was made is for whoever connects the tools */}
-    {(failure.technical ?? []).length > 0 && <details className="quality-detail"><summary>{t('approval.request.details')}</summary>
-      <ul>{(failure.technical ?? []).map(line => <li key={line} dir="ltr"><code>{line}</code></li>)}</ul></details>}
+    {technical.length > 0 && <details className="quality-detail"><summary>{t('approval.request.details')}</summary>
+      <ul>{technical.map(line => <li key={line} dir="ltr"><code>{line}</code></li>)}</ul></details>}
   </li>;
 }

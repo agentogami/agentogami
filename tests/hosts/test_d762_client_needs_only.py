@@ -38,7 +38,7 @@ class NeedsWriter(Writer):
 
 
 def reply(*cases):
-    return json.dumps({'cases': [{'quote': quote, 'question': question, 'criteria': []} for quote, question in cases]})
+    return json.dumps({'cases': [{'for': 'assistant', 'quote': quote, 'question': question, 'criteria': []} for quote, question in cases]})
 
 
 def sent(runner):

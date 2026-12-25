@@ -3,7 +3,7 @@ import type { RecordLine } from '../api/designerClient';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 
 /** Studio redesign slice 6: one record line in the conversation, made by the host from its own records (the person's Go live, a
- * switch, Stop, Start again, going back to a version, a reading of pages or a document, a finished self-test) and never from anyone's
+ * switch, Stop, Start again, going back to a version, a reading of pages or a document, a self-test the platform started, a finished one) and never from anyone's
  * words. A quiet line with a tick, in the neutral text colour: a platform fact, not the designer's voice (iris) and not something to
  * act on (teal). */
 export function RecordLineNote({ line }: { line: RecordLine }) {

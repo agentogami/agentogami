@@ -140,3 +140,20 @@ test('after the Go live click the conversation shows the host\'s line for it at 
   await expect(page.locator('.studio-record')).toContainText('You put version 1 live', { timeout: 10_000 });
   expect(loads).toBe(1);
 });
+
+// The build card promised a self-test, and the platform starts it by itself: the conversation says so when it starts, not only when it ends.
+for (const [lang, words] of [['en', 'The self-test has started. It is part of the build you approved.'],
+  ['fa', 'خودآزمایی آغاز شد. این بخشی از ساختی است که تأیید کردید.']] as const) {
+  test(`the self-test the platform starts by itself is one line in the conversation (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => { localStorage.setItem('agentogami_studio_language', value); }, lang);
+    const state = await journeyHost(page, 'built');
+    const transcript = state.transcript as { messages: unknown[] };
+    state.transcript = { ...transcript, messages: [...transcript.messages, line('record:started:j1', 'self_test_started')] };
+    await page.goto(design);
+    await expect(page.locator('.studio-record > span')).toHaveText([words]);
+    const dir = process.env.SHOT_DIR;
+    if (!dir) return;
+    mkdirSync(dir, { recursive: true });
+    await page.screenshot({ path: join(dir, `self-test-started-${lang}.png`) });
+  });
+}

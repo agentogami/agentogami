@@ -48,7 +48,7 @@ def test_one_card_approves_the_change_and_retires_the_questions_it_lists(brain_a
     wid, shared = products.create(_who(settings.client_id)), {}
 
     async def scripted(self, deps, child, model):
-        return json.dumps({'cases': [{'quote': quote, 'question': question, 'request': f'Does what the client asked: "{quote}"',
+        return json.dumps({'cases': [{'for': 'assistant', 'quote': quote, 'question': question, 'request': f'Does what the client asked: "{quote}"',
                                       'criteria': ['Does as the client asked.']} for quote, question in zip(SAID, QUESTIONS)]})
     monkeypatch.setattr(quality_critic_run.QualityCriticRunner, '_ask', scripted)
 

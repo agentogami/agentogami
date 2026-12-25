@@ -55,6 +55,19 @@ async def _rebuilt(api, kernel, wid, key='promised-rebuild'):
     return run, pending['approval_id'], pending
 
 
+STARTS_ITSELF = ('not started yet; the platform starts it by itself when this turn ends: the build card the client approved covers it')
+
+
+def _facts(request):
+    """The newest platform facts block of a request (an earlier one of the turn stays above it, as history)."""
+    return request.body.decode('utf-8').rsplit('## Platform facts', 1)[1]
+
+
+async def _records(api, wid):
+    transcript = (await api.get(f'/api/workspaces/{wid}/brain/transcript', headers=_headers())).json()
+    return [part['record'] for message in transcript['messages'] for part in message['parts'] if part['kind'] == 'record']
+
+
 def _changed(products, wid, text='Answer the supplied case, politely.'):
     return _build_call(products, wid, text)
 
@@ -72,6 +85,9 @@ def test_the_promised_self_test_of_a_rebuilt_agent_starts_once_and_is_reported(b
             await _built(api, kernel, wid)
             await _publish(api, kernel, wid)
             _, approval_id, pending = await _rebuilt(api, kernel, wid)
+            # the Brain's words after the build are written from this: the test it would call missing starts by itself
+            assert STARTS_ITSELF in _facts(source.requests[-1])
+            assert 'self_test_started' not in await _records(api, wid)
             assert 'self_test_follows' not in json.dumps(pending), 'this card promised the test'
             assert await _jobs(kernel, wid) == []
             view = (await api.get(f'/api/workspaces/{wid}/quality', headers=_headers())).json()
@@ -87,6 +103,7 @@ def test_the_promised_self_test_of_a_rebuilt_agent_starts_once_and_is_reported(b
             assert len(source.requests) == asked, 'no model was asked'
             assert await _origin(kernel, job.claim.run_id) == 'unclassified'
             assert await _operations(kernel, job.claim.run_id) == []
+            assert (await _records(api, wid)).count('self_test_started') == 1, 'the conversation says the platform started it'
             await _pass(kernel)
             assert len(await _jobs(kernel, wid)) == 1, 'one self-test per build'
             await _drive(kernel, products, job)
@@ -96,6 +113,8 @@ def test_the_promised_self_test_of_a_rebuilt_agent_starts_once_and_is_reported(b
             assert (await _inputs(kernel, wid)).count(REPORT_INPUT) == 1, 'the Brain reports the result as ever'
             await _pass(kernel)
             assert len(await _jobs(kernel, wid)) == 1
+            assert [kind for kind in await _records(api, wid) if kind.startswith('self_test')] == ['self_test_started', 'self_test']
+            assert STARTS_ITSELF not in _facts(source.requests[-1]), 'nothing is due any more'
             view = (await api.get(f'/api/workspaces/{wid}/quality', headers=_headers())).json()
             assert view['self_test'] is None and view['self_test_due'] is False and view['report']['evaluation_id'] == job.evaluation_id
     run_async(scenario())
@@ -113,6 +132,7 @@ def test_two_passes_at_once_start_one_and_a_test_the_brain_started_gets_no_secon
             await _publish(api, kernel, wid)
             await _turn(api, kernel, wid, 'promised-eval')
             [first] = await _jobs(kernel, wid)
+            assert 'self_test_started' not in await _records(api, wid), 'a test the Brain started is said by its own call'
             await _pass(kernel)
             assert [job.evaluation_id for job in await _jobs(kernel, wid)] == [first.evaluation_id], 'the Brain started it itself'
             await _rebuilt(api, kernel, wid)
@@ -173,6 +193,9 @@ def test_a_promise_that_cannot_be_kept_is_told_in_the_conversation_the_facts_and
             await kernel.runtime.execute(lease)
             body = source.requests[asked].body.decode('utf-8')
             assert UNTESTED_INPUT in body and 'not started: ' + PLAIN['no_test_set'] in body
+            assert STARTS_ITSELF not in body, 'without questions it would not start: the Brain is not told that it will'
+            last = _facts(source.requests[-1])     # the questions and the test data are there now
+            assert STARTS_ITSELF in last and 'not started: ' + PLAIN['no_test_set'] not in last
             transcript = (await api.get(f'/api/workspaces/{wid}/brain/transcript', headers=_headers())).json()
             parts = [part for message in transcript['messages'] for part in message['parts']]
             assert sum(part.get('event') == UNTESTED_EVENT for part in parts) == 1

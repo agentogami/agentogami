@@ -40,10 +40,11 @@ export type DesignerMessage = { id: string; who: 'you' | 'designer'; text: strin
   attachments?: string[] };
 /** One record line (hosts/workspace_transcripts.py `ledger_records`, `reading_records`, `evaluation_records`): what happened, the
  * version or the page count; for a finished self-test, the questions that passed (`count`), all its questions (`of`) and those
- * that got a verdict (`graded`; null from an older host), all null when none was graded. */
-export type RecordKind = 'go_live' | 'switch' | 'stop' | 'start' | 'restore' | 'pages_read' | 'document_read' | 'self_test';
+ * that got a verdict (`graded`; null from an older host), all null when none was graded. `self_test_started`: the platform started the
+ * self-test of an approved build by itself. */
+export type RecordKind = 'go_live' | 'switch' | 'stop' | 'start' | 'restore' | 'pages_read' | 'document_read' | 'self_test' | 'self_test_started';
 export type RecordLine = { kind: RecordKind; version: number | null; count: number | null; of: number | null; graded: number | null; at: string };
-const RECORD_KINDS: ReadonlyArray<unknown> = ['go_live', 'switch', 'stop', 'start', 'restore', 'pages_read', 'document_read', 'self_test'];
+const RECORD_KINDS: ReadonlyArray<unknown> = ['go_live', 'switch', 'stop', 'start', 'restore', 'pages_read', 'document_read', 'self_test', 'self_test_started'];
 const whole = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : null;
 /** The record of a `record` part, or null for a part that is not a well-formed line (it is then not shown at all). A reading needs its
  * page count; a line about a version may lack the number. */

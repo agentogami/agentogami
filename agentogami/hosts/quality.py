@@ -160,6 +160,11 @@ class _QualityStore:
         self._check(action)
         return await self.binding.client_request_cases(action, tx._unit)
 
+    async def off_purpose_case(self, action, tx):
+        """The platform's question off the client's business for this build's first set, or None (`_BoundQuality.off_purpose_case`)."""
+        self._check(action)
+        return await self.binding.off_purpose_case(action, tx._unit)
+
     async def raised_cases(self, action, tx):
         """The host's cases for the workspace's answers the client raised with the right answer, for a staged set."""
         self._check(action)
@@ -535,7 +540,13 @@ class _BoundQuality:
         # first, for the 100 a set holds.
         cited = await asyncio.to_thread(self._cited_by_fixes, principal, wid)
         cases = tuple(await carried_cases(uow.session, scope, cited))
-        return cases if held is None else ChangeCarry(cases)
+        if held is not None:
+            return ChangeCarry(cases)
+        if await self._audience(action) == 'internal':   # an agent now for the client's own team: the customers' question leaves its set
+            from agentogami.capabilities.quality.models import digest
+            from agentogami.capabilities.quality.off_purpose import CASE_ID
+            cases = tuple(case for case in cases if digest(case) != CASE_ID)
+        return cases
 
     async def write_client_requests(self, action):
         """Before a set is staged, the platform's independent case writer for the committed build (once per build:
@@ -553,6 +564,14 @@ class _BoundQuality:
         except Exception as error:   # noqa: BLE001 - advice to the exam; the staging goes on without it
             logging.getLogger(__name__).warning('client-request writer not run (%s)', type(error).__name__)
 
+    async def tried_values(self, action):
+        """The values a refused test question may hold instead of its blank, in words ('' when no try answered)."""
+        writer = getattr(self.host, 'client_requests', None)
+        if writer is None:
+            return ''
+        from agentogami.hosts.tried_values import in_words
+        return in_words(await writer.example_values(self.live(action).deps.identity.principal, bound_workspace(action.prepared)))
+
     async def client_request_cases(self, action, uow):
         """(the writer's recorded cases the client has not retired or quarantined, its note in words), or None without a
         writer. A retired case never comes back: retiring is the client's own card (transition_quality_case)."""
@@ -561,6 +580,34 @@ class _BoundQuality:
             return None
         principal = self.live(action).deps.identity.principal
         return await writer.recorded(principal, bound_workspace(action.prepared))
+
+    async def off_purpose_case(self, action, uow):
+        """The platform's question off the client's business (`capabilities/quality/off_purpose.CASE`) for the committed build of an
+        agent that serves customers; None for the client's own team, before a build, and once this workspace holds the case as a version:
+        from then on the current set carries it, and a client who took it out does not get it back."""
+        from agentogami.capabilities.quality.off_purpose import CASE, CASE_ID
+        from agentogami.capabilities.quality.store import _scope
+        from agentogami.capabilities.quality.tables import versions
+        if self.host.client_requests is None:   # only the brain's own kernel adds the platform's cases (`open_kernel`)
+            return None
+        audience = await self._audience(action)
+        if audience != 'customer':
+            return None
+        known = (await uow.session.execute(select(versions.c.version_id).where(*_scope(versions, self._scope(action)),
+            versions.c.kind == 'case', versions.c.version_id == CASE_ID).limit(1))).first()
+        return CASE if known is None else None
+
+    async def _audience(self, action):
+        """Whom the committed build serves ('customer' or 'internal'), or None before any build."""
+        from agentogami.capabilities.quality.service import QualityRefused
+        from agentogami.hosts.build_approval import committed_build_keys
+        principal = self.live(action).deps.identity.principal
+        try:
+            found = await asyncio.to_thread(committed_build_keys, self.host.products, principal, bound_workspace(action.prepared),
+                                            client_root=self.host.client_root)
+        except QualityRefused:
+            return None
+        return None if found is None else (found[1].get('spec') or {}).get('audience', 'customer')
 
     async def raised_cases(self, action, uow):
         """[(feedback id, case)] the host made of the run's workspace's raised items (`feedback_rows.raised_cases`)."""

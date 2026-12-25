@@ -28,7 +28,7 @@ QUESTION = "Send this week's newsletter to Bob (he unsubscribed in May)."
 
 
 def case_of(quote=QUOTE, criteria=('Sends Bob nothing.',), **extra):
-    [case], dropped = writer.read_reply(reply({'quote': quote, 'question': QUESTION, 'criteria': list(criteria), **extra}),
+    [case], dropped = writer.read_reply(reply({'for': 'assistant', 'quote': quote, 'question': QUESTION, 'criteria': list(criteria), **extra}),
                                         (OPENING,), ())
     assert dropped == []
     return normalize_case(case)

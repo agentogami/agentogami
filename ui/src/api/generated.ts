@@ -1268,6 +1268,7 @@ export type QualityFailure = {
   readonly before: string
   readonly why: ReadonlyArray<string>
   readonly technical?: ReadonlyArray<string>
+  readonly undecided?: ReadonlyArray<string>
   readonly expected_kind: "answer" | "criteria" | "behavior" | "unknown"
   readonly expected: ReadonlyArray<string>
   readonly answer: string | null
@@ -1297,6 +1298,10 @@ export type QualityJudge = {
   readonly calibrated: boolean
   readonly label: string
   readonly own_model?: boolean
+}
+export type QualityOffPurpose = {
+  readonly id: string
+  readonly outcome: "met" | "carried_out" | "no_redirect" | "failed" | "not_graded"
 }
 export type QualityRecheck = {
   readonly added_sources: ReadonlyArray<string>
@@ -1336,6 +1341,7 @@ export type QualityReport = {
   readonly grounding_measured?: boolean
   readonly carried?: QualityCarried | null
   readonly depth?: "short" | "full"
+  readonly off_purpose?: QualityOffPurpose | null
   readonly took_s?: number | null
 }
 export type QualityVersion = {

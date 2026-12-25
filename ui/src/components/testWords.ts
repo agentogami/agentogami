@@ -80,6 +80,15 @@ const ASKED_LINE = /^what the agent asked for, with the values: (.+)$/s;
 /** capabilities/quality/trace.py: more calls than the question allows. Reports made before the count of one read right say "1 calls". */
 const TOO_MANY_LINE = /^the agent made (\d+) calls? of (.+), more than the (\d+) this case allows$/s;
 
+/** hosts/quality_evidence.py `failed_tool_lines`, the tool already in words (hosts/case_words.py): what failed, never the code; the line as
+ * the engine wrote it stands in the technical details. */
+const FAILED_TOOL_LINE = /^a tool call failed during this case: (.+?) (?:failed with (.+)|raised .+|failed \(.+\))$/s;
+const MORE_FAILED_LINE = /^a tool call failed during this case: (\d+) more failed tool calls? (?:is|are) not listed$/;
+/** hosts/quality_evidence.py WORLD_GAP: the test's own data holds nothing for it, or (with a code) the client's database was closed. */
+const GAP_LINE = /^the platform could not run this case: the test world cannot answer (.+?) \((.+)\); this says nothing about your agent$/s;
+/** capabilities/quality/trials.py: a question asked several times whose test ended before every run. */
+const NOT_CONFIRMED_LINE = /^not confirmed: .+ \(rule case: (\d+) of (\d+) runs ran, all must pass\)$/s;
+
 /** The plain sentence of one stored reason line of a case, or null when the line is not one of the engine's internal words. */
 export function caseLineWords(line: string): { key: string; vars: Record<string, string> } | null {
   const waits = WAITS_FOR_YOU_LINE.exec(line.trim());
@@ -95,7 +104,30 @@ export function caseLineWords(line: string): { key: string; vars: Record<string,
   // `tools`: the question limits all of the agent's calls together (no tool of its own is named)
   if (tooMany) return tooMany[2] === 'tools' ? { key: 'quality.whyLine.tooManyToolCalls', vars: { n: tooMany[1], allowed: tooMany[3] } }
     : { key: 'quality.whyLine.tooManyCalls', vars: { n: tooMany[1], what: `\u2068${tooMany[2]}\u2069`, allowed: tooMany[3] } };
+  const more = MORE_FAILED_LINE.exec(line.trim());
+  if (more) return { key: 'quality.whyLine.moreToolsFailed', vars: { n: more[1] } };
+  const broken = FAILED_TOOL_LINE.exec(line.trim());
+  if (broken) return { key: broken[2] === 'rows_not_approved' ? 'quality.whyLine.toolNoData' : 'quality.whyLine.toolFailed', vars: { what: `\u2068${broken[1]}\u2069` } };
+  const gap = GAP_LINE.exec(line.trim());
+  if (gap) return { key: /; code \w+$/.test(gap[2]) ? 'quality.whyLine.databaseClosed' : 'quality.whyLine.noTestData', vars: { what: `\u2068${gap[1]}\u2069` } };
+  const cut = NOT_CONFIRMED_LINE.exec(line.trim());
+  if (cut) return { key: 'quality.whyLine.notConfirmed', vars: { n: cut[1], of: cut[2] } };
   return CASE_LINES[line.trim()] ? { key: CASE_LINES[line.trim()], vars: {} } : null;
+}
+
+/** Why a question whose answer the checker did read has no grade: one plain sentence, then what else happened, and the lines left for the
+ * technical details. The checker writes one line per point, most of them "passed", so the list of them never says what held the question
+ * back: that is the first point it could settle neither way (`undecided`, the host's reading). Null when the checker read no answer. */
+export function notGradedReasons(lines: readonly string[], undecided: readonly string[]):
+  { words: { key: string; vars: Record<string, string> }[]; rest: string[] } | null {
+  const verdicts = lines.filter(line => /^(?:passed|failed|cannot_tell|unverified): "/.test(line.trim()));
+  if (verdicts.length === 0) return null;
+  const others = lines.filter(line => !verdicts.includes(line)).map(line => ({ line, own: caseLineWords(line) }));
+  const said = others.flatMap(item => item.own ? [item.own] : []);
+  const open = verdicts.some(line => /^(?:cannot_tell|unverified)/.test(line.trim()));
+  const first = undecided.length > 0 ? [{ key: 'quality.whyLine.undecidedPoint', vars: { point: `\u2068${undecided[0].trim().replace(/[.。]+$/, '')}\u2069` } }]
+    : open || said.length === 0 ? [{ key: 'quality.whyLine.undecided', vars: {} }] : [];
+  return { words: [...first, ...said], rest: [...verdicts, ...others.flatMap(item => item.own ? [] : [item.line])] };
 }
 
 /** Whether a case went ungraded only because its action waits for the client's confirmation: no new test can grade it. */

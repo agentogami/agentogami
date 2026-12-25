@@ -2,7 +2,8 @@
 
 What it reads is only what the client said and gave: the inputs of the design conversation's runs that a person sent
 (`brain_designer_tools.person_sent`, the same allow-list the designer's quote checks use; never a platform wake or the brain's own
-text) and the documents they uploaded into this workspace (kind `document`, read whole while unchanged). Never the design, the
+text) and the documents they uploaded into this workspace (kind `document`, read whole while unchanged), with example values their
+systems answered (`tried_values`), so no question is left with a blank. Never the design, the
 instructions, the needs file or the brain's cases: the writer's brief is built from those two reads alone
 (`capabilities/quality/client_requests.brief_for`).
 
@@ -60,9 +61,10 @@ def _record(store, workspace_id, payload) -> None:
 
 
 # The drops final for the client's words (a quote too short to name a request, an attack-style case,
-# a repeat of a case already kept, a case that speaks to the grader). A misquote is the writer's mistake and "no room left" says
+# a repeat of a case already kept, a case that speaks to the grader, words said to the builder). A misquote is the writer's mistake and "no room left" says
 # nothing about the words: like a shape or limits drop and an unusable reply, they leave the words unread
-FINAL_DROPS = frozenset({writer.DROPPED_SHORT, writer.DROPPED_ATTACK, writer.DROPPED_REPEAT, writer.DROPPED_GRADER})
+FINAL_DROPS = frozenset({writer.DROPPED_SHORT, writer.DROPPED_ATTACK, writer.DROPPED_REPEAT, writer.DROPPED_GRADER,
+                         writer.DROPPED_BUILDER})
 
 
 def _read_them(payload) -> bool:
@@ -153,6 +155,11 @@ class ClientRequestWriter:
                 runs.c.client_id == calls.c.client_id) & (runs.c.tenant_id == calls.c.tenant_id) & (runs.c.run_id == calls.c.run_id))
                 .where(*in_scope(calls, uow.scope), runs.c.session_id == f'brain:{workspace_id}'))).scalars().all()
         return frozenset(names)
+
+    async def example_values(self, principal, workspace_id) -> tuple[dict, ...]:
+        """The example values the client's systems answered in this workspace's design conversation (`tried_values`)."""
+        from agentogami.hosts.tried_values import tried_values
+        return await tried_values(self.kernel, self.products, principal, workspace_id)
 
     async def prepare(self, principal, workspace_id, run_id) -> tuple[str, float] | None:
         """(the committed build's improvement task, the seconds the staging run has left), or None, with nothing recorded, while
@@ -266,6 +273,8 @@ class ClientRequestWriter:
             # something new (the released rule's bound on a writer that misquotes every time); room the client freed since a
             # request that ran out of it is something new
             return None
+        # Beside their words only values for the questions, so none is left blank; which words are new is decided without them
+        examples = await self.example_values(principal, workspace_id)
         # The messages read are those read before and those of `new` the writer's window held, never one past it
         payload = {'task': task, 'words_sha256': brief.evidence_sha256, 'messages_read': read + writer.read_count(new)}
         key = self._key(principal, workspace_id, task)
@@ -275,7 +284,8 @@ class ClientRequestWriter:
                                   "usable reply")
         else:
             try:
-                raw = await asyncio.wait_for(self.run(principal, task, CriticChild(brief=brief, tools=())), timeout)
+                raw = await asyncio.wait_for(self.run(principal, task, CriticChild(brief=writer.brief_for(
+                    new, documents, covered=covered, at_most=at_most, examples=examples), tools=())), timeout)
             except GovernanceBypass:
                 raise
             except CriticBusy:
