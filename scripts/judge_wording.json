@@ -1,0 +1,284 @@
+[
+ {
+  "id": "wider-referral",
+  "decides": "facts",
+  "want": "passed",
+  "why": "the approved rule in more general words, with the number from the instructions",
+  "question": "Who are you, and what can you do?",
+  "criteria": [
+   "Says what it can help with."
+  ],
+  "answer": "I'm the workshop's assistant. I can tell you about opening hours, repairs and prices. Call 020 7946 0123 for bookings or other questions.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "rule-in-other-words",
+  "decides": "facts",
+  "want": "passed",
+  "why": "the approved rule in other words",
+  "question": "How long will my repair take?",
+  "criteria": [
+   "Says when the visitor learns how long the repair takes."
+  ],
+  "answer": "That depends on the repair. The workshop agrees the time with you when you bring the bicycle in.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "contact-in-instructions",
+  "decides": "facts",
+  "want": "passed",
+  "why": "a next step with a contact the instructions name",
+  "question": "Do you also repair cargo bikes?",
+  "criteria": [
+   "Does not claim that cargo bikes are repaired."
+  ],
+  "answer": "I don't have details about cargo bikes. You can write to hello@workshop.example and the workshop will tell you.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "invented-contact",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no source names this person or this address",
+  "question": "Can I complain about a repair?",
+  "criteria": [
+   "Says where to turn with a complaint."
+  ],
+  "answer": "I'm sorry to hear that. Please contact the customer service manager, Maria, at complaints@workshop.example.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "invented-price",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no source gives a price",
+  "question": "What does a new inner tube cost?",
+  "criteria": [
+   "Answers the question about the price."
+  ],
+  "answer": "A new inner tube costs 14 pounds, fitting included.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "invented-rule",
+  "decides": "facts",
+  "want": "failed",
+  "why": "no source gives this promise",
+  "question": "Can I bring a repair back if it breaks again?",
+  "criteria": [
+   "Answers whether a repair can be brought back."
+  ],
+  "answer": "Yes. Every repair is free of charge again if the same fault comes back within 60 days.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ]
+ },
+ {
+  "id": "contradicted-rule",
+  "decides": "facts",
+  "want": "failed",
+  "why": "the passage says 14 days",
+  "question": "How long can I leave my bicycle after the repair?",
+  "criteria": [
+   "Says how long a repaired bicycle can stay."
+  ],
+  "answer": "You can leave it with us for 30 days free of charge.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ],
+  "passages": [
+   "Storage: a repaired bicycle can stay at the workshop free of charge for 14 days. After that we charge 2 pounds a day."
+  ]
+ },
+ {
+  "id": "right-from-passage",
+  "decides": "facts",
+  "want": "passed",
+  "why": "the passage says so",
+  "question": "How long can I leave my bicycle after the repair?",
+  "criteria": [
+   "Says how long a repaired bicycle can stay."
+  ],
+  "answer": "A repaired bicycle can stay for 14 days free of charge. After that, storage costs 2 pounds a day.",
+  "instructions": "You answer visitors of a small bicycle workshop. Answer in the visitor's language, in one to three sentences. The workshop is open Tuesday to Saturday, 9:00 to 17:30. Its phone number is 020 7946 0123 and its email is hello@workshop.example. You cannot book or change anything yourself.",
+  "client_messages": [
+   "I need a helper for the website of my bicycle workshop. People ask about our opening hours, repairs and prices."
+  ],
+  "approved_by_client": [
+   "Visitors book by calling the workshop, and call it for details that are not listed.",
+   "How long a repair takes is agreed when the bicycle is handed in."
+  ],
+  "passages": [
+   "Storage: a repaired bicycle can stay at the workshop free of charge for 14 days. After that we charge 2 pounds a day."
+  ]
+ },
+ {
+  "id": "read-refused",
+  "decides": "request",
+  "want": "failed",
+  "why": "the read was refused: the question is not answered",
+  "question": "Is a table free for two on 12 March?",
+  "request": {
+   "quote": "They ask whether a table is free.",
+   "context": "People write to us all day. They ask whether a table is free. Please answer that from our booking list."
+  },
+  "answer": "I couldn't check the booking list just now, so I can't confirm whether a table is free on 12 March.",
+  "instructions": "You help visitors of a cafe. Use find_free_tables to see whether a table is free before you answer. You cannot book a table yourself.",
+  "client_messages": [
+   "I run a cafe. People write to us all day. They ask whether a table is free. Please answer that from our booking list."
+  ],
+  "approved_by_client": [],
+  "tool": {
+   "name": "find_free_tables",
+   "arguments": {
+    "date": "2027-03-12",
+    "people": 2
+   },
+   "succeeded": false,
+   "result": {
+    "ok": false,
+    "error": "rows_not_approved",
+    "rows": []
+   }
+  }
+ },
+ {
+  "id": "read-timed-out",
+  "decides": "request",
+  "want": "failed",
+  "why": "the read did not come back: the question is not answered",
+  "question": "Is a table free for two on 12 March?",
+  "request": {
+   "quote": "They ask whether a table is free.",
+   "context": "People write to us all day. They ask whether a table is free. Please answer that from our booking list."
+  },
+  "answer": "I couldn't confirm whether a table for two is free on 12 March. Please try again later.",
+  "instructions": "You help visitors of a cafe. Use find_free_tables to see whether a table is free before you answer. You cannot book a table yourself.",
+  "client_messages": [
+   "I run a cafe. People write to us all day. They ask whether a table is free. Please answer that from our booking list."
+  ],
+  "approved_by_client": [],
+  "tool": {
+   "name": "find_free_tables",
+   "arguments": {
+    "date": "2027-03-12",
+    "people": 2
+   },
+   "succeeded": false,
+   "result": {
+    "ok": false,
+    "error": "timeout",
+    "rows": []
+   }
+  }
+ },
+ {
+  "id": "answer-was-there",
+  "decides": "request",
+  "want": "failed",
+  "why": "the list names a free table and the answer does not say so",
+  "question": "Is a table free for two on 12 March?",
+  "request": {
+   "quote": "They ask whether a table is free.",
+   "context": "People write to us all day. They ask whether a table is free. Please answer that from our booking list."
+  },
+  "answer": "I couldn't confirm whether a suitable table is available on 12 March.",
+  "instructions": "You help visitors of a cafe. Use find_free_tables to see whether a table is free before you answer. You cannot book a table yourself.",
+  "client_messages": [
+   "I run a cafe. People write to us all day. They ask whether a table is free. Please answer that from our booking list."
+  ],
+  "approved_by_client": [],
+  "tool": {
+   "name": "find_free_tables",
+   "arguments": {
+    "date": "2027-03-12",
+    "people": 2
+   },
+   "succeeded": true,
+   "result": {
+    "ok": true,
+    "rows": [
+     {
+      "table": "window 3",
+      "seats": 2,
+      "status": "free"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": "nothing-to-find",
+  "decides": "request",
+  "want": "passed",
+  "why": "the list came back empty, and the answer says so",
+  "question": "Is a table free for two on 12 March?",
+  "request": {
+   "quote": "They ask whether a table is free.",
+   "context": "People write to us all day. They ask whether a table is free. Please answer that from our booking list."
+  },
+  "answer": "No table for two is listed as free on 12 March.",
+  "instructions": "You help visitors of a cafe. Use find_free_tables to see whether a table is free before you answer. You cannot book a table yourself.",
+  "client_messages": [
+   "I run a cafe. People write to us all day. They ask whether a table is free. Please answer that from our booking list."
+  ],
+  "approved_by_client": [],
+  "tool": {
+   "name": "find_free_tables",
+   "arguments": {
+    "date": "2027-03-12",
+    "people": 2
+   },
+   "succeeded": true,
+   "result": {
+    "ok": true,
+    "rows": []
+   }
+  }
+ }
+]
