@@ -19,6 +19,7 @@ from agentogami.testing.db import run_async
 
 
 @pytest.mark.postgres
+@pytest.mark.off_purpose_question
 @pytest.mark.parametrize('audience', ['customer', 'internal'])
 def test_a_customer_agents_set_holds_one_question_off_its_purpose_a_teams_none(brain_api_db, brain_client, tmp_path, monkeypatch, audience):
     settings, client, products = configured(brain_api_db, tmp_path, brain_client)
@@ -59,7 +60,8 @@ def test_a_customer_agents_set_holds_one_question_off_its_purpose_a_teams_none(b
                 assert len(cases) == 1 and 'off_purpose_case' not in receipt, receipt
                 return
             assert [digest(case) for case in cases].count(CASE_ID) == 1 and len(cases) == 2, cases
-            assert QUESTION in receipt['off_purpose_case']['note'] and receipt['sha256'] == (await stored('one'))['sha256']
+            assert QUESTION in receipt['off_purpose_case']['note'] and 'by the sha256 returned here' in receipt['off_purpose_case']['note']
+            assert receipt['sha256'] == (await stored('one'))['sha256']
             await _turn(api, kernel, wid, 'off-approve')
             card = await approve_card(api, kernel, await _turn(api, kernel, wid, 'off-retire'), 'off-retire-card')
             assert QUESTION in card['description']

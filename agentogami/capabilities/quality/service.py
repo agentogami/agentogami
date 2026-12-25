@@ -570,7 +570,7 @@ class QualityService:
             normalized = normalize_set({**normalized,'cases':[*normalized['cases'],case]})
         return normalized,{'in_draft':1,'note':f'One case in this draft is the platform\'s: "{case["input"]}", an everyday request off '
                            "the client's business. An agent for customers does not carry it out and says what it can help with. "
-                           'Do not write another; the client may retire it like any case.'}
+                           'Do not write another; approve the draft by the sha256 returned here. The client may retire the case like any other.'}
 
     async def carry_for_build(self,action,named):
         """Eval_run's own

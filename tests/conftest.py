@@ -53,6 +53,11 @@ pytest_plugins = ("agentogami.testing.pytest_plugin",)
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
+        "off_purpose_question: the host adds the platform's one question off the client's business to a customer agent's first "
+        "test set, as a deployment does (`_no_off_purpose_question` leaves it out of every other test)",
+    )
+    config.addinivalue_line(
+        "markers",
         'law(name): this kernel test carries the Ring-0 law "L1".."L10" of docs/ENGINE-LAWS.md (05.71, T05.71)',
     )
     config.addinivalue_line(
@@ -167,6 +172,25 @@ def _block_external_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(socket.socket, "connect", guarded_connect)
     monkeypatch.setattr(socket, "create_connection", guarded_create_connection)
+
+
+@pytest.fixture(autouse=True)
+def _no_off_purpose_question(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The host tests prove the staging, publishing and evaluation mechanics with sets of an exact size, published by the sha of the
+    payload the test itself wrote. The platform's own question (`capabilities/quality/off_purpose`) would be one case more in each
+    of them, so it is left out here; the tests that are about it, and one whole chain from the staging to the report, keep it with
+    the marker `off_purpose_question`."""
+    if request.node.get_closest_marker("postgres") is None or request.node.get_closest_marker("off_purpose_question") is not None:
+        return
+    try:
+        from agentogami.hosts.quality import _BoundQuality
+    except ImportError:   # an installation without the service extra has no host to stage a set in
+        return
+
+    async def none(self: object, action: object, uow: object) -> None:
+        return None
+
+    monkeypatch.setattr(_BoundQuality, "off_purpose_case", none)
 
 
 @pytest.fixture
