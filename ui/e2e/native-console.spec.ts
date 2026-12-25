@@ -817,7 +817,8 @@ test('the Try message box has no resize handle and grows with its text, up to a 
 });
 
 // "Reset chat" only cleared the screen: the next message went on in the same conversation, so an agent that had read a Deny still knew it.
-test('Reset chat sends the next messages to a new conversation, which stays after a reload', async ({ page }) => {
+// What a reload goes on with, and shows, is in redesign-try-conversation.spec.ts.
+test('an empty try-out panel and Reset chat each send to a new conversation', async ({ page }) => {
   await shell(page);
   const bodies: { input: string; conversation?: string }[] = [];
   await page.route('**/api/workspaces/*/agent/runs/native-run', route => route.fulfill({ json: result }));
@@ -834,16 +835,18 @@ test('Reset chat sends the next messages to a new conversation, which stays afte
   };
   await page.goto(`/workspaces/${workspace}/try`);
   await say('File a task');
-  expect(bodies[0]).not.toHaveProperty('conversation');
+  expect(bodies[0].conversation).toMatch(/^[0-9a-f]{32}$/);
   await page.getByRole('button', { name: 'Reset chat', exact: true }).click();
   await expect(page.getByText('Your saved answer.', { exact: true })).toHaveCount(0);
   await say('File a task');
   expect(bodies[1].conversation).toMatch(/^[0-9a-f]{32}$/);
-  await page.goto(`/workspaces/${workspace}/try`);
+  expect(bodies[1].conversation).not.toBe(bodies[0].conversation);
+  await page.goto(`/workspaces/${workspace}/try`);   // opened again with nothing on it: the old turns are not seen, so they are not sent
   await say('And another');
-  expect(bodies[2].conversation).toBe(bodies[1].conversation);
+  expect(bodies[2].conversation).toMatch(/^[0-9a-f]{32}$/);
+  expect(bodies[2].conversation).not.toBe(bodies[1].conversation);
   await page.getByRole('button', { name: 'Reset chat', exact: true }).click();
   await say('Once more');
   expect(bodies[3].conversation).toMatch(/^[0-9a-f]{32}$/);
-  expect(bodies[3].conversation).not.toBe(bodies[1].conversation);
+  expect(bodies[3].conversation).not.toBe(bodies[2].conversation);
 });
