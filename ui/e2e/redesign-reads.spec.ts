@@ -113,6 +113,24 @@ for (const step of ['live', 'built'] as const) test(`an idle page (${step}) asks
   await stream.close();
 });
 
+// The improvement panel opens once the report is in, and shows from the review whether a test runs: it shares the page's one read of it.
+test('the Tests page asks for each thing once, also for the parts that open after the report', async ({ page }) => {
+  test.setTimeout(60_000);
+  await journeyHost(page, 'live');
+  await withReport(page);
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/improvement`, route => route.fulfill({ json: { improve: { action: 'start_improvement',
+    reason: 'The latest self-test ran on the current test set, so this agent can be improved now.' }, weekly_scheduled: false, estimate: null } }));
+  const seen = await count(page);
+  const stream = await events(page, RETAINED, 6000);
+  await open(page, 'quality');
+  await expect(page.getByRole('button', { name: 'Start improving', exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(10_000);
+  table('tests page', seen.reads);
+  for (const route of ['next', 'designer/review', 'quality', 'improvement', 'home']) expect(seen.of(route), route).toBe(1);
+  expect(beside(seen.reads)).toEqual([]);
+  await stream.close();
+});
+
 test('while a self-test runs one read follows it; the review and the design are read again when it ends', async ({ page }) => {
   test.setTimeout(90_000);
   const state = await journeyHost(page, 'testing');
