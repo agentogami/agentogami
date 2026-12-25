@@ -27,6 +27,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 WORKFLOW_FILES = [
     "ci.yml",
     "docs-site.yml",
+    "image.yml",
 ]
 
 ALL = {"github", "needs", "strategy", "matrix", "job", "runner", "env", "vars", "secrets", "steps", "inputs"}
