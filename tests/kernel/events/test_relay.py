@@ -739,6 +739,72 @@ def test_relay_loop_backs_off_after_failures_stops_on_request_and_resumes(events
     assert gaps[1] >= backoff_s(2, 0.2, 5.0) - 0.05  # 0.8 s after the second
 
 
+async def _stopped_mid_pass(engine: AsyncEngine, client: str, exporter: Any, at: str, grace: float) -> dict[str, Any]:
+    """The host's stop (`hosts/wiring._stop_relay`) sent while a pass is at `at`: its COMMIT of the mark, or its export."""
+    from agentogami.hosts import wiring
+
+    relay = OutboxRelay(SqlUnitOfWorkFactory(engine), exporter, client, idle_s=30.0)
+    reached, mark = asyncio.Event(), relay._mark
+
+    async def marking(batch: tuple[Event, ...]) -> None:
+        reached.set()
+        await asyncio.sleep(0)  # the stop is sent here
+        await mark(batch)
+
+    if at == "mark":
+        relay._mark = marking  # type: ignore[method-assign]
+    stop, before = asyncio.Event(), wiring._RELAY_STOP_S
+    task = asyncio.ensure_future(relay.run_relay(stop))
+    if at == "mark":
+        await asyncio.wait_for(reached.wait(), 10)
+    else:
+        await until(lambda: exporter.hanging, "the exporter to hang")
+    wiring._RELAY_STOP_S = grace
+    try:
+        await asyncio.wait_for(wiring._stop_relay(stop, task), 10)
+    finally:
+        wiring._RELAY_STOP_S = before
+    return {"cancelled": task.cancelled(), "left": await unexported(engine, client)}
+
+
+def test_a_stopped_relay_finishes_the_pass_in_flight_so_its_batch_is_exported_once(events_db: Any) -> None:
+    """Every question of a self-test closes a kernel of its own, and with it a relay. The stop cancelled the pass at once, inside the
+    COMMIT of its mark: the batch had been exported, and the next relay exported it again."""
+    client = events_db.new_id("client")
+    run_id = events_db.add_run(client_id=client)["run_id"]
+
+    async def go(engine: AsyncEngine) -> tuple[dict[str, Any], FaultExporter]:
+        await emit_units(engine, Scope(client_id=client, tenant_id="t1"), [[run_id], [run_id]])
+        exporter = FaultExporter()
+        seen = await _stopped_mid_pass(engine, client, exporter, "mark", 5.0)
+        await OutboxRelay(SqlUnitOfWorkFactory(engine), exporter, client).run_once()
+        return seen, exporter
+
+    seen, exporter = run_bounded(events_db, go)
+    assert seen == {"cancelled": False, "left": 0}
+    assert len(exporter.received) == 1 and len(exporter.delivered) == 2
+
+
+@pytest.mark.parametrize("script, at", [(("ok",), "mark"), (("hang", "ok"), "export")])
+def test_a_pass_cut_by_the_stop_loses_no_event(events_db: Any, script: Any, at: str) -> None:
+    """Past the time it is given, the pass is cancelled (an exporter that hangs does not hold the exit). Whatever was cut, the mark did
+    not land, so the next relay exports the batch: at least once, never lost. Nobody else acts on that COMMIT's outcome."""
+    client = events_db.new_id("client")
+    run_id = events_db.add_run(client_id=client)["run_id"]
+
+    async def go(engine: AsyncEngine) -> tuple[dict[str, Any], int, FaultExporter]:
+        await emit_units(engine, Scope(client_id=client, tenant_id="t1"), [[run_id], [run_id]])
+        exporter = FaultExporter(*script)
+        seen = await _stopped_mid_pass(engine, client, exporter, at, 0.0)
+        await OutboxRelay(SqlUnitOfWorkFactory(engine), exporter, client).run_once()
+        return seen, await unexported(engine, client), exporter
+
+    seen, left, exporter = run_bounded(events_db, go)
+    assert seen == {"cancelled": True, "left": 2}
+    assert left == 0
+    assert [event.seq for event in exporter.received[-1]] == [event.seq for event in exporter.received[0]] and len(exporter.received[-1]) == 2
+
+
 # ---------------------------------------------------------------------------------------------
 # LogExporter
 # ---------------------------------------------------------------------------------------------

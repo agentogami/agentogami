@@ -31,12 +31,13 @@ import logging
 import random
 import sys
 import time
+import weakref
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from agentogami.contracts import StateUnavailable
 from agentogami.kernel.state.uow import SqlUnitOfWorkFactory, _close, _unavailable
@@ -105,6 +106,23 @@ def log_busy(lock: str, mode: str, waited_s: float, where: str | None = None) ->
                    where or _asked_by())
 
 
+# The locks each open transaction was granted here: {transaction: {(key, shared)}}. A transaction lock goes with its transaction, and so
+# does this note of it: the next transaction of the same session is another object.
+_GRANTED: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def _transaction(session):
+    """The open top-level transaction of `session`, or None: none is open, or it is inside a savepoint, whose ROLLBACK would release a
+    lock taken there while the transaction goes on. With None the server is asked."""
+    if isinstance(session, AsyncSession):
+        inner = session.sync_session
+    elif isinstance(session, AsyncConnection):
+        inner = session.sync_connection
+    else:
+        return None
+    return None if inner is None or inner.in_nested_transaction() else inner.get_transaction()
+
+
 async def bounded_xact_lock(session, key: int, *, shared: bool = False, lock: str = "advisory") -> None:
     """Take the transaction advisory lock `key` (SHARED with `shared`) waiting at most `BUSY_WAIT_S`.
 
@@ -113,7 +131,15 @@ async def bounded_xact_lock(session, key: int, *, shared: bool = False, lock: st
     `lock_timed_out`) and the error aborts the transaction: the caller's unit rolls back, nothing is written, and
     the caller may try again (dispatch's admission answers it as `ResourceBusy`). The refusal is raised as the typed
     `LockBusy`, after one `log_busy` line naming `lock`. A granted lock leaves the transaction's own lock_timeout as it
-    was. Never catch the error and go on in the same transaction."""
+    was. Never catch the error and go on in the same transaction.
+
+    A lock this transaction already holds, in the same mode or exclusively, is not asked for again: it is held until COMMIT or
+    ROLLBACK whatever is asked, and each asking was four round trips, many times over in a unit that holds the client's
+    task-controls lock while others wait for it."""
+    current = _transaction(session)
+    held = () if current is None else _GRANTED.get(current, ())
+    if (key, False) in held or shared and (key, True) in held:
+        return
     previous = (await session.execute(text("SHOW lock_timeout"))).scalar_one()
     await session.execute(text("SELECT set_config('lock_timeout', :bound, true)"), {"bound": _BUSY_WAIT})
     started = time.monotonic()
@@ -128,6 +154,9 @@ async def bounded_xact_lock(session, key: int, *, shared: bool = False, lock: st
             raise LockBusy() from error  # the transaction is aborted: the caller's unit rolls back
         raise
     await session.execute(text("SELECT set_config('lock_timeout', :value, true)"), {"value": previous})
+    current = _transaction(session)   # read again: the first statement may have begun it
+    if current is not None:
+        _GRANTED.setdefault(current, set()).add((key, shared))
 
 
 async def bound_lock_waits(session) -> None:

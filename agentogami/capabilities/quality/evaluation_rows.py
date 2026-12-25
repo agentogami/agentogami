@@ -8,7 +8,7 @@ the exact native invocation lifetime again in its before_commit callback.
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from agentogami.contracts import GuardViolation, UsageSummary
@@ -88,11 +88,12 @@ async def read_job(conn, scope, evaluation_id):
     acts. Ownership routing also uses this reader before those later locks, so
     this function must not acquire the quality root out of order.
     """
-    root = (await conn.execute(select(workspaces.c.state).where(*_scope(workspaces, scope),
-        workspaces.c.owner_subject_id == scope.subject_id))).scalar_one_or_none()
-    row = (await conn.execute(select(evaluation_jobs).where(*_scope(evaluation_jobs, scope),
-        evaluation_jobs.c.evaluation_id == evaluation_id))).mappings().first()
-    if root != 'active' or row is None:
+    # One statement: this runs several times in units that hold the client's task-controls lock
+    row = (await conn.execute(select(evaluation_jobs).join(workspaces, and_(
+        *(workspaces.c[key] == evaluation_jobs.c[key] for key in ('client_id', 'tenant_id', 'workspace_id'))))
+        .where(*_scope(evaluation_jobs, scope), evaluation_jobs.c.evaluation_id == evaluation_id,
+            workspaces.c.owner_subject_id == scope.subject_id, workspaces.c.state == 'active'))).mappings().first()
+    if row is None:
         raise GuardViolation('evaluation job is unavailable')
     job = _job(row)
     if job.claim.scope != scope:
@@ -265,14 +266,22 @@ def _state_of(row, claim, state):
 async def _journal(conn, job):
     """Every attempt of the job in reservation order, validated; bounded by the schedule (W2: each case at most four slots, an
     attempt, its rerun, a judge and its rerun, in each of evaluation.TRIALS trials)."""
-    scope = job.claim.scope
-    reserved = (await conn.execute(select(evaluation_attempts).where(*_scope(evaluation_attempts, scope),
-        evaluation_attempts.c.op_id == job.claim.op_id))).mappings().all()
-    states = {row['attempt_id']: row for row in (await conn.execute(select(evaluation_attempt_states).where(
-        *_scope(evaluation_attempt_states, scope), evaluation_attempt_states.c.op_id == job.claim.op_id))).mappings()}
-    found = [(row, _claim_of(row, job.claim)) for row in reserved]
+    return [item for item, _ in await _reservations(conn, job)]
+
+
+async def _reservations(conn, job):
+    """(attempt, the job revision it was reserved at) for every attempt of the job, in reservation order: one statement."""
+    scope, states = job.claim.scope, evaluation_attempt_states
+    # The state's own columns under a prefix, all null for a reservation that never started
+    rows = (await conn.execute(select(evaluation_attempts, *(column.label('state_' + column.name) for column in states.c))
+        .outerjoin(states, and_(*_scope(states, scope), states.c.op_id == evaluation_attempts.c.op_id,
+            states.c.attempt_id == evaluation_attempts.c.attempt_id))
+        .where(*_scope(evaluation_attempts, scope), evaluation_attempts.c.op_id == job.claim.op_id))).mappings().all()
+    found = [(row, _claim_of(row, job.claim)) for row in rows]
     found.sort(key=lambda item: (item[0]['job_revision'], item[1].case_index, item[1].role, item[1].retry))
-    return [_state_of(row, claim, states.get(row['attempt_id'])) for row, claim in found]
+    return [(_state_of(row, claim, None if row['state_attempt_id'] is None else
+                {column.name: row['state_' + column.name] for column in states.c}), row['job_revision'])
+            for row, claim in found]
 
 
 async def _bump(conn, scope, stored, *, phase=None, allowed=('running',)):
@@ -299,8 +308,13 @@ _needs_judge = trials.needs_judge
 
 async def read_attempts(conn, scope, evaluation_id):
     """Validated private projection of every attempt; takes no root lock (see read_job)."""
+    return tuple(item for item, _ in (await read_journal(conn, scope, evaluation_id))[1])
+
+
+async def read_journal(conn, scope, evaluation_id):
+    """(the job, ((attempt, the job revision it was reserved at), ...)): what a starter's fence reads, in two statements."""
     job = await read_job(conn, scope, evaluation_id)
-    return tuple(await _journal(conn, job))
+    return job, tuple(await _reservations(conn, job))
 
 
 # P37 / the most attempts of one job open at once (reserved or started, not finished). Ported with changes from
@@ -330,14 +344,15 @@ async def reserve_attempt(conn, job, proposal, *, safety: bool):
             or any(getattr(proposal.allowance, key) > getattr(job.claim.request.case_limits, key)
                    for key in type(proposal.allowance).model_fields)):
         raise GuardViolation('evaluation pending claim differs from its frozen job')
-    journal = await _journal(conn, stored)
+    reserved = await _reservations(conn, stored)
+    journal = [item for item, _ in reserved]
     slot = (proposal.case_index, proposal.role, proposal.retry)
-    for item in journal:
+    for item, job_revision in reserved:
         if (item.claim.case_index, item.claim.role, item.claim.retry) == slot:
             if item.claim != proposal:
                 raise GuardViolation('evaluation slot already has a different claim')
             return PendingAttempt(attempt_id=item.attempt_id, evaluation_id=stored.evaluation_id,
-                job_sha256=content_digest(job.claim), job_revision=await _reserved_revision(conn, scope, item),
+                job_sha256=content_digest(job.claim), job_revision=job_revision,
                 claim=item.claim)
     if stored.phase != 'running':
         raise GuardViolation('evaluation job is not accepting new attempts (phase ' + stored.phase + ')')
@@ -379,11 +394,6 @@ async def reserve_attempt(conn, job, proposal, *, safety: bool):
         raise GuardViolation('evaluation session or request already belongs to another claim')
     await _bump(conn, scope, stored)
     return attempt
-
-
-async def _reserved_revision(conn, scope, item):
-    return (await conn.execute(select(evaluation_attempts.c.job_revision).where(
-        *_scope(evaluation_attempts, scope), evaluation_attempts.c.attempt_id == item.attempt_id))).scalar_one()
 
 
 async def _attempt(conn, stored, attempt_id):

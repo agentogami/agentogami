@@ -196,7 +196,7 @@ def _same_request(args, request):
     return canonical(stored) == canonical(request.model_copy(update=omitted))
 
 
-async def busy_retried(unit, *, stop=None):
+async def busy_retried(unit, *, stop=None, refused=busy):
     """`await unit()`, run again as a whole when it was refused busy: 's root decision (2026-10-22, review MINOR-4 of
     reference run 9's hang fix), as the gateway's model admission does it (`GovernedModel._admit_retried`). A unit refused busy
     (`LockBusy`, or a statement's lock timeout, `state.advisory.busy`) rolled back before COMMIT and wrote nothing, so running it
@@ -208,13 +208,15 @@ async def busy_retried(unit, *, stop=None):
     Past them, or once `stop` is set, the last busy error is raised as it was, and the try IS spent, as before this helper: the
     judge's preflight ends its request without a verdict (`QualityJudgeStarter._judge`: graded `invalid`, NO_JUDGE_VERDICT, and
     re-judged once by the driver), and a finish lets the drive defer (the scanner's wait, never a drive failure) for the next
-    pass's reconcile to settle the attempt (a judge's verdict that was never recorded is `invalid`, re-judged once)."""
+    pass's reconcile to settle the attempt (a judge's verdict that was never recorded is `invalid`, re-judged once).
+
+    `refused(error)`: which errors are such a refusal; the locks' by default."""
     retry = 0
     while True:
         try:
             return await unit()
         except Exception as error:
-            if not busy(error):
+            if not refused(error):
                 raise
             retry += 1
             if retry > BUSY_RETRIES or (stop is not None and stop.is_set()):
@@ -503,7 +505,11 @@ class QualityCaseStarter:
             yield
             return
         owner = await self._owner()
-        built = await asyncio.to_thread(self._build, owner.principal)
+        from agentogami.hosts.committed_build import WorkspaceBusy
+        # One writer serves every workspace of the process: another agent's turn or test may hold it past the 2 s. Nothing is held or
+        # written here yet, so the read is made again; refused once, it ended the question's step.
+        built = await busy_retried(lambda: asyncio.to_thread(self._build, owner.principal),
+                                   refused=lambda error: isinstance(error, WorkspaceBusy))
         self._latest_build = (owner.principal, built)
         token = _BUILD_READ.set((self, owner.principal, built))
         try:
@@ -994,10 +1000,10 @@ class QualityCaseStarter:
         starter can never act beside the case's live attempt. Only
         finish()'s own commit recheck passes `finished` (that attempt's id).
         """
-        job = await evaluation_rows.read_job(conn, self.scope, self.job.evaluation_id)
+        job, reserved = await evaluation_rows.read_journal(conn, self.scope, self.job.evaluation_id)
         if job.claim != self.job.claim or job.phase not in JOURNAL_OPEN:
             raise GuardViolation('evaluation job changed')
-        attempts = await evaluation_rows.read_attempts(conn, self.scope, self.job.evaluation_id)
+        attempts = tuple(item for item, _ in reserved)
         slot = (self.ROLE, self.case_index, self.retry)
         mine = [item for item in attempts if (item.claim.role, item.claim.case_index, item.claim.retry) == slot]
         # P37 / other cases may be open beside this one (at most MAX_OPEN_ATTEMPTS in all, this one included);
@@ -1014,7 +1020,7 @@ class QualityCaseStarter:
             raise GuardViolation('evaluation attempt already finished')
         pending = PendingAttempt(attempt_id=state.attempt_id, evaluation_id=state.evaluation_id,
             job_sha256=digest(job.claim), claim=state.claim,
-            job_revision=await evaluation_rows._reserved_revision(conn, self.scope, state))
+            job_revision=next(revision for item, revision in reserved if item is state))
         return job, attempts, pending, state
 
     async def _world_authorize(self, connection, selected):
