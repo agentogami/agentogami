@@ -587,7 +587,7 @@ def _tally(rows):
             'incomplete': sum(bool(row['incomplete']) for row in rows), 'of': len(rows)}
 
 
-def _shown_tally(rows):
+def shown_tally(rows):
     """`_tally` as the card shows it: with how many of the `invalid` ones the test world could not run, which the page counts apart
     from the ones that ran and got no verdict. Not in the stored totals, which `_tally` alone must equal."""
     rows = list(rows)
@@ -792,7 +792,7 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
     # failed now against the ones that are fixed, and never counts a question that got no verdict this time as a pass lost
     verdicts = ('passed', 'failed')
     judged_twice = [row for row in both_ran if row['result'] in verdicts and row['baseline'] in verdicts]
-    totals = _shown_tally(rows)
+    totals = shown_tally(rows)
     own_rows = [row for row in rows if row['source'] != 'safety']
     # The own rows that ran (the others are `untested`), and the rows the test world could not run
     untested = untested_summary(rows)
@@ -864,7 +864,7 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
         'baseline': None if before is None else {
             'evaluation_id': before.evaluation_id, 'report_sha256': before.sha256,
             'agent_version': before_body['pins']['agent_spec_ref'], 'completed_at': before_body.get('completed_at'),
-            'totals': _shown_tally(before_rows), 'usage': before_body['usage'],
+            'totals': shown_tally(before_rows), 'usage': before_body['usage'],
             'active_time_s': before_body['active_time_s']},
         'totals': totals,
         'comparison': None if before is None else {
@@ -886,8 +886,8 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
             'regressions': len(regressions), 'fixed': len(fixed), 'same_world': same_world, 'same_judge': same_judge,
             'shared': [{'id': row['id'], 'name': row['name'], 'before': row['baseline'], 'after': row['result']}
                        for row in shared]},
-        'by_source': {source: _shown_tally(values) for source, values in sorted(by_source.items())},
-        'by_tile': {tile: _shown_tally(values) for tile, values in sorted(by_tile.items())},
+        'by_source': {source: shown_tally(values) for source, values in sorted(by_source.items())},
+        'by_tile': {tile: shown_tally(values) for tile, values in sorted(by_tile.items())},
         'failures': [_failure(row) for row in rows if row['result'] != 'passed'],
         'untested': untested,   # The cases the test world could not run, each with the platform's reason
         'client_requests': requests,   # The client-request cases that did not pass (not retired), with the quote and why

@@ -1,10 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiFixError } from '../api/client';
+import { readReview } from '../api/designerFlowClient';
 import type { RunningWork } from '../api/generated';
 import { readImprovement, readWeekly, readWeeklyAlerts, switchWeekly } from '../api/improvementClient';
 import { randomKey } from '../chat/api';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { testOpen, useHeaderTest } from '../hooks/useHeaderTest';
+import { pressWaits, useSelfTestPress } from '../store/selfTestPress';
 import { useQualityView } from './SelfTestState';
 import { VersionCard } from './VersionCard';
 import { money } from './money';
@@ -54,6 +57,19 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   const [asked, setAsked] = useState(false);
   // the self-test the build card promised is about to start by itself: said here, and nothing else is offered meanwhile
   const starting = useQualityView(workspaceId).data?.self_test_due === true;
+  // While a self-test runs the host refuses an improvement, and the read above may be from before it: the button waits from the person's
+  // press on, as "Run the self-test again" does (the same press and the same review read; store/selfTestPress.ts).
+  const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false,
+    queryFn: ({ signal }) => readReview(workspaceId, signal) });
+  const header = useHeaderTest(workspaceId);
+  const pressed = useSelfTestPress(workspaceId);
+  const waits = pressWaits(pressed, review.dataUpdatedAt);
+  const testing = header.open || testOpen(review.data);
+  const wasTesting = useRef(false);
+  useEffect(() => {
+    if (wasTesting.current && !testing) void cache.invalidateQueries({ queryKey: ['improvement', revision, workspaceId] });
+    wasTesting.current = testing;
+  }, [testing, cache, revision, workspaceId]);
   const weeklyKey = ['quality-weekly', revision, workspaceId] as const;
   const weekly = useQuery({ queryKey: weeklyKey, retry: false, queryFn: ({ signal }) => readWeekly(workspaceId, signal) });
   const [switching, setSwitching] = useState(false);
@@ -78,7 +94,8 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   // says and offers what the Go live card does for it (one sentence, "Test my agent first"), never a "Start improving" that cannot start
   const untested = decision.action === 'nothing' && reasonKey === 'quality.improve.reason.noSet';
   const testFirst = decision.action === 'evaluate_baseline' || untested;
-  const reason = running ? runningSentence(t, language, running) : starting ? t('quality.improve.reason.starting') : untested ? t('review.built.untestedAsk') : reasonKey ? t(reasonKey) : decision.reason;
+  const reason = running ? runningSentence(t, language, running) : waits !== null ? t('quality.rerun.starting')
+    : testing ? t('quality.improve.reason.selfTest') : starting ? t('quality.improve.reason.starting') : untested ? t('review.built.untestedAsk') : reasonKey ? t(reasonKey) : decision.reason;
   const runningNote = running ? reason : null;
   const candidates = data.candidates ?? [];
   const label = testFirst ? t('quality.improve.testFirst') : t('quality.improve.start');
@@ -88,7 +105,7 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
     <h3>{t('quality.improve.title')}</h3>
     <p role="status" dir="auto" className="bidi-auto">{reason}</p>
     <div className="spec-review-actions">
-      <Button disabled={running !== null || starting || !(testFirst || decision.action === 'start_improvement') || asked} onClick={ask}>{label}</Button>
+      <Button disabled={running !== null || waits !== null || testing || starting || !(testFirst || decision.action === 'start_improvement') || asked} onClick={ask}>{label}</Button>
     </div>
     <p>{data.weekly_scheduled ? t('quality.improve.weekly') : t('quality.improve.noWeekly')}</p>
     {/* the offer is one weekly run of the approved set (at most the card's cap); with no approved set nothing is sized */}

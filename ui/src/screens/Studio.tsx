@@ -23,6 +23,7 @@ import { statusWords } from '../components/runWords';
 import { RunOutcomeNotice } from '../components/RunOutcomeNotice';
 import { isAuthFailure } from '../components/SignInNeeded';
 import { RunActivity, toolLabelIn } from '../components/RunActivity';
+import { useAttemptStore } from '../store/liveAttempt';
 import { useTurnStore } from '../store/turnFacts';
 import { foldableSteps } from '../components/runFold';
 import { SelfTestProgress } from '../components/SelfTestProgress';
@@ -221,12 +222,14 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   }, [newest, historyReady, runId, terminalRun, following, named]);
   const blueprint = useBlueprint(workspaceId, terminalRun);
   const blueprintChanges = useBlueprintChanges(blueprint.data);
-  // The host's record lines (a finished self-test, the person's Go live) come with the conversation, so it is read again when the
-  // test or live step moves or the person's Go live click is answered: a message written before ("the self-test is queued", "it is not
-  // live") is then followed by what the platform recorded, without a reload (walk of 2026-12-14).
+  // The host's record lines (a finished self-test, the person's Go live, Start again and Stop) come with the conversation, so it is read
+  // again when the test or live step moves or one of those clicks is answered: a message written before ("the self-test is queued", "it is
+  // not live") is then followed by what the platform recorded, without a reload (walk of 2026-12-14). A Start or a Stop moves neither step.
   const deliveredAt = useTurnStore(state => state.byWorkspace[workspaceId]?.deliveredAt ?? null);
+  const startAt = useAttemptStore(state => state.answered[workspaceId]);
+  const stopAt = useAttemptStore(state => state.stopping[workspaceId]);
   const recordMoment = blueprint.data ? `${blueprint.data.steps.filter(step => step.key === 'test' || step.key === 'live')
-    .map(step => `${step.key}:${step.state}`).join(',')}|${deliveredAt ?? ''}` : null;
+    .map(step => `${step.key}:${step.state}`).join(',')}|${[deliveredAt, startAt, stopAt].map(at => Number.isFinite(at) ? at : '').join('|')}` : null;
   const seenMoment = useRef(recordMoment);
   useEffect(() => {
     if (recordMoment === null || seenMoment.current === recordMoment) return;
@@ -965,7 +968,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   return <Card className={folded ? 'studio-turn-folded' : 'studio-msg studio-msg--designer'} aria-label={folded ? undefined : 'Brain response'}>
     {!folded && <p className="studio-who">{t('studio.designerName')}</p>}
     {(folded || (!idle && (!outcome.terminal || view.tools.length > 0))) && <RunActivity brain tools={view.tools} status={data.status}
-      connected={view.connection === 'open'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs} readTotal={readTotal}
+      connected={view.connection !== 'lost'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs} readTotal={readTotal}
       fold={folded ? { saved: outcome.saved ? <SavedBadge status={data.status} /> : null } : undefined} />}
     {!folded && (outcome.terminal || !['admitted', 'running', 'waiting_approval'].includes(data.status))
       && <p role="status" className="studio-status"><span>{statusWords(t, data.status, expired ? 'card_expired' : data.limit_reason, outcome.text)}</span> {outcome.saved && <SavedBadge status={data.status} />}</p>}

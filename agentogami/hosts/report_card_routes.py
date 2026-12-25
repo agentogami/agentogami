@@ -416,7 +416,7 @@ async def _same_version(kernel, actor, workspace_id, card, stored, completed_at)
     """What changed since the test before of the version the shown report (`card`, its case rows `stored`) tested, or None. A case id is
     the digest of the whole case, so the same id is the same question with the same expectation."""
     from agentogami.capabilities.quality import evaluation_rows
-    from agentogami.capabilities.quality.reporting import _shown_tally
+    from agentogami.capabilities.quality.reporting import shown_tally
     scope = QualityScope(client_id=actor.client_id, tenant_id=actor.tenant_id, workspace_id=workspace_id,
         subject_id=actor.subject_id)
     body = evaluation_reports.c.report
@@ -433,7 +433,7 @@ async def _same_version(kernel, actor, workspace_id, card, stored, completed_at)
     changed = [(old, new) for old, new in graded if old['result'] != new['result']]
     said = await _answers(kernel, actor, [row.get('run_id') for pair in changed[:MAX_ANSWERS] for row in pair], limit=None)
     said += [None] * (2 * len(changed) - len(said))
-    return QualitySameVersion(completed_at=before.get('completed_at'), totals=_totals(_shown_tally(before['cases'])), graded=len(graded),
+    return QualitySameVersion(completed_at=before.get('completed_at'), totals=_totals(shown_tally(before['cases'])), graded=len(graded),
         changed=tuple(QualityAgain(id=new['id'], name=new['name'], before=old['result'], after=new['result'],
                                    same_answer=None if one is None or two is None else one.split() == two.split())
                       for (old, new), one, two in zip(changed, said[::2], said[1::2])))

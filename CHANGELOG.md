@@ -15,6 +15,10 @@ The date records this development entry, not a publication date.
 - Fix: the self-test's checker is given everything the client told the Brain about the agent. It did not get what they wrote at Home
   before the message that made the agent, nor what they wrote on a card with "Request changes"; in a long conversation it lost their
   first message, and one very long message took all the others with it. A phone number or a rule given there was called invented.
+- Fix (Studio): "Start again" and "Stop" put their line into the open conversation without a reload. A turn that runs while the page is
+  still opening its live stream reads "Working", not "Activity paused", and no "0s" is shown. A request that was not met says "What was
+  checked and not met". The test report shows a loading line until the tested version is known, and "Start improving" waits while a
+  self-test runs.
 - Fix: a request in the client's own words is no longer reported as met by an answer that could not look. When the self-test's made-up data
   could not answer the one lookup the question needs, an honest "I could not check" was graded as passed and shown as "met"; the question
   is now one that the test could not run.
