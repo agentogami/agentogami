@@ -173,6 +173,8 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
   }
   const asking = status === 'waiting_approval' || (waiting && (status === 'running' || status === 'admitted'));
   const live = !asking && (status === 'running' || status === 'admitted');
+  // `connected` is false only for a lost connection: while the live stream is still being opened, a turn the host says runs is working, never
+  // "paused" (the Brain's report at the end of a self-test read "Activity paused · 0s" until its stream opened).
   const working = connected && !checking && live;
   // Ported with changes from Hermes .../thread/status.tsx:TurnActivityIndicator:308:
   // elapsed time and current step pause for human input; cleanup owns the timer.
@@ -341,7 +343,7 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
     <p aria-label="Run activity" role="status" className="run-activity-now">{brain
       ? <span className="run-avatar" aria-hidden="true"><AgentAvatar size={32} label="" state={avatarState} levelRef={levelRef} /></span>
       : <span className="run-now-mark" aria-hidden="true" />}
-      <span>{line}</span><span aria-hidden="true" className="run-now-time">{t('run.sep')}{elapsed((activeMs + headStartMs) / 1000, language)}</span></p>
+      <span>{line}</span>{activeMs + headStartMs >= 1000 && <span aria-hidden="true" className="run-now-time">{t('run.sep')}{elapsed((activeMs + headStartMs) / 1000, language)}</span>}</p>
     {tools.length > 0 && <details className="run-activity-details" open={open} onToggle={onToggle}>
       {/* While the list is open the summary repeats nothing (the step was named in the working line, here and in its row):
           the count and the chevron stay; the words come back when the list is folded. */}

@@ -209,7 +209,7 @@ test(' spec review: each unmet request names the check that held it back, its ow
   await page.goto('/e2e/designer-cards.html?card=review');
   const requests = page.getByRole('region', { name: 'Review your agent' }).getByRole('list', { name: 'Your own requests not shown to work' });
   await expect(requests.getByRole('listitem')).toHaveText([
-    `Your request ${QUOTE} — our reading of it, as a test question: ${QUESTION} The agent's answer did not pass it. The check of your request itself: ${REQUEST_CRITERION}`,
+    `Your request ${QUOTE} — our reading of it, as a test question: ${QUESTION} The agent's answer did not pass it. What was checked and not met: ${REQUEST_CRITERION}`,
     `Your request ${QUOTE} — our reading of it, as a test question: Draft the email for Ellis Moor. The agent's answer did not pass it. The check that held it back: Names Ellis and Moor & Sons.`]);
 });
 

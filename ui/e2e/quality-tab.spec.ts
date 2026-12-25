@@ -1398,3 +1398,83 @@ for (const lang of ['en', 'fa'] as const) {
     await picture(page, `things-to-improve-${lang}`);
   });
 }
+
+// Walk of 2026-12-25: under a request that was not met, "The check of your request itself:" was followed by the check's own text ("The answer
+// does what the client's own words ask, …"), which reads as if the answer passed it, and the client's words stood in two pairs of quote marks.
+for (const language of ['en', 'fa'] as const) {
+  test(`a request that was not met names its check as what was not met, in one pair of quote marks (${language})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), language);
+    const quote = 'open Monday to Friday, 9:00 to 17:00';
+    const criterion = `The answer does what the client's own words ask, in the part this test is about: "${quote}"`;
+    const item = (id: string, outcome: 'failed' | 'undecided', check: string) => ({ id, name: 'When are you open?', quote, outcome, criterion: check, request_own: true });
+    await fixture(page, () => ({ status: 200, json: view({ client_requests: [item('case-failed', 'failed', criterion),
+      item('case-open', 'undecided', criterion), item('case-plain', 'failed', 'Says the shop is closed on Sunday')],
+      gates: { ...report().gates, regressions: true, client_requests: false, eligible: false }, regressions: [] }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const lines = page.locator('.quality-requests li');
+    const notMet = language === 'en' ? 'What was checked and not met:' : 'آنچه بررسی شد و برآورده نشد:';
+    await expect(lines.nth(0)).toContainText(notMet);
+    await expect(lines.nth(1)).toContainText(language === 'en' ? 'What was checked:' : 'آنچه بررسی شد:');
+    await expect(lines.nth(1)).not.toContainText(notMet);
+    // a check that quotes the client's words is shown as written: no second pair of marks around it
+    const marks = (index: number) => lines.nth(index).locator('.request-check').evaluate(element => getComputedStyle(element, '::before').content);
+    await expect(lines.nth(0).locator('.request-check')).toHaveText(criterion);
+    expect(await marks(0)).toBe('none');
+    expect(await marks(2)).toBe('open-quote');
+  });
+}
+
+// Walk of 2026-12-25: a fresh load said "Version tested: This version" for about a second before the real version.
+for (const language of ['en', 'fa'] as const) {
+  test(`the report says no version until the version is known (${language})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), language);
+    const now = 'b'.repeat(64);
+    await fixture(page, () => ({ status: 200, json: view({ current: { ...report().current, version: now },
+      baseline: { ...report().baseline!, version: 'a'.repeat(64) } }) }));
+    await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/review`, route => route.fulfill({ json: { ...reviewCard(null),
+      spec: { client_id: 'c1', name: 'orders', version: now, spec_hash: now } } }));
+    let answer = () => {};
+    const held = new Promise<void>(resolve => { answer = resolve; });
+    await page.route('**/api/workspaces/*/spec/current', async route => { await held; await route.fulfill({ json: { version: 5 } }); });
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+    const tested = card.locator('.quality-facts > div').first();
+    const unknown = language === 'en' ? 'This version' : 'همین نسخه';
+    await expect(tested.locator('dt')).toHaveText(language === 'en' ? 'Version tested' : 'نسخهٔ آزمایش‌شده');
+    await expect(tested.getByRole('status')).toBeVisible();
+    await expect(tested).not.toContainText(unknown);
+    await expect(page.getByRole('region', { name: 'Before and after', exact: true })).not.toContainText(unknown);
+    answer();
+    await expect(tested.locator('dd')).toHaveText(language === 'en' ? 'Version 5' : /^نسخهٔ [5۵]$/);
+  });
+}
+
+// Walk of 2026-12-25: "Start improving" stayed offered while a self-test ran. The panel's read was from before the test, and the host
+// answers such a request "A self-test is already running."
+for (const language of ['en', 'fa'] as const) {
+  test(`"Start improving" waits while a self-test runs, from the press on (${language})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), language);
+    let running = false, reads = 0;
+    const posts = await rerunHost(page, { running: () => running });
+    await page.route('**/api/workspaces/*/improvement**', route => {
+      if (new URL(route.request().url()).pathname.endsWith('/alerts')) return route.fulfill({ json: [] });
+      reads += 1;
+      return route.fulfill({ json: { improve: { action: 'start_improvement', reason: 'The latest self-test ran on the current test set, so this agent can be improved now.' },
+        new_set_version: { action: 'nothing', reason: 'x' }, weekly: { action: 'nothing', reason: 'x' }, weekly_scheduled: false, baseline_evaluation_id: 'e1', candidates: [] } });
+    });
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const panel = page.getByRole('region', { name: 'Improve your agent', exact: true });
+    const start = panel.getByRole('button', { name: language === 'en' ? 'Start improving' : 'شروع بهتر کردن', exact: true });
+    await expect(start).toBeEnabled();
+    await page.getByRole('button', { name: language === 'en' ? AGAIN : 'اجرای دوبارهٔ خودآزمایی', exact: true }).click();
+    await expect(start).toBeDisabled({ timeout: 2000 });
+    await expect.poll(() => posts.length).toBe(1);
+    running = true;
+    await expect(panel.getByRole('status')).toHaveText(language === 'en' ? 'A self-test is already running.' : 'یک خودآزمایی در حال اجراست.', { timeout: 15_000 });
+    await expect(start).toBeDisabled();
+    const before = reads;
+    running = false;   // the test ended: what can be improved is read again
+    await expect(start).toBeEnabled({ timeout: 20_000 });
+    expect(reads).toBeGreaterThan(before);
+  });
+}
