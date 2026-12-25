@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import gc
 import json
 import os
 import shutil
@@ -646,6 +647,7 @@ def test_check_spec_writes_nothing(check_spec_db: PgSchema, tmp_path: Path, monk
         async with httpx.AsyncClient(transport=model) as http, bootstrap(settings, secrets=secrets) as host:
             async with wiring.open_kernel(host, load_client(client_root, "dev"), http_client=http) as kernel:
                 await eventually(lambda: _all_exported(host), "the events before the run to be relayed")
+                gc.collect()   # an earlier test's garbage removes its temporary folder now, not between the two looks
                 trees, tables = [_tree(root) for root in roots], await _tables(host)
                 run_id = await kernel.runtime.start(who, new_id("session"), "check my draft", new_id("request"))
                 [lease] = await kernel.runtime.claim(new_id("worker"), 1)
