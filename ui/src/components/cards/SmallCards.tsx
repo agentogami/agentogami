@@ -9,7 +9,7 @@ import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
 import { useText, type MessageKey } from '../../i18n';
 import { jumpToCard } from '../cardJump';
 import { useHostText, useNumber } from '../hostPhrases';
-import { openCards, type StripFacts, type Target } from '../nextStep';
+import { goLiveHeader, openCards, type StripFacts, type Target } from '../nextStep';
 import { reviewInterval, useAgentNext, useStripFacts } from '../StatusStrip';
 import { nameRefs } from '../SpecReviewCard';
 import { useLanguage } from '../../i18n';
@@ -161,7 +161,8 @@ export function NeedsSide({ workspaceId }: { workspaceId: string }) {
   ].filter((line): line is string => line !== null);
   return <nav className="needs-side" aria-label="Needs you">
     <h3>{t('dock.label')}</h3>
-    {!read ? <Loader /> : open.length === 0 ? <p className="needs-side-calm">{t('dock.nothing')}</p>
+    {/* while a version is starting the going-live card says what is happening: "nothing needs you" stays unsaid under it */}
+    {!read ? <Loader /> : open.length === 0 ? goLiveHeader(facts).kind === 'going' ? null : <p className="needs-side-calm">{t('dock.nothing')}</p>
       : <ul className="needs-side-rows">{open.map(target => { const Icon = DOCK_ICONS[target];
         return <li key={target}><a href={`#card-${target}`} className="needs-side-row" onClick={event => { event.preventDefault(); jumpToCard(target); }}>
           <Icon aria-hidden="true" strokeWidth={1.75} /><span>{dockWords(target)}</span>

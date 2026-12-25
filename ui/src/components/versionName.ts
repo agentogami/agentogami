@@ -18,6 +18,8 @@ export type CurrentBuild = {
   name: string | null;
   /** The content hash of the design under review (the review card's spec), the number of the live design, or null. */
   hash: string | null; number: number | null;
+  /** The number is not answered yet: a page then says no version sentence (a loading line), never one it has to change. */
+  pending: boolean;
 };
 
 /** What the page knows about the build it is talking about. The reads share their cache keys with the Studio's review card,
@@ -35,6 +37,7 @@ export function useCurrentBuild(workspaceId: string): CurrentBuild {
     name: agents.data?.agents.find(agent => agent.workspace_id === workspaceId)?.name ?? null,
     hash: review.data?.spec?.version ?? null,
     number: typeof current.data?.version === 'number' ? current.data.version : null,
+    pending: review.isPending || current.isPending,
   };
 }
 

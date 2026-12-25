@@ -346,6 +346,40 @@ def test_latest_evaluation_is_the_newest_job_for_exactly_this_spec(state_db, own
 
 
 # the phase machine on the card ------------------------------------------------------------------------------
+def test_an_agent_its_owner_stopped_is_said_as_stopped_and_not_as_never_served(state_db, owned, monkeypatch, tmp_path):
+    """A walk through Studio with a real model: after the owner stopped a live agent, the Brain said "You've already clicked Go
+    live, but the assistant is not currently serving visitors". The host passed it only the live hash, never the recorded Stop."""
+    products, store, wid, alice = owned
+    committed(monkeypatch, store, wid, V1)
+
+    async def scenario(engine):
+        from developer_harness import serve_state, write_state
+        from tests.hosts.test_golive import golive_of
+        from agentogami.hosts.golive import StartBody, StopBody
+        from brain.phases import render_facts_block
+        await evaluate(engine, pins_of(wid), V1)
+        flow = flow_of(engine, products, alice, Facts())
+        await flow.approve(alice, wid, body(V1))
+        flow.golive = golive_of(tmp_path, products, alice, ref=V1)
+        await flow.deliver(alice, wid, DeliverBody(spec_hash=V1.spec_hash, request_id='d1'))
+        write_state(tmp_path / 'spool', serve_state(wid, spec=V1))
+        await flow.golive.stop(alice, wid, StopBody(request_id='s1'))
+        reason = ['You stopped the agent; it is built and can be started again']
+        said = 'the client stopped the agent; it is built, it is not serving visitors, and the client can start it again'
+        for state in ({}, {'kind': 'stop', 'status': 'stopped', 'serving': False}):   # before and after the deployer acted
+            if state:
+                write_state(tmp_path / 'spool', serve_state(wid, spec=V1, **state))
+            report = (await flow._state(alice, wid))[4]
+            assert list(report.state('deliver').reasons) == reason
+            shown = render_facts_block(report, committed=(1, V1.spec_hash), serves_agents=True)
+            assert said in shown and 'clicked by the client' not in shown, shown
+        # Start again is the owner's newer word: the stop is over, although the deployer's state still says stopped
+        await flow.golive.start(alice, wid, StartBody(request_id='s2'))
+        report = (await flow._state(alice, wid))[4]
+        assert list(report.state('deliver').reasons) == ['Go live requested; the agent is not serving yet']
+    state_db.run(scenario)
+
+
 def test_the_card_carries_the_derived_phases_and_a_purpose_change_voids_the_review(state_db, owned, monkeypatch, tmp_path):
     """T05.37b through the host: change the purpose after Build and the later phases are out of date, so neither the
     approval nor the click can be made, though the 04.98 gates still pass."""

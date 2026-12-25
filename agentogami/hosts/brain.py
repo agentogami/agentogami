@@ -685,14 +685,18 @@ def _case_buckets(cases):
     "passed 15, failed 6, indeterminate 3, incomplete 1 of 24" summed to 25 and the brain told the client it did not trust
     the tally. The stored report is not changed (`reporting._verified` re-tallies it from the same rows).
     Benchmark: hermes-agent@0a374d16 batch_runner.py:BatchRunner._print_summary reports what was processed and what was
-    discarded as separate counts."""
+    discarded as separate counts.
+    `could_not_run`, only when there is one, is not a bucket of its own: it says how many of `invalid` the test world could
+    not run, so they are said in the Tests page's words (`brain.graded`)."""
+    from agentogami.capabilities.quality.reporting import could_not_run
     buckets = {'passed': 0, 'failed': 0, 'undecided': 0, 'no_result': 0, 'invalid': 0}
     for case in cases:
         result = case.get('result')
         key = ('no_result' if case.get('incomplete') else 'undecided') if result == 'indeterminate' else (
             result if result in ('passed', 'failed') else 'invalid')
         buckets[key] += 1
-    return {**buckets, 'of': len(cases)}
+    unrun = sum(could_not_run(case) for case in cases)
+    return {**buckets, 'of': len(cases), **({'could_not_run': unrun} if unrun else {})}
 
 
 # docs/REFERENCE-PARAMETERS.md: the client's sentence as the status line quotes a failed client-request case

@@ -648,7 +648,7 @@ class DesignerFlow:
         inputs = await self.facts.inputs(actor, wid, spec_ref)
         sources = await self._sources(actor, wid, inputs)
         card = gates = approval = deliver = None
-        live, refused = False, None
+        live, stopped, refused = False, False, None
         if spec_ref is not None:
             card = await self._gates(actor, wid, spec_ref)
             gates = None if card is None else gate_summary(card)
@@ -663,6 +663,7 @@ class DesignerFlow:
             deliver = await self._delivery.state(actor, wid, spec_ref)
             fact = await asyncio.to_thread(self._live_fact, actor, wid, spec_ref) if deliver.approved else None
             live = bool(fact is not None and fact.live)
+            stopped = deliver.approved and not live and await asyncio.to_thread(self._stopped_by_owner, actor, wid, spec_ref)
             from agentogami.hosts.start_refusal import refusal_of
             refused = refusal_of(fact.reason) if fact is not None and fact.state == 'failed' else None   # (N2)
             marker = getattr(self.golive, 'refusal_for', None)
@@ -683,7 +684,8 @@ class DesignerFlow:
             gates_eligible=bool(gates and gates.eligible),
             approved_hash=spec_ref.spec_hash if approval is not None and approval.approved else None,
             delivered_hash=spec_ref.spec_hash if deliver is not None and deliver.approved else None,
-            live_hash=spec_ref.spec_hash if live else None, serves_here=self.golive is not None and self.golive.configured,
+            live_hash=spec_ref.spec_hash if live else None, stopped=stopped,
+            serves_here=self.golive is not None and self.golive.configured,
             live_refused=None if spec_ref is None or refused is None else refused[1])
         return spec_ref, gates, approval, deliver, evaluate(facts), sources, card
 
@@ -710,6 +712,15 @@ class DesignerFlow:
                              served_here=self.golive is not None and self.golive.configured)
         except (WorkspaceError, ValueError, KeyError, TypeError, OSError):
             return None
+
+    def _stopped_by_owner(self, actor, wid, spec_ref) -> bool:
+        """Whether the person's newest recorded serving decision on this build is Stop. The ledger only: the deployer's state
+        stays `stopped` until it takes up a newer Start, which is the owner's decision already. Unreadable is not said."""
+        from agentogami.hosts.live_fact import stop_requested
+        try:
+            return stop_requested(self.evaluation.products.owned(actor, wid), wid, actor, spec_ref)
+        except (WorkspaceError, ValueError, KeyError, TypeError, OSError):
+            return False
 
     @staticmethod
     def _can_approve(report, gates):

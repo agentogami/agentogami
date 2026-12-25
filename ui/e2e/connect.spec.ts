@@ -1012,8 +1012,12 @@ test('U3d the API and MCP cards follow the agent when its live state settles aft
   for (const name of ['API', 'MCP']) await expect(card(page, name)).toContainText('On · answering');
   await card(page, 'Chat page').getByRole('button', { name: 'Stop the agent', exact: true }).click();
   await page.getByRole('dialog', { name: 'Stop the agent?' }).getByRole('button', { name: 'Stop the agent', exact: true }).click();
-  await page.waitForTimeout(500);
-  for (const name of ['API', 'MCP']) await expect(card(page, name), 'still stopping: the host has not changed its answer yet').toContainText('On · answering');
+  // the page's own Stop: no card claims "On" from here, although the host's connect read still says ready (it used to keep
+  // "On · answering" until that read came in, under a header that already said Stopped)
+  for (const name of ['API', 'MCP']) {
+    await expect(card(page, name), 'still stopping').toContainText('Stopping…', { timeout: 2000 });
+    await expect(card(page, name)).not.toContainText('On · answering');
+  }
   // the host settles: the live view says stopped and the connect read says Off
   mock.view = OTHER('off');
   host.live = liveNow(publicLive({ status: 'stopped', can_stop: false, can_start: true }));
@@ -1030,6 +1034,28 @@ test('U3d the API and MCP cards follow the agent when its live state settles aft
   mock.view = READY_MCP;
   host.live = liveNow(publicLive());
   for (const name of ['API', 'MCP']) await expect(card(page, name)).toContainText('On · answering', { timeout: 10_000 });
+});
+
+test('U3e the Stop is answered "stopped" while the connect read is still on its way: the API and MCP cards claim nothing of the old one', async ({ page }) => {
+  const mock = await liveTab(page, { view: READY_MCP }, publicLive());
+  for (const name of ['API', 'MCP']) await expect(card(page, name)).toContainText('On · answering');
+  let open: () => void = () => {};
+  const held = new Promise<void>(resolve => { open = resolve; });
+  await page.route(url => url.pathname.endsWith('/connect'), async route => { await held; return route.fallback(); });
+  await page.route(url => url.pathname.endsWith('/designer/live/stop'), route => {
+    mock.view = OTHER('off');
+    return route.fulfill({ json: liveNow(publicLive({ status: 'stopped', can_stop: false, can_start: true })) });
+  });
+  await card(page, 'Chat page').getByRole('button', { name: 'Stop the agent', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Stop the agent?' }).getByRole('button', { name: 'Stop the agent', exact: true }).click();
+  for (const name of ['API', 'MCP']) {
+    await expect(card(page, name)).not.toContainText('On · answering', { timeout: 2000 });
+    await expect(card(page, name)).toContainText('Off');
+    await expect(card(page, name)).toContainText('The agent is stopped.');
+    await expect(card(page, name)).not.toContainText(SLUG);
+  }
+  open();
+  for (const name of ['API', 'MCP']) await expect(card(page, name)).toContainText('Off');
 });
 
 test('U3b reached from "Stop <name>" (the plan\'s live agents are in use), the page asks the Stop confirmation once, and stops nothing by itself', async ({ page }) => {

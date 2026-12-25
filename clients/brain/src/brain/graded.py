@@ -5,7 +5,8 @@ question with no verdict (a limit stopped it, or the judge could not tell) is ne
 Given other numbers for the same test, the Brain told the client other numbers than his page did."""
 from __future__ import annotations
 
-_WHY = (('undecided', 'undecided'), ('no_result', 'no result'), ('invalid', 'invalid'))
+# The Tests page's words: "could not run" (the test world could not run the case) and "test problem" (any other result it could not use)
+_WHY = (('undecided', 'undecided'), ('no_result', 'no result'), ('could_not_run', 'could not run'), ('invalid', 'test problem'))
 # A question whose action asks before it is sent, live as in the test: no fault, and a new run would wait in the same way
 _WAITS = ("the action waits for the client's confirmation in the live agent too, so the test could not try it: expected, and no fault "
           'of the agent')
@@ -34,6 +35,9 @@ def said(totals, failed=False, waits=0, no_data=0) -> str:
     if rest:
         left = {**totals, 'no_result': (totals.get('no_result') or 0) - waits,
                 'invalid': (totals.get('invalid') or 0) - no_data}
+        # `could_not_run` counts some of the invalid ones (those the test data cannot answer are among them, and said below)
+        could = min(max((totals.get('could_not_run') or 0) - no_data, 0), left['invalid'])
+        left.update(could_not_run=could, invalid=left['invalid'] - could)
         why = ', '.join(f'{label} {left[key]}' for key, label in _WHY if left.get(key))
         text += f', {rest} not graded' + (f' ({why})' if why else '')
         for count, words in ((waits, _WAITS), (no_data, _NO_DATA)):
