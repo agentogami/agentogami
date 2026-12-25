@@ -9,7 +9,7 @@ import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
 import { useLanguage, useText } from '../../i18n';
 import { ClientRequestLines } from '../ClientRequestLines';
 import { GroundingLines } from '../GroundingLines';
-import { gradedCounts, notRunLine } from '../gradedCounts';
+import { gradedCounts, notRunLine, restLine } from '../gradedCounts';
 import { ungradedOf } from '../testWords';
 import { useNumber } from '../hostPhrases';
 import { money } from '../money';
@@ -97,15 +97,13 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
     {nothingGraded && <p className="talk-card-meta">{notRunLine(t, num, nothingGraded, of ?? 0)}</p>}
     {finished && !nothingGraded && passed !== null && of !== null && <>
       {/* cases a limit stopped before their verdict are not graded: the count is of the graded ones, and the rest is said */}
-      <p className="talk-card-big"><strong className="nums">{num(passed)}</strong> <span>{counts.notGraded > 0
-        ? t('card.test.ofGradedPassed', { graded: num(counts.graded), n: num(counts.notGraded) })
-        : untested > 0 ? t('card.test.ofRanPassed', { graded: num(counts.graded) }) : t('card.test.ofPassed', { of: num(of) })}
-        {untested > 0 && ` · ${t('quality.untested.count', { n: num(untested) })}`}</span></p>
+      <p className="talk-card-big"><strong className="nums">{num(passed)}</strong> <span>{counts.graded < of
+        ? `${t('card.test.ofRanPassed', { graded: num(counts.graded) })} · ${restLine(t, num, counts.notGraded, untested)}` : t('card.test.ofPassed', { of: num(of) })}</span></p>
       {/* red only for answers that failed (an older host sends no count: every case not passed, as before) */}
       <TestRunBar passed={passed} failed={gates?.failed ?? of - passed} total={of} />
       <p className="talk-card-meta">{t(passed === of ? 'card.test.allGood' : onlyNotGraded ? 'card.test.notFinished' : nothingToFix ? 'card.test.ranPassed' : 'card.test.report')}</p></>}
     {details && <details className="talk-card-details"><summary>{t('card.test.found')}</summary>
-      <ClientRequestLines className="spec-review-requests" accepted={gates?.accepted_exceptions.includes('client_requests') ?? false}
+      <ClientRequestLines className="spec-review-requests" accepted={gates?.accepted_exceptions.includes('client_requests') ?? false} couldNotRun={untested}
         items={requests.map(item => ({ id: item.id, quote: item.quote, question: item.question ?? '', outcome: item.outcome,
           criterion: item.criterion, requestOwn: item.request_own }))} />
       <RequestTestLines className="spec-review-request-tests" tests={gates?.client_request_tests} />

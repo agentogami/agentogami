@@ -8,7 +8,8 @@ import { friendlyModel } from './modelName';
 import type { AudienceValue, BuildCardView, BuildCheck, BuildChoice, BuildTool, NeedCoverage, ProfileValue } from './buildCardFields';
 import { BuildChoiceGroup, type ChoiceKind } from './BuildChoiceGroup';
 import { BuildChanges } from './BuildChanges';
-import { gradedCounts } from './gradedCounts';
+import { gradedCounts, restLine } from './gradedCounts';
+import { useNumber } from './hostPhrases';
 import { withParts } from './ui/withParts';
 import { shownConnections } from './connectionNames';
 import { humanised, toolWords } from './toolWords';
@@ -47,6 +48,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   onChanged: () => void;
 }) {
   const t = useText();
+  const num = useNumber();
   const { language } = useLanguage();
   const scope = useScopeAttributes();
   const [saved, setSaved] = useState<{ audience?: BuildChoice<AudienceValue>; profile?: BuildChoice<ProfileValue>;
@@ -95,7 +97,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   const profile = card.profile && { ...card.profile, ...saved.profile };
   const autopilot = card.autopilot && { ...card.autopilot, ...saved.autopilot };
   const origin = autopilot?.origin;
-  const measured = origin && origin.passed !== null && origin.of !== null ? gradedCounts(origin.passed, origin.of, origin.failed) : null;
+  const measured = origin && origin.passed !== null && origin.of !== null ? gradedCounts(origin.passed, origin.of, origin.failed, origin.couldNotRun) : null;
   const group = (kind: ChoiceKind, current: BuildChoice<string> | null | undefined) => current && <BuildChoiceGroup kind={kind} current={current}
     offered={card.workspaceId !== null && current.revision !== null && current.allowed.length > 1} busy={saving !== null}
     pressed={pressed?.kind === kind ? pressed.value : null} onChoose={value => { void choose(kind, value, current.revision!); }} />;
@@ -305,7 +307,7 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
       <p className="build-help">{t('buildcard.autopilot.help')}</p>
       {autopilot.origin && <p>{autopilot.origin.measured && measured !== null && measured.graded > 0
         ? <>{t('buildcard.autopilot.origin.measured', { rounds: autopilot.origin.rounds, passed: measured.passed, of: measured.graded })}
-          {measured.notGraded > 0 && ` ${t('quality.notGradedCount', { n: measured.notGraded })}`}</>
+          {measured.graded < autopilot.origin.of! && ` ${restLine(t, num, measured.notGraded, autopilot.origin.couldNotRun)}.`}</>
         : t('buildcard.autopilot.origin.unmeasured', { rounds: autopilot.origin.rounds })}</p>}
       {card.workspaceId !== null && <Button variant="secondary" disabled={saving !== null}
         onClick={() => { void choose('autopilot', autopilot.on ? 'off' : 'on', autopilot.revision); }}>

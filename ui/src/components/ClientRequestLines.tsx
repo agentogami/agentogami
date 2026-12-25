@@ -23,11 +23,12 @@ const outcomeKey: Record<NonNullable<ClientRequestItem['outcome']>, MessageKey> 
   not_graded: 'request.outcome.notGraded',
 };
 
-export function ClientRequestLines({ items, accepted, className }: { items: readonly ClientRequestItem[]; accepted: boolean; className: string }) {
+/** `couldNotRun`: how many questions of the test could not run in all; the ones that are no request of the client stand on the Tests page. */
+export function ClientRequestLines({ items, accepted, className, couldNotRun = 0 }: { items: readonly ClientRequestItem[]; accepted: boolean; className: string; couldNotRun?: number }) {
   const t = useText();
   const number = useNumber();
   if (items.length === 0) return null;
-  // a request the test world could not run is nothing the agent did wrong: never in the list of what to improve, but under its own heading
+  // a request the test world could not run is nothing the agent did wrong: never in the list of what to improve, but under the Tests page's own heading and sentence for it
   const open = items.filter(item => item.outcome !== 'untested');
   const untested = items.filter(item => item.outcome === 'untested');
   // The quote marks belong to the sentence's own direction; the client's words are set apart inside them, so a Latin quote in a Persian
@@ -44,6 +45,8 @@ export function ClientRequestLines({ items, accepted, className }: { items: read
         { criterion: <q className="request-check bidi-auto" dir="auto">{item.criterion}</q> })}</>}{accepted && <>{' '}{t('request.accepted')}</>}
     </li>)}</ul>}
     {untested.length > 0 && <div className={className}>
-      <p>{t('request.untested.title', { count: number(untested.length) })}</p>
-      <ul aria-label="Your own requests the test could not run">{untested.map(item => <li key={item.id}>{read(item)}</li>)}</ul></div>}</>;
+      <p><strong>{t('quality.untested.title')}</strong></p>
+      <p>{t('quality.untested.say')}</p>
+      <ul aria-label="Your own requests the test could not run">{untested.map(item => <li key={item.id}>{read(item)}</li>)}</ul>
+      {couldNotRun > untested.length && <p>{t('quality.untested.more', { n: number(couldNotRun - untested.length) })}</p>}</div>}</>;
 }

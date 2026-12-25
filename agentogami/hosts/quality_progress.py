@@ -24,54 +24,57 @@ def _needs_judge(outcome) -> bool:
 
 
 def _done(rows, repeated=frozenset(), *, runs=True) -> int:
-    """Cases with an answer that was decided: a finished case attempt that needs no judge (`_needs_judge`, as in evaluation_rows),
-    or whose judge finished in the same trial (W2: a slot's retry is 2 x trial + rerun, and each trial has its own judge). A
-    case that was decided once stays done while a rerun or a confirming trial of it runs: a person reads this number, and it
-    must not go down. A rule case (`repeated`, the claim's indexes) counts each decided run, and all REPEATS once a run did not
-    pass (no more will run); a run whose first try gave no result is not decided while its rerun may still pass. With
-    `runs=False` it counts as one case, done when its runs are over."""
-    from agentogami.capabilities.quality.evaluation import REPEATS
-    asked, judged = {}, {}
+    """How much of the self-test has its answer: a person reads this number, and it never goes down.
+
+    A case's attempts run one after another: in each trial its answer, that answer's one rerun, its judge, the judge's one rerun (W2: a
+    slot's retry is 2 x trial + rerun). So its finished attempts have one order, whatever order the rows come in, and a later read
+    only adds to the end of it. The count of a case is the most any beginning of that order was worth (`_worth`): what was
+    counted once stays counted while a rerun or a confirming trial goes on."""
+    finished = {}
     for row in rows:
         if row.phase == 'finished':
-            found = judged if row.role == 'judge' else asked
-            found.setdefault((row.case_index, row.retry // 2), {})[row.retry] = row.outcome or {}
-
-    def result(key):
-        """The result of this trial's latest finished try, or None while its judge has none."""
-        retry = max(asked[key])
-        outcome = asked[key][retry]
-        if _needs_judge(outcome):
-            if key not in judged:
-                return None
-            retry = max(judged[key])
-            outcome = judged[key][retry]
-        again = outcome.get('result') == 'invalid' and retry % 2 == 0 and not outcome.get('could_not_run')
-        return None if again else outcome.get('result')
-
+            finished.setdefault(row.case_index, []).append(row)
     count = 0
-    for index in {index for index, _ in asked}:
-        if index in repeated:
-            decided = []
-            for trial in range(REPEATS):
-                found = result((index, trial)) if (index, trial) in asked else None
-                if found is None:
-                    break
-                decided.append(found)
-            over = bool(decided) and (decided[-1] != 'passed' or len(decided) >= REPEATS)
-            count += (REPEATS if over else len(decided)) if runs else int(over)
-            continue
-        count += any(key in judged or any(not _needs_judge(outcome) for outcome in tries.values())
-                     for key, tries in asked.items() if key[0] == index)
+    for index, tries in finished.items():
+        tries.sort(key=lambda row: (row.retry // 2, row.role == 'judge', row.retry))
+        count += max(_worth(tries[:end], index in repeated, runs) for end in range(1, len(tries) + 1))
     return count
+
+
+def all_asked(rows, cases) -> bool:
+    """Whether every question of the self-test has been asked at least once: what is left is the checking of the answers (and asking some
+    of them again), whatever the count says."""
+    return cases > 0 and len({row.case_index for row in rows if row.role == 'case' and row.phase == 'finished'}) >= cases
+
+
+def _worth(tries, rule, runs) -> int:
+    """What the finished attempts of one case (in their order) count for. A question: 1 once an attempt needs no judge (`_needs_judge`, as
+    in evaluation_rows) or its judge finished. A rule case (of the claim's `repeated`): each decided run, and all REPEATS once no more will
+    run; with `runs=False` it is one case, done when its runs are over. It runs again after a run that passed or missed only the
+    fact check (`trials.needs_trial`), and a run whose first try gave no result is not decided while its rerun may still pass."""
+    from agentogami.capabilities.quality.evaluation import REPEATS
+    if not rule:
+        return int(any(row.role == 'judge' or not _needs_judge(row.outcome or {}) for row in tries))
+    last = {}
+    for row in tries:
+        last[row.retry // 2] = row   # the trial's newest: its judge once it has one
+    decided = []
+    for trial in range(REPEATS):
+        outcome = (last[trial].outcome or {}) if trial in last else None
+        if outcome is None or (last[trial].role != 'judge' and _needs_judge(outcome)) or (
+                outcome.get('result') == 'invalid' and last[trial].retry % 2 == 0 and not outcome.get('could_not_run')):
+            break
+        decided.append(outcome.get('result') == 'passed' or outcome.get('fact_check') is not None)
+    over = bool(decided) and (not decided[-1] or len(decided) >= REPEATS)
+    return (REPEATS if over else len(decided)) if runs else int(over)
 
 
 async def open_evaluations(conn, *, client_id, tenant_id, workspace_id, agent_version=None, now=None,
                            except_op=None) -> list[dict]:
     """The workspace's open (admitted or running) evaluations, oldest first:
-    {evaluation_id, phase, done, total, started_s, started_at, cases_done, cases_total[, runs][, waiting_turn]}; `started_s` and `started_at` (the
+    {evaluation_id, phase, done, total, started_s, started_at, cases_done, cases_total, all_asked[, runs][, waiting_turn]}; `started_s` and `started_at` (the
     admitting run's created_at) are None when that run cannot be read. `done` and `total` count case runs (a rule case is
-    REPEATS of them; `runs` is True when the claim has one), `cases_done` and `cases_total` count cases.
+    REPEATS of them; `runs` is True when the claim has one), `cases_done` and `cases_total` count cases; `all_asked`: `all_asked` above.
     `agent_version` (the SpecRef as a JSON dict) keeps only the evaluations of that build; `except_op` leaves out one
     job (the admission being replayed); `now` is the host clock's instant."""
     jobs = evaluation_jobs
@@ -101,7 +104,7 @@ async def open_evaluations(conn, *, client_id, tenant_id, workspace_id, agent_ve
         cases = len(claim.get('schedule') or ())
         found.append({'evaluation_id': evaluation_id, 'phase': phase, 'done': _done(attempts, repeated),
                       'total': case_runs(cases, len(repeated)), 'started_s': seconds, 'started_at': started,
-                      'cases_done': _done(attempts, repeated, runs=False), 'cases_total': cases,
+                      'cases_done': _done(attempts, repeated, runs=False), 'cases_total': cases, 'all_asked': all_asked(attempts, cases),
                       **({'runs': True} if repeated else {}), **({'waiting_turn': True} if waiting else {})})
     return found
 

@@ -29,6 +29,14 @@ export function ungradedOf(counts: TestCounts): Ungraded | null {
 }
 
 type Words = { key: string; vars: Record<string, number> };
+
+/** The questions of a finished test that got no verdict, each by its own reason, one word for each reason wherever a page says it: a
+ * question that ran and got none is "not graded", one the test could not run "could not run". Nothing for a reason no question has. */
+export function restWords(notGraded: number, couldNotRun: number): Words[] {
+  return [...(notGraded > 0 ? [{ key: 'quality.count.notGraded', vars: { n: notGraded } }] : []),
+    ...(couldNotRun > 0 ? [{ key: 'quality.untested.count', vars: { n: couldNotRun } }] : [])];
+}
+
 /** `fact`: the header's short fact; `dock`: the dock's line; `card`: the Tests panel's sentence (with what can be done); `notice`: the
  * line under the conversation when the self-test has just finished. */
 export type Place = 'fact' | 'dock' | 'card' | 'notice';
@@ -55,7 +63,7 @@ export function stopWords(reason: string | null | undefined): { key: string; var
 }
 
 /** The header's facts that say what was not graded, or why: on a phone, where the other facts wait for a wider screen, these stay,
- * so "4 of 4 graded tests passed" never reads as a clean pass without its "· 13 not graded". */
+ * so "4 of 4 graded tests passed" never reads as a clean pass without its "· 13 not graded" (the fact's own `tail`). */
 export const KEEP_ON_PHONE: ReadonlySet<string> = new Set(['strip.fact.testsGraded', 'strip.fact.notJudged', 'strip.fact.notFinished',
   'strip.fact.notRun', ...Object.values(STOPS)]);
 

@@ -7,10 +7,10 @@ import { CompositionReport } from './CompositionReport';
 import { friendlyModelsIn } from './modelName';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { AdvancedScope, useLanguage, useText, type MessageKey } from '../i18n';
-import { plainMoney, useHostText } from './hostPhrases';
+import { plainMoney, useHostText, useNumber } from './hostPhrases';
 import { ungradedOf, ungradedWords } from './testWords';
 import type { QualityTotals } from '../api/generated';
-import { gradedCounts } from './gradedCounts';
+import { gradedCounts, restLine } from './gradedCounts';
 import { isRawHash, shortHash, useCurrentBuild, type CurrentBuild } from './versionName';
 import { Badge, Card, EmptyState, ErrorState, Loader } from './ui/primitives';
 import { useAgentNext } from './StatusStrip';
@@ -136,10 +136,11 @@ export function ChecksTab({ workspaceId }: { workspaceId: string }) {
  * an answer to improve; the version is its number when it is the current build's, otherwise a short hash. */
 function TestResultLine({ totals, untested, version, build }: { totals: QualityTotals; untested: number; version: string; build: CurrentBuild }) {
   const t = useText();
-  const counts = gradedCounts(totals.passed, totals.of, totals.failed);
+  const num = useNumber();
+  const counts = gradedCounts(totals.passed, totals.of, totals.failed, untested);
   const nothing = ungradedOf({ passed: totals.passed, of: totals.of, failed: totals.failed, untested, stopped: totals.incomplete });
   const fact = nothing ? (words => t(words.key as MessageKey, words.vars))(ungradedWords(nothing, totals.of, 'fact'))
-    : counts.notGraded > 0 ? t('strip.fact.testsGraded', { passed: counts.passed, graded: counts.graded, n: counts.notGraded })
+    : counts.graded < totals.of ? `${t('strip.fact.testsGraded', { passed: counts.passed, graded: counts.graded })} · ${restLine(t, num, counts.notGraded, untested)}`
     : t('strip.fact.tests', { passed: totals.passed, of: totals.of });
   const named = build.hash !== null && build.hash === version && build.number !== null ? t('version.number', { n: build.number })
     : t('checks.result.version', { version: isRawHash(version) ? shortHash(version) : version });

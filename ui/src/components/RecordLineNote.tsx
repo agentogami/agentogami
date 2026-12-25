@@ -1,5 +1,7 @@
 import { Check } from 'lucide-react';
 import type { RecordLine } from '../api/designerClient';
+import { restLine } from './gradedCounts';
+import { useNumber } from './hostPhrases';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 
 /** Studio redesign slice 6: one record line in the conversation, made by the host from its own records (the person's Go live, a
@@ -8,13 +10,14 @@ import { useLanguage, useText, type MessageKey } from '../i18n';
  * act on (teal). */
 export function RecordLineNote({ line }: { line: RecordLine }) {
   const t = useText();
+  const num = useNumber();
   const { language } = useLanguage();
   const reading = line.kind === 'pages_read' || line.kind === 'document_read';
   // a finished self-test: the engine's own counts, or no counts when no question was graded (never "0 of N passed"); a question that
-  // was not graded is counted apart, as the header does, never as one that did not pass
+  // was not graded, or could not run, is counted apart, as the header does, never as one that did not pass
   const words = line.kind === 'self_test'
     ? line.count === null || line.of === null ? t('record.self_test')
-      : line.graded !== null && line.graded < line.of ? t('record.self_testGraded', { passed: line.count, graded: line.graded, n: line.of - line.graded })
+      : line.graded !== null && line.graded < line.of ? `${t('record.self_testGraded', { passed: line.count, graded: line.graded })} · ${restLine(t, num, line.of - line.graded - line.untested, line.untested)}`
         : t('record.self_testOf', { n: line.count, of: line.of })
     : t((reading || line.version === null ? `record.${line.kind}` : `record.${line.kind}N`) as MessageKey,
       { n: reading ? line.count ?? 0 : line.version ?? 0 });

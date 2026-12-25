@@ -161,7 +161,7 @@ export type BuildCardView = {
   autopilot: { on: boolean; rounds: number | null; revision: number;
     /** Review finding 10: this card follows the designer's own fixing rounds: how many, and whether the result was measured on these exact
      * instructions (then `passed` of `of`). Absent on any other card. */
-    origin?: { rounds: number; measured: boolean; passed: number | null; of: number | null; failed: number | null } } | null;
+    origin?: { rounds: number; measured: boolean; passed: number | null; of: number | null; failed: number | null; couldNotRun: number } } | null;
   /** what was tried before it is added; null when the host sent none (a draft without queries, connectors or tools, or an older card). */
   checks: BuildCheck[] | null;
   /** On a customer agent, who can ask for each of its reads, by their plain names (display only); null when the host sent none. */
@@ -341,7 +341,7 @@ function autopilotOf(value: unknown): BuildCardView['autopilot'] {
   const whole = (field: unknown) => Number.isSafeInteger(field) && (field as number) >= 0 ? field as number : null;
   const origin = record(value.origin) && whole(value.origin.rounds) && typeof value.origin.measured === 'boolean'
     ? { rounds: whole(value.origin.rounds)!, measured: value.origin.measured, passed: whole(value.origin.passed), of: whole(value.origin.of),
-      failed: whole(value.origin.failed) } : undefined;
+      failed: whole(value.origin.failed), couldNotRun: whole(value.origin.could_not_run) ?? 0 } : undefined;
   return { on: value.on && rounds !== null, rounds, revision: value.revision as number, ...(origin ? { origin } : {}) };
 }
 

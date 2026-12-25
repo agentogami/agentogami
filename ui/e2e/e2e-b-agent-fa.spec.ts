@@ -142,7 +142,7 @@ test('M6b Persian Quality tab: Persian words, host lines as written, a raw hash 
   await expect(card.getByText('داور کالیبره‌نشده', { exact: true })).toHaveCount(0);
   await expect(card.getByText('هزینهٔ این اجرا', { exact: true })).toBeVisible();
   await expect(card).toContainText('$۱۲٫۳۴');
-  await expect(card.getByText('چیزهایی برای بهتر شدن', { exact: true })).toBeVisible();
+  await expect(card.getByText('چیزهایی برای بهتر شدن', { exact: true })).toHaveCount(0);   // nothing is listed under it: what failed has its own list
   await expect(card).toContainText('۲ دقیقه و ۵ ثانیه');
   // the version tested is the current build, in words: "Version 2" (the page knows its number), never the hash
   await expect(card.locator('dl')).toContainText('نسخهٔ ۲');

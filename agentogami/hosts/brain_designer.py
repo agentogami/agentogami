@@ -133,12 +133,15 @@ class UnmetRequestView(_View):
 class RequestTestView(_View):
     """A self-test case written from the client's own words, met or not: the case id, its test question, the client's whole
     sentence its request criterion tests (`reporting.request_sentence`; the quote for a case from before None when not
-    read), whether the request was met, and whether it has a verdict at all (`graded`: False is never "not met")."""
+    read), whether the request was met, whether it has a verdict at all (`graded`: False is never "not met"), whether its question
+    never ran (`could_not_run`), and whether the question as a whole did not pass (`open`)."""
     id: str
     question: str
     sentence: str | None = None
     met: bool
     graded: bool = True
+    could_not_run: bool = False
+    open: bool = False
 
 
 class GroundingView(_View):
@@ -207,6 +210,8 @@ class FinalTestView(_View):
     # the report's cases whose answer failed (`totals.failed`); the rest of `of` that neither passed nor failed were not graded
     # (stopped by a limit before a verdict, or no verdict), which Studio counts apart instead of as "did not pass"
     failed: int | None = None
+    # the report's cases the test world could not run: of the rest, these are said as "could not run", never as "not graded"
+    untested: int | None = None
     # with a stored report none of whose answers was graded (`not_run`, or `issues` with nothing passed or failed), why, from each case's stored reason: `could_not_run` (the test
     # world could not run any of them), `stopped` (a limit or a payment stop ended cases before their verdict) or `no_verdict` (the
     # questions were answered and the automatic checker could not judge them). None otherwise.
@@ -300,6 +305,8 @@ class SelfTestRun(_View):
     "Testing your agent: 12 of 40"). The brain writes none of it."""
     done: int
     total: int
+    # every question was asked: what is left is the checking of the answers, also while `done` still stands below `total`
+    checking: bool = False
 
 
 class ReviewCard(_View):
@@ -530,7 +537,8 @@ def gate_summary(card) -> GateSummary:
                                           request_own=bool(item.get('request_own'))) for item in requests],
         client_request_tests=None if (tests := (card.get('client_requests') or {}).get('tests')) is None else [
             RequestTestView(id=item['id'], question=item['name'], sentence=item.get('sentence'), met=bool(item['met']),
-                            graded=bool(item.get('graded', True))) for item in tests],
+                            graded=bool(item.get('graded', True)), could_not_run=bool(item.get('could_not_run')),
+                            open=bool(item.get('open'))) for item in tests],
         grounding=[GroundingView(id=item['id'], question=item['name'], quote=item.get('quote'), reason=item.get('reason'),
                                  outcome=item.get('outcome', 'missed')) for item in grounding],
         grounding_measured=bool((card.get('grounding') or {}).get('measured', True)),
@@ -553,7 +561,7 @@ def final_test(gates, open_tests, untestable=False) -> FinalTestView:
         if gates.of > 0 and gates.invalid >= gates.of:
             return FinalTestView(state='not_run', of=gates.of, ungraded=why, stop_reason=gates.incomplete_reason)
         return FinalTestView(state='passed' if all(gates.gates.values()) else 'issues', passed=gates.passed, of=gates.of,
-                             failed=gates.failed, ungraded=why, stop_reason=gates.incomplete_reason)
+                             failed=gates.failed, untested=gates.untested, ungraded=why, stop_reason=gates.incomplete_reason)
     if open_tests:
         return FinalTestView(state='running')
     return FinalTestView(state='not_run' if untestable else 'none')
@@ -616,7 +624,8 @@ class DesignerFlow:
         item = newest_running_self_test(found, stalled)
         open_tests = any(each['evaluation_id'] not in stalled for each in found)
         # Studio's line says cases ("12 of 40 cases"), so it reads the case counts, a rule case done when its runs are over
-        return (None if item is None else SelfTestRun(done=min(item['cases_done'], item['cases_total']), total=item['cases_total']),
+        return (None if item is None else SelfTestRun(done=min(item['cases_done'], item['cases_total']), total=item['cases_total'],
+                                                     checking=item['all_asked']),
                 open_tests)
 
     async def _sources(self, actor, wid, inputs):

@@ -4,6 +4,8 @@ has run and how many cases are done. No live model.
 """
 import hashlib
 import json
+import random
+from types import SimpleNamespace
 
 import pytest
 
@@ -16,7 +18,7 @@ from agentogami.capabilities.quality import evaluation_rows
 from agentogami.capabilities.quality.models import QualityScope
 from agentogami.contracts import GuardViolation
 from agentogami.capabilities.quality.evaluation import REPEATS
-from agentogami.hosts.quality_progress import _done, minutes_ago, progress_text
+from agentogami.hosts.quality_progress import _done, all_asked, minutes_ago, progress_text
 from agentogami.kernel.policy import scope_of
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
 from agentogami.testing.db import run_async
@@ -48,6 +50,19 @@ def test_cases_done_counts_final_answers_only():
     assert _done([]) == 0
 
 
+def test_every_question_asked_is_said_while_the_count_still_waits():
+    """An owner read "testing 10 of 14" for the last minute of a test: every question had been asked, four answers waited for the
+    checker, and nothing said so. A question counts as asked once its answer (or its failure to run) is in."""
+    judge_waits = {'result': 'indeterminate', 'mode': 'judge'}
+    rows = [_Row(0, 'case', 0, 'finished', {'result': 'passed', 'mode': 'code'}), _Row(1, 'case', 0, 'finished', judge_waits),
+            _Row(1, 'judge', 0, 'started'), _Row(2, 'case', 0, 'started')]
+    assert not all_asked(rows, 3), 'the third question has no answer yet'
+    assert _done(rows) == 1
+    rows[-1] = _Row(2, 'case', 0, 'finished', judge_waits)
+    assert all_asked(rows, 3) and _done(rows) == 1, 'all asked, and two answers wait for the checker'
+    assert not all_asked([], 0)
+
+
 @pytest.mark.parametrize('rule', [False, True], ids=['a question', 'a rule asked several times'])
 def test_the_count_of_a_running_self_test_never_goes_down(rule):
     """The pages said "8", then "7", then "8 of 14 questions", and "every question was asked" and then "9 of 11": a question that
@@ -69,6 +84,47 @@ def test_the_count_of_a_running_self_test_never_goes_down(rule):
             series = [count[kind] for count in counts]
             assert series == sorted(series), (story[0], series)
             assert series[0] == 0 and series[-1] == (REPEATS if rule and kind == 0 else 1), series
+
+
+def _grade(result, mode='code', **fields):
+    return SimpleNamespace(result=result, mode=mode, evidence=fields.pop('evidence', ('a line',)), **{'incomplete': False, 'fact_check': None,
+        'own_result': None, 'request_result': None, 'could_not_run': False, **fields})
+
+
+@pytest.mark.parametrize('rule', [False, True], ids=['a question', 'a rule asked several times'])
+def test_the_count_never_goes_down_in_any_order_the_driver_can_run(rule):
+    """"14 of 21" became "13 of 21", and "21 of 22" became "20 of 22" near the end. The driver itself picks each next step here, and every
+    answer it can get is tried at random: a rule whose first run missed only the fact check runs again, and so does a question whose
+    database could not be reached."""
+    from agentogami.hosts.quality_driver import _next_step
+    from agentogami.hosts.test_world import UNREACHED
+    waits, lost = _grade('indeterminate', 'judge'), _grade('invalid')
+    unreached = _grade('invalid', could_not_run=True, evidence=(f'tool reads failed (attempt 1; code {sorted(UNREACHED)[0]})',))
+    answers = {'case': (_grade('passed'), _grade('failed'), waits, waits, waits, lost, unreached),
+               'judge': (_grade('passed', 'judge'), _grade('failed', 'judge'), lost,
+                         _grade('failed', 'judge', fact_check='missed', own_result='passed'),
+                         _grade('indeterminate', 'judge', fact_check='undecided', own_result='passed'))}
+    marked, chance, lengths = frozenset({0} if rule else ()), random.Random(7), set()
+    for _ in range(3000):
+        attempts, rows, counts = [], [], [(0, 0)]
+        while (step := _next_step(attempts, 0, judged=True, refused=frozenset(), repeated=marked)) is not None:
+            role, index, retry = step
+            grade = chance.choice(answers[role])
+            attempts.append(SimpleNamespace(phase='finished', grade=grade, claim=SimpleNamespace(role=role, case_index=index, retry=retry)))
+            rows.append(_Row(index, role, retry, 'finished', dict(vars(grade))))
+            counts.append(tuple(_done(chance.sample(rows, len(rows)), marked, runs=runs) for runs in (True, False)))
+        lengths.add(len(rows))
+        for kind in (0, 1):
+            series = [count[kind] for count in counts]
+            assert series == sorted(series), ([(row.role, row.retry, row.outcome['result'], row.outcome['fact_check']) for row in rows], series)
+        assert counts[-1] == (REPEATS if rule else 1, 1), rows
+    assert max(lengths) >= 6     # the long stories were really among them
+
+
+def test_a_rule_that_missed_only_the_fact_check_is_not_over_while_it_runs_again():
+    missed = {'result': 'failed', 'mode': 'judge', 'fact_check': 'missed'}
+    rows = [_Row(0, 'case', 0, 'finished', {'result': 'indeterminate', 'mode': 'judge'}), _Row(0, 'judge', 0, 'finished', missed)]
+    assert (_done(rows, frozenset({0})), _done(rows, frozenset({0}), runs=False)) == (1, 0)
 
 
 def test_progress_is_stated_in_plain_words_without_false_precision():

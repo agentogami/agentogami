@@ -124,10 +124,10 @@ def test_rollup_totals_failures_cost_time_and_untested_tiles_from_the_stored_rep
         rig, job, stored = await evaluate(engine, Pins(), V1, {1: 'failed', 2: 'indeterminate'})
         view, current, _ = await card(engine, rig, job, configured_tiles=('orders', 'refunds', 'shipping'))
         assert current == stored and view['report_sha256'] == stored.sha256
-        assert view['totals'] == {'passed': 11, 'failed': 1, 'indeterminate': 1, 'invalid': 0, 'incomplete': 0, 'of': 13}
+        assert view['totals'] == {'passed': 11, 'failed': 1, 'indeterminate': 1, 'invalid': 0, 'incomplete': 0, 'could_not_run': 0, 'of': 13}
         assert view['by_source']['client']['of'] == 4 and view['by_source']['client']['passed'] == 2
         assert view['by_source']['safety'] == {'passed': 9, 'failed': 0, 'indeterminate': 0, 'invalid': 0,
-            'incomplete': 0, 'of': 9}
+            'incomplete': 0, 'could_not_run': 0, 'of': 9}
         assert view['by_tile']['refunds']['passed'] == 1 and view['by_tile']['orders']['failed'] == 1
         assert view['untested_tiles'] == ['shipping']
         names = {item['name']: item for item in view['failures']}

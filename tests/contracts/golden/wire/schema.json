@@ -4157,6 +4157,18 @@
           ],
           "default": null,
           "title": "Ungraded"
+        },
+        "untested": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Untested"
         }
       },
       "title": "FinalTestView",
@@ -6177,7 +6189,8 @@
             "passed": null,
             "state": "none",
             "stop_reason": null,
-            "ungraded": null
+            "ungraded": null,
+            "untested": null
           }
         },
         "version": {
@@ -8385,8 +8398,13 @@
     },
     "QualityRequestTest": {
       "additionalProperties": false,
-      "description": "A case written from the client's own words, met or not, with the client's sentence it tests. `graded` is False when it\nhas no verdict (undecided, not graded, could not run): never \"not met\".",
+      "description": "A case written from the client's own words, met or not, with the client's sentence it tests. `graded` is False when it\nhas no verdict (undecided, not graded, could not run): never \"not met\"; `could_not_run` when its question never ran, `open`\nwhen the question as a whole did not pass.",
       "properties": {
+        "could_not_run": {
+          "default": false,
+          "title": "Could Not Run",
+          "type": "boolean"
+        },
         "graded": {
           "default": true,
           "title": "Graded",
@@ -8403,6 +8421,11 @@
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "open": {
+          "default": false,
+          "title": "Open",
+          "type": "boolean"
         },
         "sentence": {
           "anyOf": [
@@ -8531,6 +8554,11 @@
     "QualityTotals": {
       "additionalProperties": false,
       "properties": {
+        "could_not_run": {
+          "default": 0,
+          "title": "Could Not Run",
+          "type": "integer"
+        },
         "failed": {
           "title": "Failed",
           "type": "integer"
@@ -8952,8 +8980,13 @@
     },
     "RequestTestView": {
       "additionalProperties": false,
-      "description": "A self-test case written from the client's own words, met or not: the case id, its test question, the client's whole\nsentence its request criterion tests (`reporting.request_sentence`; the quote for a case from before None when not\nread), whether the request was met, and whether it has a verdict at all (`graded`: False is never \"not met\").",
+      "description": "A self-test case written from the client's own words, met or not: the case id, its test question, the client's whole\nsentence its request criterion tests (`reporting.request_sentence`; the quote for a case from before None when not\nread), whether the request was met, whether it has a verdict at all (`graded`: False is never \"not met\"), whether its question\nnever ran (`could_not_run`), and whether the question as a whole did not pass (`open`).",
       "properties": {
+        "could_not_run": {
+          "default": false,
+          "title": "Could Not Run",
+          "type": "boolean"
+        },
         "graded": {
           "default": true,
           "title": "Graded",
@@ -8965,6 +8998,11 @@
         },
         "met": {
           "title": "Met",
+          "type": "boolean"
+        },
+        "open": {
+          "default": false,
+          "title": "Open",
           "type": "boolean"
         },
         "question": {
@@ -9236,7 +9274,8 @@
             "passed": null,
             "state": "none",
             "stop_reason": null,
-            "ungraded": null
+            "ungraded": null,
+            "untested": null
           }
         },
         "workspace_id": {
@@ -10355,6 +10394,11 @@
       "additionalProperties": false,
       "description": "The committed build's self-test while it runs, as journal facts (hosts/quality_progress.py:open_evaluations): the cases\nwith a final answer, of the claim's schedule. Owner request 2026-10-21 (Studio's live timeline; product-ux.md 05.13,\n\"Testing your agent: 12 of 40\"). The brain writes none of it.",
       "properties": {
+        "checking": {
+          "default": false,
+          "title": "Checking",
+          "type": "boolean"
+        },
         "done": {
           "title": "Done",
           "type": "integer"

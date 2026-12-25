@@ -158,6 +158,7 @@ export type FinalTestView = {
   readonly passed?: number | null
   readonly of?: number | null
   readonly failed?: number | null
+  readonly untested?: number | null
   readonly ungraded?: "could_not_run" | "stopped" | "no_verdict" | null
   readonly stop_reason?: string | null
   readonly due?: boolean
@@ -165,6 +166,7 @@ export type FinalTestView = {
 export type SelfTestRun = {
   readonly done: number
   readonly total: number
+  readonly checking?: boolean
 }
 export type NextLive = {
   readonly status: string
@@ -860,6 +862,8 @@ export type RequestTestView = {
   readonly sentence?: string | null
   readonly met: boolean
   readonly graded?: boolean
+  readonly could_not_run?: boolean
+  readonly open?: boolean
 }
 export type GroundingView = {
   readonly id: string
@@ -1367,6 +1371,7 @@ export type QualityTotals = {
   readonly invalid: number
   readonly incomplete: number
   readonly of: number
+  readonly could_not_run?: number
 }
 export type QualityRisk = {
   readonly name: string
@@ -1393,6 +1398,8 @@ export type QualityRequestTest = {
   readonly sentence?: string | null
   readonly met: boolean
   readonly graded?: boolean
+  readonly could_not_run?: boolean
+  readonly open?: boolean
 }
 export type QualitySelfTest = {
   readonly evaluation_id?: string | null

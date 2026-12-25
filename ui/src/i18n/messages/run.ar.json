@@ -330,7 +330,7 @@
   "studio.knowledgeLeftSame": "{names}: لدى الوكيل ملف بهذا الاسم بالفعل. استخدم «متقدم ‹ الملفات» لاستبداله.",
   "studio.selfTestDone": "انتهى الاختبار الذاتي: نجح {passed} من {total}.",
   "studio.selfTestContinue": "المتابعة مع Brain",
-  "studio.selfTestDoneGaps": "انتهى الاختبار الذاتي: نجح {passed} من {graded} اختبارات مُقيَّمة، و{n} غير مُقيَّمة.",
+  "studio.selfTestDoneGaps": "انتهى الاختبار الذاتي: نجح {passed} من {graded} اختبارات مُقيَّمة · {rest}.",
   "studio.autopilotWoke": "انتهى الاختبار الذاتي. يتابع Brain بنفسه.",
   "studio.selfTestReport": "انتهى الاختبار الذاتي. يعرض Brain النتيجة.",
   "studio.improveAfterBuild": "وكيلك مبني وجاهز للاستخدام. يواصل Brain اختباره وتحسينه بنفسه.",

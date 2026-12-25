@@ -99,7 +99,7 @@ def test_t0554a_the_tab_shows_the_stored_report_named_failures_cost_and_uncalibr
         data = response.json()
         report = data['report']
         assert report['evaluation_id'] == job.evaluation_id and report['phase'] == 'completed'
-        assert report['totals'] == {'passed': 10, 'failed': 2, 'indeterminate': 1, 'invalid': 0, 'incomplete': 0, 'of': 13}
+        assert report['totals'] == {'passed': 10, 'failed': 2, 'indeterminate': 1, 'invalid': 0, 'incomplete': 0, 'could_not_run': 0, 'of': 13}
         names = {item['name']: item for item in report['failures']}
         assert len(report['failures']) == 3 and {'Q1 hard', 'Q2 hard'} <= set(names)
         q1 = names['Q1 hard']
@@ -108,7 +108,8 @@ def test_t0554a_the_tab_shows_the_stored_report_named_failures_cost_and_uncalibr
         assert q1['why'] == ['failed evidence for case 1'] and q1['answer'] is None, 'no stored answer is invented'
         assert q1['technical'] == []
         assert names['Q2 hard']['result'] == 'indeterminate'
-        assert (report['net_passes'], report['shared']) == (-3, 13), 'the change is counted on the questions both tests asked'
+        assert (report['net_passes'], report['shared']) == (-2, 13), 'the change counts the questions that got a verdict in both tests'
+        assert report['not_compared'] == 1, 'Q2 passed before and got no verdict now: neither a pass lost nor one kept'
         assert [item['name'] for item in report['regressions']][:2] == ['Q1 hard', 'Q2 hard']
         assert len(report['regressions']) == 3, 'the failing safety case passed before, so it is a regression too'
         assert report['baseline']['version'] == 'v1' and report['current']['version'] == 'v2'

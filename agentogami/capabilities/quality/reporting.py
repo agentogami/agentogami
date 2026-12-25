@@ -291,19 +291,22 @@ def request_sentence(row) -> str | None:
 
 def client_requests_summary(rows, *, retired=frozenset(), quotes=None) -> dict:
     """{'count', 'cases': [{'id', 'name', 'quote', 'outcome', 'criterion', 'request_own'}], 'tests': [{'id', 'name', 'sentence',
-    'met', 'graded'}]}: `cases` are the client-request rows that did not pass, in report order, leaving out `retired` (the case
+    'met', 'graded', 'could_not_run', 'open'}]}: `cases` are the client-request rows that did not pass, in report order, leaving out `retired` (the case
     ids whose version the client retired or quarantined); `quote` is the client's sentence from `quotes` ({case id: quote}, read
     by the host from the stored case versions), None when it was not read; `outcome` is `request_outcome`; `criterion` and `request_own` are
     `held_by`. `tests` is every such row not retired, met or not, with the client's sentence it tests
     (`request_sentence`, else the quote), so the card shows what was tested and says so when nothing was; `graded`
-    (`request_graded`) is False for one with no verdict, which the card never calls "not met"."""
+    (`request_graded`) is False for one with no verdict, which the card never calls "not met"; `could_not_run` tells the one whose
+    question never ran from the one that ran and got no verdict, and `open` says that the question as a whole did not pass, so
+    a request that was met is not read as a question that passed."""
     quotes = quotes or {}
     own = [row for row in rows if row.get('source') == CLIENT_REQUEST and row['id'] not in retired]
     found = [{'id': row['id'], 'name': row['name'], 'quote': quotes.get(row['id']), 'outcome': request_outcome(row),
               **dict(zip(('criterion', 'request_own'), shown_held_by(row)))}
              for row in own if not request_passed(row)]   
     tests = [{'id': row['id'], 'name': row['name'], 'sentence': request_sentence(row) or quotes.get(row['id']),
-              'met': request_passed(row), 'graded': request_graded(row)} for row in own]
+              'met': request_passed(row), 'graded': request_graded(row), 'could_not_run': could_not_run(row),
+              'open': row['result'] != 'passed'} for row in own]
     return {'count': len(found), 'cases': found, 'tests': tests}
 
 
@@ -584,6 +587,13 @@ def _tally(rows):
             'incomplete': sum(bool(row['incomplete']) for row in rows), 'of': len(rows)}
 
 
+def _shown_tally(rows):
+    """`_tally` as the card shows it: with how many of the `invalid` ones the test world could not run, which the page counts apart
+    from the ones that ran and got no verdict. Not in the stored totals, which `_tally` alone must equal."""
+    rows = list(rows)
+    return {**_tally(rows), 'could_not_run': sum(could_not_run(row) for row in rows)}
+
+
 def _own_result_agrees(row):
     """P45: a row's `own_result` (absent in a report stored before P45) is one of the three own results, and agrees with the
     full result: it is the result itself, or the case failed overall (P45: a platform miss on a safety-tile case), or its own
@@ -778,7 +788,11 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
              and row['id'] not in not_run]
     shared = [row for row in rows if row['baseline'] != 'absent']      # P97f: the cases both reports asked
     both_ran = [row for row in shared if row['id'] not in not_run]
-    totals = _tally(rows)
+    # The change in passes the page shows: only the questions that got a verdict in both tests, so it is the ones that passed before and
+    # failed now against the ones that are fixed, and never counts a question that got no verdict this time as a pass lost
+    verdicts = ('passed', 'failed')
+    judged_twice = [row for row in both_ran if row['result'] in verdicts and row['baseline'] in verdicts]
+    totals = _shown_tally(rows)
     own_rows = [row for row in rows if row['source'] != 'safety']
     # The own rows that ran (the others are `untested`), and the rows the test world could not run
     untested = untested_summary(rows)
@@ -850,13 +864,17 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
         'baseline': None if before is None else {
             'evaluation_id': before.evaluation_id, 'report_sha256': before.sha256,
             'agent_version': before_body['pins']['agent_spec_ref'], 'completed_at': before_body.get('completed_at'),
-            'totals': _tally(before_rows), 'usage': before_body['usage'],
+            'totals': _shown_tally(before_rows), 'usage': before_body['usage'],
             'active_time_s': before_body['active_time_s']},
         'totals': totals,
         'comparison': None if before is None else {
             # the full results, as the totals show them, of the questions both tests could run
             'net_passes': sum(row['result'] == 'passed' for row in both_ran) - sum(row['baseline'] == 'passed' for row in both_ran),
             'not_run': len(shared) - len(both_ran),   # in both tests, and one of them could not run it: not compared
+            # the page's own numbers (`judged_twice` above); `net_passes` stays the improvement loop's
+            'net_graded': (sum(row['result'] == 'passed' for row in judged_twice)
+                           - sum(row['baseline'] == 'passed' for row in judged_twice)),
+            'not_graded_in_both': len(shared) - len(judged_twice),
             # passed before and could not run now: the improvement loop keeps no version that does this to a question
             'stopped_running': sum(prior_gate[row['id']] == 'passed' and could_not_run(row) for row in shared),
             # Review RF-04 (second review, finding 2): the same over the criteria both gradings had (`now`); it differs from
@@ -868,8 +886,8 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
             'regressions': len(regressions), 'fixed': len(fixed), 'same_world': same_world, 'same_judge': same_judge,
             'shared': [{'id': row['id'], 'name': row['name'], 'before': row['baseline'], 'after': row['result']}
                        for row in shared]},
-        'by_source': {source: _tally(values) for source, values in sorted(by_source.items())},
-        'by_tile': {tile: _tally(values) for tile, values in sorted(by_tile.items())},
+        'by_source': {source: _shown_tally(values) for source, values in sorted(by_source.items())},
+        'by_tile': {tile: _shown_tally(values) for tile, values in sorted(by_tile.items())},
         'failures': [_failure(row) for row in rows if row['result'] != 'passed'],
         'untested': untested,   # The cases the test world could not run, each with the platform's reason
         'client_requests': requests,   # The client-request cases that did not pass (not retired), with the quote and why

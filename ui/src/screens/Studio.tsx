@@ -282,7 +282,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // the chip counts the graded tests (cases a limit stopped before a verdict are not graded): "2/3", never "2/11"
   const stripTest = stripFacts.built?.test;
   const testCounts = stripTest ? { passed: stripTest.passed, of: stripTest.passed !== null && stripTest.of !== null
-    ? gradedCounts(stripTest.passed, stripTest.of, stripTest.failed).graded : stripTest.of } : null;
+    ? gradedCounts(stripTest.passed, stripTest.of, stripTest.failed, stripTest.untested ?? 0).graded : stripTest.of } : null;
   const openTargets = openCards(stripFacts);
   const resumingTry = Boolean(search.get('try_run')) || recallSending(workspaceId) !== null;
   const requestedSheet = parseSheetTab(search.get('sheet'));
@@ -551,7 +551,10 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     && Boolean(history.data?.messages.some(message => message.event !== undefined && message.id.startsWith(`${runId}:`)));
   const handOffWait: 'ready' | 'loading' | 'working' = !historyReady || !modeReady || (runId && terminalRun !== runId && turnStatus === '') ? 'loading'
     : (runId && terminalRun !== runId) || sending || switching || workStarting || queued.length > 0 ? 'working' : 'ready';
-  // The self-test notice has nothing to wait for: the turn on screen has ended and nothing is on its way. Reading the conversation again, as the
+  // The newest run is the platform's report of a finished self-test, or a run nothing is saved of yet: the notice of that test stays beside it.
+  const ofNewest = saved.filter(message => message.id.startsWith(`${history.data?.latestRunId}:`));
+  const reporting = ofNewest.length === 0 || ofNewest.some(message => message.event === 'self_test_report');
+  // The self-test notice's button has nothing to wait for: the turn on screen has ended and nothing is on its way. Reading the conversation again, as the
   // page does every few seconds while a turn of the platform's is due, is no reason to take the notice away and put it back.
   const noticeIdle = Boolean(history.data) && mode.data?.session_id === sessionId && !(runId && terminalRun !== runId)
     && !sending && !switching && !workStarting && queued.length === 0 && !error && !attempt.current;
@@ -739,7 +742,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           <DraftCard workspaceId={workspaceId} ready={handOffWait === 'ready' && !error} onAsk={async request => { await handOff(request); }} />
           <SourcesCard workspaceId={workspaceId} keyCards={keyCards} />
           <TestReportCard workspaceId={workspaceId} onAskFix={askFix} />
-          <SelfTestNotice workspaceId={workspaceId} latestRunId={history.data?.latestRunId ?? ''} idle={noticeIdle} onContinue={continueAfterSelfTest} />
+          <SelfTestNotice workspaceId={workspaceId} latestRunId={history.data?.latestRunId ?? ''} reporting={reporting} idle={noticeIdle} onContinue={continueAfterSelfTest} />
           {tryCard && <TryCard workspaceId={workspaceId} />}
           <GoLiveCard workspaceId={workspaceId} />
           <WeeklyCard workspaceId={workspaceId} />
@@ -809,7 +812,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       onFold={() => setSheetOverride('folded')} built={built} builtKnown={workspaceFacts.data !== undefined} testCounts={testCounts} tryCard={tryCard} focusTryTick={focusTryTick}
       onOpenTryClick={() => { userPickedTab.current = true; setSheetTab('try'); setFocusTryTick(value => value + 1); }}
       keyCards={keyCards} handOffReady={handOffWait === 'ready' && !error} onHandOff={handOff} canHandOff={handOffReady}
-      latestRunId={history.data?.latestRunId ?? ''} selfTestIdle={noticeIdle}
+      latestRunId={history.data?.latestRunId ?? ''} reporting={reporting} selfTestIdle={noticeIdle}
       onContinueSelfTest={continueAfterSelfTest} onAskFix={askFix} onStageFiles={files => stageFilesToBrain(files, true)} />}
     {panel && <section id="designer-agent-pane" className="designer-proposal flex min-w-0 flex-1 flex-col gap-3.5 overflow-y-auto p-5">
       <SpecReviewCard decisions={false} workspaceId={workspaceId} onAsk={note => { setText(note); composer.current?.focus(); }}
