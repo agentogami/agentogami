@@ -368,13 +368,14 @@ test('while a self-test runs, one change on the page asks where the agent stands
   const host = new Host(); await host.serve(page);
   host.startTest();
   await open(page); await running(page);
-  await expect.poll(() => host.readsOf('/designer/review'), { timeout: 15_000 }).toBeGreaterThan(1);
+  await page.waitForTimeout(1000);   // what the page opens with is in
   let asked = 0, cancelled = 0;
   page.on('request', request => { if (request.url().endsWith('/next')) asked++; });
   page.on('requestfailed', request => { if (request.url().endsWith('/next')) cancelled++; });
+  // the count goes on: `/next` is the one read that follows it, and nothing beside it is asked for the count
   const from = host.readsOf('/designer/review');
-  await expect.poll(() => host.readsOf('/designer/review'), { timeout: 25_000 }).toBeGreaterThanOrEqual(from + 3);
-  expect(asked).toBeGreaterThan(0);
+  await expect.poll(() => asked, { timeout: 25_000 }).toBeGreaterThanOrEqual(3);
+  expect(host.readsOf('/designer/review')).toBe(from);
   expect(cancelled, 'reads cancelled by the page itself').toBeLessThan(4);   // five parts asked at each change: four of them were cancelled each time
 });
 
@@ -451,8 +452,8 @@ test('the conversation and the header say the same count, and the last part of t
   await open(page); await running(page);
   host.header = host.review();
   host.done = 9;
-  const reads = host.readsOf('/designer/review');
-  await expect.poll(() => host.readsOf('/designer/review'), { timeout: 20_000 }).toBeGreaterThan(reads + 1);
+  const reads = host.readsOf('/next');
+  await expect.poll(() => host.readsOf('/next'), { timeout: 20_000 }).toBeGreaterThan(reads + 1);
   await expect(strip(page)).toContainText('testing 3 of 15');
   await expect(page.getByText('Testing your agent: 3 of 15 cases', { exact: true })).toBeVisible();
   host.header = null;

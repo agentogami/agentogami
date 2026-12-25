@@ -24,12 +24,14 @@ import '../chat/bidi.css';
 import './Inbox.css';
 import { withoutFinalStop } from '../components/sentence';
 
+const BADGE_MS = 15_000;   // NET-NEW (presentation only): the count beside the menu, on every page; the Inbox page itself asks every 5 s
+
 /** `badge`: the shell's count and link, which ask nothing while a signed-out person looks at the page (the Inbox page reads for itself). */
 function useInbox(checks = false, badge = false) {
   const revision = useApiAuthRevision();
   const { allowed } = useReadsAllowed();
   return useQuery({ queryKey: ['native-inbox', revision, checks], enabled: !badge || allowed, queryFn: ({ signal }) => inboxClient.read(signal, checks),
-    refetchInterval: query => (isAuthFailure(query.state.error) ? false : 5000) });
+    refetchInterval: query => (isAuthFailure(query.state.error) ? false : badge ? BADGE_MS : 5000) });
 }
 
 /** RF-53: the cards the client's live agents wait on, read through the deployer; only the Inbox page asks (each read asks

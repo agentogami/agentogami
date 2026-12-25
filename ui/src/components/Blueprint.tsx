@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { blueprintRefreshEvent, readBlueprint } from '../api/blueprintClient';
+import { readAgain } from '../api/readAgain';
 import { retryTransportOnce, subscribe } from '../api/client';
 import type { Blueprint as BlueprintRecord, BlueprintTile } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
@@ -17,19 +18,14 @@ import { friendlyModelsIn } from './modelName';
 import { useViewMode } from '../store/viewMode';
 import { refreshUnnamedAgent } from '../hooks/agentName';
 
-/** The self-test of a build that exists has no verified report yet: the Test stage then follows the host, so it is read again
- * every 3 s for the first two minutes of reads and every 15 s after (the review card's rule, D5), as well as on events. */
-const selfTestPending = (data: BlueprintRecord | undefined): boolean => data !== undefined
-  && data.steps.some(step => step.key === 'build' && step.state === 'verified')
-  && !data.steps.some(step => step.key === 'test' && step.state === 'verified');
-
+/** The design's record. It has no clock of its own: the Test and Live stages follow the status line's one poll (useReviewFollowsNext) and
+ * the workspace's events. */
 export function useBlueprint(workspaceId: string, settlement: string) {
   const revision = useApiAuthRevision();
   const cache = useQueryClient();
   const queryKey = ['blueprint', revision, workspaceId] as const;
   const query = useQuery({ queryKey, retry: retryTransportOnce,
-    queryFn: ({ signal }) => readBlueprint(workspaceId, signal),
-    refetchInterval: current => selfTestPending(current.state.data) ? (current.state.dataUpdateCount < 40 ? 3000 : 15000) : false });
+    queryFn: ({ signal }) => readBlueprint(workspaceId, signal) });
   // N1: a burst of events (a designer turn writes several files) is ONE read, made a moment after the last one. The read is not
   // cancelled and restarted by every event (three aborted requests in five seconds); an event that comes while a read is on its
   // way still asks for a newer one when the timer fires.
@@ -37,7 +33,7 @@ export function useBlueprint(workspaceId: string, settlement: string) {
   const refresh = useCallback(() => {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
-      void cache.invalidateQueries({ queryKey: ['blueprint', revision, workspaceId] });
+      void readAgain(cache, ['blueprint', revision, workspaceId]);
       refreshUnnamedAgent(cache, workspaceId);
     }, 250);
   }, [cache, workspaceId, revision]);
@@ -52,13 +48,13 @@ export function useBlueprint(workspaceId: string, settlement: string) {
         // N6: the saved proposal is read once and remembered as "none"; only a write to that file asks for it again.
         if (name === 'proposal' || (name === 'file_changed' && envelope?.data?.path === 'design/proposed-spec.json'))
           void cache.invalidateQueries({ queryKey: ['designer-proposal', revision, workspaceId] });
-      });
+      }, { newOnly: true });
     // Credentials and selected profiles keep their existing writers. Their UI
     // actions announce settlement only; the server read still decides every tile.
     window.addEventListener(blueprintRefreshEvent, refresh);
     return () => { close(); window.removeEventListener(blueprintRefreshEvent, refresh); };
   }, [cache, workspaceId, revision, refresh]);
-  // The designer's turn settled (the first one names the agent from its purpose): read again. Not on mount, where the query reads.
+  // A turn of the designer ended while the page was open (the first one names the agent from its purpose): read again.
   const settled = useRef(settlement);
   useEffect(() => { if (settled.current !== settlement) { settled.current = settlement; refresh(); } }, [settlement, refresh]);
   // the build is committed after the client's approval, while the designer's turn may still be running.

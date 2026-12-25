@@ -741,7 +741,7 @@ test('a self-test the designer started hides the button, found by a light poll w
   const button = page.getByRole('button', { name: AGAIN, exact: true });
   await expect(button).toBeVisible();
   running = true;   // the designer's re-run began
-  await page.clock.fastForward(16_000);
+  await page.clock.fastForward(61_000);   // once a minute: each read costs the host seconds on a grown agent, and a press reads it first anyway
   await expect(button).toHaveCount(0);
   expect(posts).toEqual([]);
 });

@@ -40,7 +40,9 @@ async function workspaceStream(page: Page) {
   });
   return {
     connections,
-    async connected() { await expect.poll(() => connections.length, { timeout: 15_000 }).toBeGreaterThan(0); },   // the first page of a cold dev server is slow
+    // the first page of a cold dev server is slow. What comes with the connection is what the host still kept (the page read after it): an event of
+    // now comes later than that (api/client.ts RETAINED_START_MS).
+    async connected() { await expect.poll(() => connections.length, { timeout: 15_000 }).toBeGreaterThan(0); await sleep(700); },
     emit(event: string, data: Record<string, unknown> = {}) {
       seq += 1;
       const body = JSON.stringify({ v: 1, event, workspace_id: WS, seq, data });
@@ -85,9 +87,10 @@ test('N1 the self-test report arrives (event): the Test stage says "10 of 10" wi
   } finally { await events.close(); }
 });
 
-test('N1 status_changed moves the stage too; and with no event at all the stage still follows within seconds (polling while a self-test is due)', async ({ page }) => {
+test('N1 status_changed moves the stage too; and with no event at all the stage still follows within seconds (the poll of the status line while a self-test runs)', async ({ page }) => {
   await viewAs(page, 'advanced');   // the right-hand panel and the blueprint are Advanced's since slice 3
-  await mockHost(page, { blueprint: blueprint, review: doneReview });
+  const answers = { blueprint, review: { ...doneReview, gates: null, test: { state: 'running', passed: null, of: null } } as unknown };
+  await mockHost(page, answers);
   const events = await workspaceStream(page);
   const host = await blueprintHost(page);
   try {
@@ -98,12 +101,13 @@ test('N1 status_changed moves the stage too; and with no event at all the stage 
     events.emit('status_changed', {});
     await page.waitForTimeout(1200);
     expect(await stages(page).nth(3).innerText()).toContain('8 of 10');
-    // no event now: the host saves the passing report and says nothing
+    // no event now: the host saves the passing report and says nothing; its status (the one read that is polled) has it
+    answers.review = { ...doneReview, test: { state: 'passed', passed: 10, of: 10 } };
     host.json = testStep('verified', '10 of 10 test questions passed.');
     await page.waitForTimeout(3500);
     await shot(page, 'n1-test-stage-after-poll');
     await expect(stages(page).nth(3)).toContainText('10 of 10 test questions passed.', { timeout: 2500 });
-    // once the stage is verified nothing polls any more
+    // once it is read nothing asks for it any more
     const reads = host.reads;
     await page.waitForTimeout(4000);
     expect(host.reads).toBe(reads);

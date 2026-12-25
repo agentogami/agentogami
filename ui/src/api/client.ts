@@ -5,12 +5,13 @@ let apiAuthRevision = 0;
 const apiAuthRevisionListeners = new Set<() => void>();
 
 /** Per-person memory kept in this tab's session storage under these prefixes (unreadDocs.ts; sentMemory.ts, the Try message being
- * sent): a change of who is signed in forgets it, so nothing of one person's is shown or sent for the next. */
+ * sent; hooks/agentName.ts, an agent's name): a change of who is signed in forgets it, so nothing of one person's is shown or sent for the next. */
 export const unreadDocsPrefix = "agentogami:unread-docs:";
 export const sendingPrefix = "agentogami:sending:";
+export const shownNamePrefix = "agentogami:agent-name:";
 function forgetPerPersonMemory(): void {
   try {
-    for (const key of Object.keys(sessionStorage)) if (key.startsWith(unreadDocsPrefix) || key.startsWith(sendingPrefix)) sessionStorage.removeItem(key);
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith(unreadDocsPrefix) || key.startsWith(sendingPrefix) || key.startsWith(shownNamePrefix)) sessionStorage.removeItem(key);
   } catch { /* no storage: nothing is kept */ }
 }
 
@@ -245,7 +246,15 @@ async function fetchWithAuth(path: string, init?: RequestInit): Promise<Response
   const token = getApiToken();
   const response = await fetch(path, { ...init, headers });
   observeStatus(response.status, token, () => response.clone());
+  if (response.ok && init?.method && init.method !== "GET") for (const listener of writeListeners) listener();
   return response;
+}
+
+const writeListeners = new Set<() => void>();
+/** Called after every write the host took, before the page that sent it goes on: what was read before it may be out of date. */
+export function subscribeWrites(listener: () => void): () => void {
+  writeListeners.add(listener);
+  return () => { writeListeners.delete(listener); };
 }
 
 /** What every answer does besides being read: a 401 with no token ends the Google session shown; a 402 opens the out-of-credits dialog. */
@@ -581,19 +590,52 @@ export async function sha256(text: string): Promise<string> {
   );
 }
 
+type Stream = { source: EventSource; readers: number; opened: number | null; last: number | null; live: boolean };
+const streams = new Map<string, Stream>();
+// NET-NEW (presentation only): a page that connects is first sent the events the host still keeps, all in one go. They came before the reads
+// the page opens with, so they are no news. The first frame of that burst comes with the connection (half a second), the rest without a pause (200 ms).
+const RETAINED_START_MS = 500, RETAINED_GAP_MS = 200;
+
+function retained(stream: Stream): boolean {
+  if (stream.live) return false;
+  const now = Date.now();
+  if (now - (stream.last ?? stream.opened ?? now) > (stream.last === null ? RETAINED_START_MS : RETAINED_GAP_MS)) { stream.live = true; return false; }
+  stream.last = now;
+  return true;
+}
+
 /** SSE subscription (contract §5.2): named events, Last-Event-ID handled by
- * the browser's EventSource natively on reconnect. */
+ * the browser's EventSource natively on reconnect. Everyone on the page who listens to one address shares one connection. */
 export function subscribe(
   path: string,
   events: string[],
   onEvent: (name: string, envelope: { seq: number; data: Record<string, unknown> }) => void,
+  /** `newOnly`: leave out what the host still kept from before the connection (a page whose reads were made with it). */
+  { newOnly = false }: { newOnly?: boolean } = {},
 ): () => void {
   const token = getApiToken();
   const url = new URL(path, window.location.href);
   if (token) url.searchParams.set("access_token", token);
-  const es = new EventSource(url);
-  for (const name of events) {
-    es.addEventListener(name, (e) => onEvent(name, JSON.parse((e as MessageEvent).data)));
+  let stream = streams.get(url.href);
+  if (!stream || stream.source.readyState === EventSource.CLOSED) {
+    const made: Stream = { source: new EventSource(url), readers: 0, opened: null, last: null, live: false };
+    made.source.addEventListener("open", () => { made.opened ??= Date.now(); });
+    streams.set(url.href, stream = made);
   }
-  return () => es.close();
+  const shared = stream;
+  shared.readers += 1;
+  const heard = events.map(name => {
+    const listener = (e: Event) => { if (!(retained(shared) && newOnly)) onEvent(name, JSON.parse((e as MessageEvent).data)); };
+    shared.source.addEventListener(name, listener);
+    return [name, listener] as const;
+  });
+  let closed = false;
+  return () => {
+    if (closed) return;
+    closed = true;
+    for (const [name, listener] of heard) shared.source.removeEventListener(name, listener);
+    if (--shared.readers > 0) return;
+    shared.source.close();
+    if (streams.get(url.href) === shared) streams.delete(url.href);
+  };
 }

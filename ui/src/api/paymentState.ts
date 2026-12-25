@@ -17,7 +17,7 @@ export function usePaymentState(enabled = true) {
   // host's, this only keeps the page from asking (each refusal was a console error on every load)
   const { allowed } = useReadsAllowed();
   const { member } = useAuth();
-  return useQuery<PaymentState>({ queryKey: ['account-payment', revision], enabled: enabled && allowed && !member, retry: false, staleTime: 0,
+  return useQuery<PaymentState>({ queryKey: ['account-payment', revision], enabled: enabled && allowed && !member, retry: false,
     queryFn: ({ signal }) => requestJson<PaymentState>('/api/account/payment', { signal, cache: 'no-store' }),
     refetchInterval: query => query.state.data?.can_pay === false ? OUT_READ_MS : false });
 }

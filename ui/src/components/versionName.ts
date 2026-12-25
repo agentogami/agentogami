@@ -30,7 +30,8 @@ export function useCurrentBuild(workspaceId: string): CurrentBuild {
     queryFn: ({ signal }) => readReview(workspaceId, signal) });
   // The number belongs to the design under review: when a newer version is built (a new hash), it is read again, so the cards beside
   // the header never keep the number of the version before. (Invalidating `['spec-current', id]` still reaches it: a key prefix.)
-  const current = useQuery({ queryKey: ['spec-current', workspaceId, review.data?.spec?.spec_hash ?? null], retry: false,
+  // Read once the review has said which design that is (or cannot), never first for "none known yet" and then again.
+  const current = useQuery({ queryKey: ['spec-current', workspaceId, review.data?.spec?.spec_hash ?? null], retry: false, enabled: !review.isPending,
     queryFn: ({ signal }) => requestJson<CurrentSpec>(`/api/workspaces/${encodeURIComponent(workspaceId)}/spec/current`, { signal }) });
   const agents = useQuery({ queryKey: ['agent-home', revision], retry: false, queryFn: ({ signal }) => homeClient.read(signal) });
   return {

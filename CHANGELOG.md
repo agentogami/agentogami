@@ -24,6 +24,10 @@ The date records this development entry, not a publication date.
   check each turn once and look only at the messages that asked for a key.
 - Fix: a host at rest no longer cancels ended runs again. Every scanner pass locked every run a paused or stopped task had ever had; it
   now takes up such a task only while a run of it is still open.
+- Fix (Studio): an open page of an agent asks the host for each thing once. Parts of the page that open later use what was just read, the events the
+  host keeps from before are no longer taken for news, and the page has one event connection in place of three. While a self-test runs only the status
+  is asked again and again; the review and the design are read again when the status says that something moved. No read that follows by itself starts beside one of the same
+  thing that is still on its way. The agent's name is there at once after a reload, before the list of agents is in.
 - Fix: a version whose self-test has just finished is never called "not tested yet", and no first test is offered for it. The page read the report first and the open tests some steps later, so a test that ended in between was in neither. A newer test that nothing drives any more no longer hides the result of the test before it either.
 - Fix: the Brain is given a self-test's counts in the page's own words, "13 of 13 graded passed · 9 could not run". It read "9 not graded (could not run 9)", and wrote that nine checks could not be graded.
 - Fix (Studio): Stop is said everywhere from the click. The header says "Your agent is stopping" (it said that nothing needs you), and the four cards of Use your agent say "Stopping…"; the website chat box no longer says "Not set up yet".

@@ -16,7 +16,6 @@ import { money } from '../money';
 import { RequestTestLines } from '../RequestTestLines';
 import { RerunSelfTest } from '../RerunSelfTest';
 import { SelfTestState, useQualityView } from '../SelfTestState';
-import { reviewInterval } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
 import { Button, IconTile, Loader, TestRunBar } from '../ui/primitives';
 import './cards.css';
@@ -41,8 +40,7 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   const revision = useApiAuthRevision();
   const cache = useQueryClient();
   const queryKey = ['designer-review', revision, workspaceId] as const;
-  const review = useQuery({ queryKey, retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal),
-    refetchInterval: current => reviewInterval(current.state.data) });
+  const review = useQuery({ queryKey, retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
   const card = review.data;
   const quality = useQualityView(workspaceId, card?.spec != null);
   const build = useCurrentBuild(workspaceId);
