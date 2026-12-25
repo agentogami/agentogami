@@ -1380,7 +1380,7 @@ export type QualityRequestTest = {
   readonly graded?: boolean
 }
 export type QualitySelfTest = {
-  readonly evaluation_id: string
+  readonly evaluation_id?: string | null
   readonly state: "not_started" | "stopped"
   readonly reason: string
   readonly retrying: boolean
@@ -1392,6 +1392,7 @@ export type QualityView = {
   readonly report: QualityReport | null
   readonly coverage: QualityCoverage
   readonly self_test?: QualitySelfTest | null
+  readonly self_test_due?: boolean
 }
 export type RaisedFileBody = {
   readonly content: string
@@ -1771,6 +1772,15 @@ export type ToolStarted = {
   readonly tool_call_id: string
   readonly tool: string
   readonly preview: string
+}
+export type TryOutBody = {
+  readonly input: string
+  readonly request_key: string
+  readonly supersede?: boolean
+  readonly mode?: "work" | "chat"
+  readonly attachment_refs?: ReadonlyArray<string>
+  readonly platform_text?: string
+  readonly conversation?: string | null
 }
 export type UnknownOperation = {
   readonly op_id: string

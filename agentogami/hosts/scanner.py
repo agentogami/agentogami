@@ -195,6 +195,11 @@ class Scanner:
             except Exception as error:  # noqa: BLE001 - a failed pass does not stop the pass; the next one decides again
                 logger.warning("scanner: designer continuations not started: %s", type(error).__name__)
             try:
+                # The self-test a build card promised, when the turn that built ended without starting it
+                await evaluations.start_promised_tests()
+            except Exception as error:  # noqa: BLE001 - a failed pass does not stop the pass; the next one decides again
+                logger.warning("scanner: promised self-tests not started: %s", type(error).__name__)
+            try:
                 # A live agent's new raised or flagged answers wake its designer (at most once a day per agent)
                 await evaluations.wake_on_feedback()
             except Exception as error:  # noqa: BLE001 - a failed pass does not stop the pass; the next one decides again

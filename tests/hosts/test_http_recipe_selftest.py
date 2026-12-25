@@ -212,7 +212,7 @@ def test_a_self_test_of_a_connector_agent_runs_and_its_connector_reads_the_api_w
 
     async def answer(sent_request):
         body = sent_request.body.decode()
-        if ORDER in body and 'Reviewer declined this action.' in body:
+        if ORDER in body and 'A reviewer read the approval card of this call and pressed Deny.' in body:
             return Text('not ordered')   # The denial reached the agent as the tool's result
         if ORDER in body and 'tool_result' not in body:
             return ToolCall('create_order', {'sku': 'BROWNIE-1'})

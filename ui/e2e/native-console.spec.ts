@@ -815,3 +815,35 @@ test('the Try message box has no resize handle and grows with its text, up to a 
   await box.fill(Array.from({ length: 120 }, (_, index) => `line ${index}`).join('\n'));
   expect(await height(), 'stops growing at its limit').toBeLessThanOrEqual(12 * 16 + 1);
 });
+
+// "Reset chat" only cleared the screen: the next message went on in the same conversation, so an agent that had read a Deny still knew it.
+test('Reset chat sends the next messages to a new conversation, which stays after a reload', async ({ page }) => {
+  await shell(page);
+  const bodies: { input: string; conversation?: string }[] = [];
+  await page.route('**/api/workspaces/*/agent/runs/native-run', route => route.fulfill({ json: result }));
+  await page.route('**/api/workspaces/*/agent/runs', route => {
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { run_id: 'native-run' } });
+  });
+  const say = async (words: string) => {
+    const before = bodies.length;
+    await page.getByRole('textbox', { name: 'Message your agent', exact: true }).fill(words);
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect.poll(() => bodies.length).toBe(before + 1);
+    await expect(page.getByText('Your saved answer.', { exact: true }).last()).toBeVisible();
+  };
+  await page.goto(`/workspaces/${workspace}/try`);
+  await say('File a task');
+  expect(bodies[0]).not.toHaveProperty('conversation');
+  await page.getByRole('button', { name: 'Reset chat', exact: true }).click();
+  await expect(page.getByText('Your saved answer.', { exact: true })).toHaveCount(0);
+  await say('File a task');
+  expect(bodies[1].conversation).toMatch(/^[0-9a-f]{32}$/);
+  await page.goto(`/workspaces/${workspace}/try`);
+  await say('And another');
+  expect(bodies[2].conversation).toBe(bodies[1].conversation);
+  await page.getByRole('button', { name: 'Reset chat', exact: true }).click();
+  await say('Once more');
+  expect(bodies[3].conversation).toMatch(/^[0-9a-f]{32}$/);
+  expect(bodies[3].conversation).not.toBe(bodies[1].conversation);
+});

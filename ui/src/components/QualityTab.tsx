@@ -275,6 +275,10 @@ export function plainReason(line: string): string {
   return line;
 }
 
+/** The counts of a line in the digits of the person's language; its other parts as they are. */
+const numbersIn = (vars: Record<string, string | number> | undefined, num: (value: number) => string) => vars
+  && Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, /^\d+$/.test(String(value)) ? num(Number(value)) : value]));
+
 function Failure({ failure, advanced, notGraded = false }: { failure: QualityFailure; advanced: boolean; notGraded?: boolean }) {
   const t = useText();
   const num = useNumber();
@@ -296,7 +300,7 @@ function Failure({ failure, advanced, notGraded = false }: { failure: QualityFai
       ? <li dir="auto" className="bidi-auto">{t(judged.key as MessageKey)}</li>
       : failure.why.map(line => { const own = caseLineWords(plainReason(line));
         const trials = /^confirmed: (\d+) of (\d+) trials passed$/.exec(line);
-        return <li key={line} dir="auto" className="bidi-auto">{own ? t(own.key as MessageKey, own.vars)
+        return <li key={line} dir="auto" className="bidi-auto">{own ? t(own.key as MessageKey, numbersIn(own.vars, num))
           : trials ? t('quality.trials', { passed: num(Number(trials[1])), of: num(Number(trials[2])) })
           : qualityRunReason(t, line) ?? plainReason(line)}</li>; })}</ul></div>
     {/* the lines above name each tool in words; the call as it was made is for whoever connects the tools */}

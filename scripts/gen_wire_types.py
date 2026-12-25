@@ -23,7 +23,7 @@ from pydantic.json_schema import models_json_schema
 
 from agentogami.buildspec_schema import spec_diff
 from agentogami.contracts import Approval, Event, RunResult
-from agentogami.hosts.api import FreshBody, StartBody
+from agentogami.hosts.api import FreshBody, StartBody, TryOutBody
 from agentogami.hosts.approval_routes import PendingApprovalView, approval_router
 from agentogami.hosts.attachments import AttachmentCatalog, AttachmentLimits
 from agentogami.hosts.unknown_routes import ResolveBody, UnknownOperation
@@ -91,7 +91,7 @@ def wire_models():
     # Explicit public allowlist: never scan contracts/settings/auth for models.
     # Vault secret submission bodies and internal token/deployment models are excluded.
     return [(model, "validation") for model in (
-        StartBody, HomeStartBody, HomeNewBody, FreshBody, decision_body_model(), ControlsBody, ProductBody,
+        StartBody, TryOutBody, HomeStartBody, HomeNewBody, FreshBody, decision_body_model(), ControlsBody, ProductBody,
         FileBody, FeedbackBody, ConnectionBody, ConnectionTestBody, SessionModeBody, TaskStateBody, BuildProfileChoice, BuildAudienceChoice, BuildAutopilotChoice, ConversationTagsChoice, AgentNameBody, PurposeDecision,
         ApprovalBody, DeliverBody, RiskBody, WaiveBody, ReceiptBody, PagesBody, VersionDecision, RoundBody, ConversationImportBody, RaisedFileBody,
         LiveDecisionBody, LiveResolutionBody, LiveRuleBody, DeskRuleChange, ResolveBody,

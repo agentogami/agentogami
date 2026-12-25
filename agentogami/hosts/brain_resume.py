@@ -121,11 +121,7 @@ async def reset_state(units, identity, *, request: bool = True):
 async def _person_turn_completed_since(uow, run, anchor) -> bool:
     """Whether a turn the person started (see the module docstring), other than `run`, created at or after `anchor`, completed."""
     from sqlalchemy import select
-    from agentogami.hosts.autopilot import REPORT_INPUT, WAKE_INPUT
-    from agentogami.hosts.improve_after_build import BUILT_INPUT   # A platform start, never the person's
-    from agentogami.hosts.improve_on_feedback import RAISED_INPUT   # A platform start too
-    from agentogami.hosts.quality_route import ROUTE_INPUT
-    from agentogami.hosts.quality_weekly_start import WEEKLY_INPUT   # A platform start, never the person's
+    from agentogami.hosts.platform_inputs import platform_inputs
     from agentogami.kernel.runtime.workspace_reads import admission_payload
     from agentogami.kernel.state import tables
     from agentogami.kernel.state.repositories import in_scope
@@ -133,7 +129,7 @@ async def _person_turn_completed_since(uow, run, anchor) -> bool:
     ids = (await uow.session.execute(select(runs.c.run_id).where(
         *in_scope(runs, uow.scope), runs.c.session_id == run.session_id, runs.c.parent_run_id.is_(None),
         runs.c.root_run_id == runs.c.run_id, runs.c.run_id != run.run_id, runs.c.status == "completed",
-        runs.c.created_at >= anchor.created_at, runs.c.input.notin_((WAKE_INPUT, REPORT_INPUT, BUILT_INPUT, RAISED_INPUT, ROUTE_INPUT, WEEKLY_INPUT)),
+        runs.c.created_at >= anchor.created_at, runs.c.input.notin_(platform_inputs()),
         runs.c.principal["subject_id"].astext == principal.subject_id,
         runs.c.principal["kind"].astext == principal.kind.value,
     ).order_by(runs.c.created_at, runs.c.run_id).limit(_PERSON_RUNS_READ))).scalars().all()
@@ -238,11 +234,7 @@ async def _exchanges(units, identity, wid):
     from sqlalchemy import select
     from brain.conversation import Exchange
     from brain.resume import EXCHANGES
-    from agentogami.hosts.autopilot import REPORT_INPUT, WAKE_INPUT
-    from agentogami.hosts.improve_after_build import BUILT_INPUT   # A platform start, never the person's
-    from agentogami.hosts.improve_on_feedback import RAISED_INPUT   # A platform start too
-    from agentogami.hosts.quality_route import ROUTE_INPUT
-    from agentogami.hosts.quality_weekly_start import WEEKLY_INPUT   # A platform start, never the person's
+    from agentogami.hosts.platform_inputs import platform_inputs
     from agentogami.kernel.runtime.workspace_reads import verified_workspace
     from agentogami.kernel.state import tables
     from agentogami.kernel.state.repositories import in_scope
@@ -261,10 +253,10 @@ async def _exchanges(units, identity, wid):
             runs.c.principal["subject_id"].astext == principal.subject_id,
             runs.c.principal["kind"].astext == principal.kind.value,
             runs.c.created_at <= run.created_at,
-            runs.c.input.notin_((WAKE_INPUT, REPORT_INPUT, BUILT_INPUT, RAISED_INPUT, ROUTE_INPUT, WEEKLY_INPUT)),
+            runs.c.input.notin_(platform_inputs()),
         ).order_by(runs.c.created_at.desc(), runs.c.run_id.desc()).limit(EXCHANGES * 4))).all()
     turns = [Exchange(row.input, *turn_reply(row.result, row.status, row.limit_reason)) for row in rows
-             if isinstance(row.input, str) and row.input.strip() and row.input not in (WAKE_INPUT, REPORT_INPUT, BUILT_INPUT, RAISED_INPUT, ROUTE_INPUT, WEEKLY_INPUT)]
+             if isinstance(row.input, str) and row.input.strip() and row.input not in platform_inputs()]
     return tuple(reversed(turns[:EXCHANGES]))
 
 

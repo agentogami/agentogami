@@ -351,6 +351,15 @@ class ApprovalRepository(_ScopedRepository):
         )
         return tuple(Approval.model_validate(dict(row)) for row in found.mappings())
 
+    async def declined_in_run(self, run_id: str, digest: str, *, spoken_by: str) -> bool:
+        """Whether run `run_id` holds a declined card for exactly this call. A card that `spoken_by` declined with a note of
+        their own does not count: the note is their next message, and the model may answer it with the call."""
+        approvals = tables.approvals
+        found = await self._session.execute(select(approvals.c.decided_by, approvals.c.note).where(
+            approvals.c.run_id == run_id, approvals.c.digest == digest,
+            approvals.c.status == ApprovalStatus.DENIED.value, *self._in_scope(approvals)))
+        return any(by != spoken_by or not (note or "").strip() for by, note in found)
+
 
 class SessionGrantRepository(_ScopedRepository):
     """Reads `session_grants` rows as the contract's `SessionGrant` records (spec 03 section 4.1)."""

@@ -57,6 +57,7 @@ export const buildCardPaths = {
   toolNames: [[card, 'tool_names']],
   selfTestCap: [[card, 'self_test_cap']],
   selfTestUsual: [[card, 'self_test_usual']],
+  selfTestFollows: [[card, 'self_test_follows']],
   perRunBudget: [[card, 'per_run_budget']],
   perDayBudget: [[card, 'per_day_budget']],
   selfTestRigour: [[card, 'self_test_rigour']],
@@ -142,6 +143,8 @@ export type BuildCardView = {
   selfTestCap: { amount: string | null; currency: string; display: string | null } | null;
   /** what a self-test of this size usually costs (an observed estimate, shown only); null when the host does not know it. */
   selfTestUsual: { amount: string | null; currency: string; display: string | null } | null;
+  /** false when the host says no self-test can run on this agent, so the card promises none; true for any older card. */
+  selfTestFollows: boolean;
   /** What one answer of the built agent may spend (one message and its reply), as the host shows money ("USD 0.10"). */
   perRunBudget: { display: string } | null;
   /** what the agent may spend in a day (a setting with a default: the server's own day limit); null on a card without one */
@@ -424,6 +427,7 @@ export function readBuildCard(description: Record<string, unknown>): BuildCardVi
     conversationTags: tagsOf(at('conversationTags')),
     selfTestCap: capOf(at('selfTestCap')),
     selfTestUsual: capOf(at('selfTestUsual')),
+    selfTestFollows: at('selfTestFollows') !== false,
     perRunBudget: perRunOf(at('perRunBudget')),
     perDayBudget: perRunOf(at('perDayBudget')),
     selfTestRigour: rigourOf(at('selfTestRigour')),

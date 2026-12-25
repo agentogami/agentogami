@@ -45,7 +45,7 @@ async def owned_workspace(products, units, principal, session_id):
 
     _assert_conversation_owner L384-390; foreign and absent are the same 404.
     """
-    match = re.fullmatch(r"(?:brain|agent):(ws_[0-9a-f]{12})", session_id)
+    match = re.fullmatch(r"brain:(ws_[0-9a-f]{12})|agent:(ws_[0-9a-f]{12})(?::[0-9a-f]{32})?", session_id)
     if match is None:
         if re.fullmatch(r"session_[0-9a-f]{32}", session_id) is None:
             return None
@@ -55,7 +55,7 @@ async def owned_workspace(products, units, principal, session_id):
             return None
         workspace_id = existing.workspace_id
     else:
-        workspace_id = match.group(1)
+        workspace_id = match.group(1) or match.group(2)
     await asyncio.to_thread(products.owned, principal, workspace_id)
     return WorkspaceAttribution(workspace_id=workspace_id, client_id=principal.client_id,
         tenant_id=principal.tenant_id, subject_id=principal.subject_id, kind=principal.kind.value)

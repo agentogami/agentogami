@@ -81,8 +81,9 @@ def maybe_wrap_untrusted(name: str, content: Any) -> Any:
 # Moved unchanged from agentogami kernel/context/tail.py:_label (02.99; review I-1),
 # whose Hermes provenance is above. Shared by the tail and dispatch fitting (04.37 F4).
 def label_tool_result(part: ModelRequestPart, untrusted: frozenset[str]) -> ModelRequestPart:
-    """Render the exact labelled request copy: lists retain item boundaries, files and short values unchanged."""
-    if not isinstance(part, ToolReturnPart) or part.tool_name not in untrusted:
+    """Render the exact labelled request copy: lists retain item boundaries, files and short values unchanged. A denied call never
+    reached the outside source: its result is the platform's own (the SDK sets that outcome for a denied approval only)."""
+    if not isinstance(part, ToolReturnPart) or part.tool_name not in untrusted or part.outcome == "denied":
         return part
     content = part.content
     if isinstance(content, list):

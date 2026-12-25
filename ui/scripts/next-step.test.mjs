@@ -452,3 +452,20 @@ test('an action that waits for the client is said as expected, with the action i
   assert.equal(caseLineWords(atOnce).key, 'quality.whyLine.atOnceNotTried');
   for (const lines of [[before], [atOnce], ['scheduled case has no result'], []]) assert.equal(waitsForYou(lines), false);
 });
+
+test('a question that allows fewer calls says how many the agent made in the reader\'s language, one of them in the singular', async () => {
+  const { caseLineWords } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  // both spellings of the stored line: reports made before the count of one read right say "1 calls"
+  for (const line of ['the agent made 1 calls of file_task, more than the 0 this case allows',
+    'the agent made 1 call of file_task, more than the 0 this case allows'])
+    assert.deepEqual(caseLineWords(line), { key: 'quality.whyLine.tooManyCalls', vars: { n: '1', what: '\u2068file_task\u2069', allowed: '0' } });
+  assert.deepEqual(caseLineWords('the agent made 3 calls of tools, more than the 2 this case allows'),
+    { key: 'quality.whyLine.tooManyToolCalls', vars: { n: '3', allowed: '2' } });
+  for (const language of ['en', 'es', 'fr', 'fa', 'ar', 'zh-CN', 'ja', 'ko']) {
+    const words = JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/i18n/messages/agent.${language}.json`), 'utf8'));
+    for (const key of ['quality.whyLine.tooManyCalls', 'quality.whyLine.tooManyToolCalls']) {
+      assert.ok(words[key]?.includes('{n}') && words[key].includes('{allowed}'), `${language} ${key}`);
+      assert.ok(words[`${key}.one`]?.includes('{allowed}') && !words[`${key}.one`].includes('{n}'), `${language} ${key}.one`);
+    }
+  }
+});

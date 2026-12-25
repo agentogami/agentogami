@@ -982,6 +982,18 @@ test(' the build card shows the purpose, audience, profile, sources, connections
   await page.screenshot({ path: info.outputPath('build-card-phone.png'), fullPage: true });
 });
 
+for (const lang of ['', '&lang=fa']) {
+  test(`a build card for an agent the platform cannot test promises no test${lang ? ' (fa)' : ''}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await openBuild(page, { self_test_follows: false }, lang);
+    const card = page.getByLabel(lang ? 'درخواست تأیید' : 'Approval request');
+    await expect(card).toContainText(lang ? 'پس آزمایشی در پی نمی‌آید' : 'so no test follows: try it yourself before you go live');
+    await expect(card).not.toContainText('building your agent and testing it');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`build-card-no-test${lang ? '-fa' : ''}.png`), fullPage: true });
+  });
+}
+
 // The day limit is a setting with a default (the server's own day limit when the design names none): the card shows the figure the live
 // agent is capped by, worded as a setting the person can change, never as something Studio requires; a card without one shows nothing.
 for (const lang of ['', '&lang=fa']) {

@@ -249,7 +249,7 @@ class QualityCoverage(Frozen):
 
 class QualitySelfTest(Frozen):
     """P13: an open self-test the host could not start (or continue), with the guard's own reason."""
-    evaluation_id: str
+    evaluation_id: str | None = None   # None: refused before an evaluation existed
     state: Literal['not_started', 'stopped']
     reason: str
     retrying: bool
@@ -259,6 +259,8 @@ class QualityView(Frozen):
     report: QualityReport | None
     coverage: QualityCoverage
     self_test: QualitySelfTest | None = None
+    # The platform will start the self-test the build card promised, or a turn of the Brain about it, by itself (promised_test.py)
+    self_test_due: bool = False
 
 
 class QualityStarters(Frozen):
@@ -400,9 +402,14 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
     self_test = None if not stalled else QualitySelfTest(evaluation_id=stalled[0][0],
         state='not_started' if stalled[0][1] == 'admitted' else 'stopped', reason=stalled[0][2],
         retrying=not stalled[0][3])
+    due = False
+    if self_test is None:   # The self-test the build card promised, not started or refused before an evaluation existed
+        from agentogami.hosts.promised_test import outlook
+        reason, due = await outlook(kernel, actor, workspace_id)
+        self_test = None if reason is None else QualitySelfTest(state='not_started', reason=reason, retrying=False)
     evaluation_id = await latest_evaluation_id(kernel.host.units, actor, workspace_id)
     if evaluation_id is None:
-        return QualityView(report=None, coverage=coverage, self_test=self_test)
+        return QualityView(report=None, coverage=coverage, self_test=self_test, self_test_due=due)
     card = await evaluation.report_card(actor, workspace_id, evaluation_id, configured_tiles=tiles)
     stored, completed_at = await _stored(kernel.host.units, actor, workspace_id, evaluation_id)
     shown = card['failures'][:MAX_FAILURES]
@@ -466,7 +473,7 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
         own_safety_withheld=len(card.get('own_safety_withheld') or ()),
         carried=None if not card.get('carried') else QualityCarried.model_validate(card['carried']),
         case_counts=case_counts(card['totals'], card['by_tile']), recheck=quality_recheck(card), depth=quality_depth(card))
-    return QualityView(report=report, coverage=coverage, self_test=self_test)
+    return QualityView(report=report, coverage=coverage, self_test=self_test, self_test_due=due)
 
 
 async def _asked_without(units, actor, workspace_id, tools) -> frozenset:
