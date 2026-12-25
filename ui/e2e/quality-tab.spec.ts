@@ -1478,3 +1478,62 @@ for (const language of ['en', 'fa'] as const) {
     expect(reads).toBeGreaterThan(before);
   });
 }
+
+// Seen with a real model: the platform looks into the failures as a self-test ends, and the host says that work is running. The panel read it
+// once at that moment and kept "An improvement round is running" with a disabled button until the page was loaded again.
+test('the panel reads again while it shows running work, one read at a time, and stops when the work has ended', async ({ page }) => {
+  test.setTimeout(60_000);
+  let testing = true, working = false, open = 0, together = 0;
+  const reads: number[] = [];
+  await rerunHost(page, { running: () => testing });
+  await page.route(url => /\/improvement(\/alerts)?$/.test(url.pathname), async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/alerts')) return route.fulfill({ json: [] });
+    reads.push(Date.now()); open += 1; together = Math.max(together, open);
+    const busy = working;
+    await new Promise(resolve => setTimeout(resolve, 400));
+    open -= 1;
+    return route.fulfill({ json: { improve: busy ? { action: 'nothing', reason: 'An improvement is already running.' }
+      : { action: 'start_improvement', reason: 'The latest self-test ran on the current test set, so this agent can be improved now.' },
+    new_set_version: { action: 'nothing', reason: 'x' }, weekly: { action: 'nothing', reason: 'x' }, weekly_scheduled: false, baseline_evaluation_id: 'e1', candidates: [],
+    running: busy ? { kind: 'improvement', started_at: '2026-12-25T10:00:00Z' } : null } }).catch(() => undefined);
+  });
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const panel = page.getByRole('region', { name: 'Improve your agent', exact: true });
+  const start = panel.getByRole('button', { name: 'Start improving', exact: true });
+  await expect(panel.getByRole('status')).toHaveText('A self-test is already running.');
+  await expect.poll(() => open).toBe(0);
+  together = 0;   // the development build mounts everything twice as the page opens
+  working = true; testing = false;   // the test ends, and the platform's own work on it begins
+  await expect(panel.getByRole('status')).toContainText('is running, started', { timeout: 20_000 });
+  await expect(start).toBeDisabled();
+  working = false;
+  await expect(start).toBeEnabled({ timeout: 13_000 });
+  expect(together).toBe(1);
+  const settled = reads.length;
+  await page.waitForTimeout(11_500);   // nothing runs: nothing is asked
+  expect(reads.length).toBe(settled);
+});
+
+// While a running self-test holds the testing budget of the build card the host refuses a round ("already running"), so the version cards wait for its end like "Start improving".
+test('"Try this version" waits while a self-test runs', async ({ page }) => {
+  let testing = true;
+  const id = 'c'.repeat(64);
+  await rerunHost(page, { running: () => testing });
+  await page.route(url => url.pathname.startsWith(`/api/workspaces/${wid}/improvement`), route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/alerts')) return route.fulfill({ json: [] });
+    if (path.includes('/versions/')) return route.fulfill({ json: { candidate: { client_id: 'c', name: 'n', version: '2', spec_hash: 'a'.repeat(64) }, candidate_id: id,
+      changes: [{ kind: 'instructions', reason: 'It never stated the shipping status.', text: 'State it.' }], card: null, approvable: false,
+      why_not: 'This version has not been evaluated.', approved: false, rejected: false } });
+    return route.fulfill({ json: { improve: { action: 'start_improvement', reason: 'The latest self-test ran on the current test set, so this agent can be improved now.' },
+      new_set_version: { action: 'nothing', reason: 'x' }, weekly: { action: 'nothing', reason: 'x' }, weekly_scheduled: false, baseline_evaluation_id: 'e1',
+      candidates: [{ task: 'task1', candidate_id: id }] } });
+  });
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const version = page.getByRole('region', { name: 'Version A', exact: true });
+  await expect(page.getByRole('region', { name: 'Improve your agent', exact: true }).getByRole('status').first()).toHaveText('A self-test is already running.');
+  await expect(version.getByRole('button', { name: 'Try this version' })).toBeDisabled();
+  await expect(version.getByRole('button', { name: 'Do not use this version' })).toBeEnabled();   // a decision changes nothing that runs
+  testing = false;
+  await expect(version.getByRole('button', { name: 'Try this version' })).toBeEnabled({ timeout: 20_000 });
+});

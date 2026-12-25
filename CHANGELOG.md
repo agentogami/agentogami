@@ -27,6 +27,11 @@ The date records this development entry, not a publication date.
   check each turn once and look only at the messages that asked for a key.
 - Fix: a host at rest no longer cancels ended runs again. Every scanner pass locked every run a paused or stopped task had ever had; it
   now takes up such a task only while a run of it is still open.
+- Fix (Studio): a self-test of an agent that went live once is followed to its end. An open page of a live or stopped agent asked nothing while the
+  test ran, so it showed no count and went on saying that the test runs until it was loaded again.
+- Fix (Studio): "Start improving" comes back by itself after a self-test. The Tests page read once, while the platform was still looking into what failed,
+  that work was running, and stayed so until it was loaded again. It now reads again every 10 seconds while it shows running work. "Try this version" waits
+  for the end of a running self-test too, and the key cards of a conversation share one read of the saved keys.
 - Fix (Studio): an open page of an agent asks the host for each thing once. Parts of the page that open later use what was just read, the events the
   host keeps from before are no longer taken for news, and the page has one event connection in place of three. While a self-test runs only the status
   is asked again and again; the review and the design are read again when the status says that something moved. No read that follows by itself starts beside one of the same

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiFixError } from '../api/client';
 import { readReview } from '../api/designerFlowClient';
 import type { RunningWork } from '../api/generated';
+import { readAgain } from '../api/readAgain';
 import { readImprovement, readWeekly, readWeeklyAlerts, switchWeekly } from '../api/improvementClient';
 import { randomKey } from '../chat/api';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
@@ -34,6 +35,10 @@ const reasons = new Map<string, MessageKey>([
   ['The latest self-test graded none of its answers, so there is nothing to improve from yet. Run the self-test again.', 'quality.improve.reason.nothingGraded'],
 ]);
 
+/** NET-NEW (presentation only): how often the panel reads again while it shows running work. The work the platform does right after a self-test
+ * (it looks into what failed) is no turn of the conversation and moves nothing `GET …/next` says, so only this read tells when it has ended. */
+const WORK_MS = 10_000;
+
 /** What the engine recorded as running (`ImprovementState.running`), as one sentence with when it started, in the page's language. */
 function runningSentence(t: ReturnType<typeof useText>, language: string, running: RunningWork): string {
   const improvement = running.kind === 'improvement';
@@ -51,7 +56,6 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   const revision = useApiAuthRevision();
   const cache = useQueryClient();
   const key = ['improvement', revision, workspaceId] as const;
-  const state = useQuery({ queryKey: key, retry: false, queryFn: ({ signal }) => readImprovement(workspaceId, signal) });
   const alerts = useQuery({ queryKey: ['improvement-alerts', revision, workspaceId], retry: false,
     queryFn: ({ signal }) => readWeeklyAlerts(workspaceId, signal) });
   const [asked, setAsked] = useState(false);
@@ -65,9 +69,12 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   const pressed = useSelfTestPress(workspaceId);
   const waits = pressWaits(pressed, review.dataUpdatedAt);
   const testing = header.open || testOpen(review.data);
+  // a self-test's own end is said by `testing` below, so nothing is asked on a clock while one runs
+  const state = useQuery({ queryKey: key, retry: false, queryFn: ({ signal }) => readImprovement(workspaceId, signal),
+    refetchInterval: current => current.state.data?.running && !testing ? WORK_MS : false });
   const wasTesting = useRef(false);
   useEffect(() => {
-    if (wasTesting.current && !testing) void cache.invalidateQueries({ queryKey: ['improvement', revision, workspaceId] });
+    if (wasTesting.current && !testing) void readAgain(cache, ['improvement', revision, workspaceId]);
     wasTesting.current = testing;
   }, [testing, cache, revision, workspaceId]);
   const weeklyKey = ['quality-weekly', revision, workspaceId] as const;
@@ -96,7 +103,7 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   const testFirst = decision.action === 'evaluate_baseline' || untested;
   const reason = running ? runningSentence(t, language, running) : waits !== null ? t('quality.rerun.starting')
     : testing ? t('quality.improve.reason.selfTest') : starting ? t('quality.improve.reason.starting') : untested ? t('review.built.untestedAsk') : reasonKey ? t(reasonKey) : decision.reason;
-  const runningNote = running ? reason : null;
+  const runningNote = running || waits !== null || testing ? reason : null;   // while a self-test holds the build's testing budget the host refuses a round too
   const candidates = data.candidates ?? [];
   const label = testFirst ? t('quality.improve.testFirst') : t('quality.improve.start');
   const ask = () => { setAsked(true); onAsk(testFirst ? t('quality.improve.baselineRequest') : t('quality.improve.request'));

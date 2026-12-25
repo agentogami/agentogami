@@ -201,6 +201,22 @@ export async function journeyHost(page: Page, first: Step) {
   return state;
 }
 
+/** The build on the page was put live once: it is live now, or its owner stopped it. A self-test of it can run all the same. */
+export function clickedBefore(state: JourneyState, now: 'live' | 'stopped') {
+  state.review = { ...state.review, deliver: { clicked: true, event_id: 'ev-deliver', available: false, reasons: [] } };
+  state.live = now === 'live' ? servingNow() : { ...liveView({ status: 'stopped', can_start: true }), version: servingNow().version };
+}
+
+/** The Tests read with the report of one finished self-test of 20 questions. */
+export function testReport(evaluation: string, passed: number) {
+  const totals = { passed, failed: 20 - passed, indeterminate: 0, invalid: 0, incomplete: 0, of: 20 };
+  return { report: { evaluation_id: evaluation, phase: 'completed', current: { version: 'v1', totals, cost: { settled: 1, held: 0, currency: 'USD' }, active_time_s: 5,
+    completed_at: '2026-12-20T10:00:00Z' }, baseline: null, net_passes: null, totals, by_source: {}, by_tile: {}, failures: [], failures_hidden: 0, regressions: [], fixed: [],
+    untested_tiles: [], incomplete: false, incomplete_reason: null, gates: { complete: true, safety: true, easy: true, overall: true, regressions: true, overall_percent: 90,
+      accepted_exceptions: [], eligible: true }, judge: { model: 'judge', calibrated: false, label: 'uncalibrated' }, accepted_risks: [], requires_version_approval: false },
+  coverage: { untested_tiles: [], untested_evidence_settings: null }, self_test: null };
+}
+
 /** Move the host to another step (the page reads again on navigation). */
 export function moveTo(state: JourneyState, step: Step) {
   Object.assign(state, stateOf(step));

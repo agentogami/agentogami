@@ -2,7 +2,7 @@
  * the network edge and answers as slowly as it does for a grown agent, so a read that starts beside an older one of the same route shows. */
 import { expect, test, type Page } from '@playwright/test';
 import { createServer, type ServerResponse } from 'node:http';
-import { journeyHost, liveView, WS } from './journey-fixtures';
+import { clickedBefore, journeyHost, liveView, testReport, WS } from './journey-fixtures';
 
 /** The workspace's event stream as the host serves it: a page that connects with no cursor is first sent every retained event again. */
 async function events(page: Page, retained: string[], late = 0) {
@@ -68,15 +68,9 @@ function table(name: string, reads: Read[]) {
     .map(([route, times]) => `${times.length}  ${route}  ${times.map(ms => (ms / 1000).toFixed(1)).join(' ')}`).join('\n'));
 }
 
-const totals = { passed: 18, failed: 2, indeterminate: 0, invalid: 0, incomplete: 0, of: 20 };
-const REPORT = { report: { evaluation_id: 'e1', phase: 'completed', current: { version: 'v1', totals, cost: { settled: 1, held: 0, currency: 'USD' }, active_time_s: 5,
-  completed_at: '2026-12-20T10:00:00Z' }, baseline: null, net_passes: null, totals, by_source: {}, by_tile: {}, failures: [], failures_hidden: 0, regressions: [], fixed: [],
-  untested_tiles: [], incomplete: false, incomplete_reason: null, gates: { complete: true, safety: true, easy: true, overall: true, regressions: true, overall_percent: 90,
-    accepted_exceptions: [], eligible: true }, judge: { model: 'judge', calibrated: false, label: 'uncalibrated' }, accepted_risks: [], requires_version_approval: false },
-  coverage: { untested_tiles: [], untested_evidence_settings: null }, self_test: null };
 /** The Tests report of the build under review: with it the page asks what the platform does about it (the autopilot), under the report's own key. */
 async function withReport(page: Page) {
-  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: REPORT }));
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: testReport('e1', 18) }));
 }
 async function open(page: Page, tab = 'design') {
   await page.goto(`/workspaces/${WS}/agent/${tab}`, { timeout: 60_000 });
@@ -131,9 +125,38 @@ test('the Tests page asks for each thing once, also for the parts that open afte
   await stream.close();
 });
 
-test('while a self-test runs one read follows it; the review and the design are read again when it ends', async ({ page }) => {
+test('the key cards of a conversation share one read of the saved keys; a save reads them again at once', async ({ page }) => {
+  test.setTimeout(60_000);
+  const state = await journeyHost(page, 'key');
+  const need = (ref: string, service: string) => ({ kind: 'credential_request', id: `run-0:2:${ref}`, need: { service, ref, kind: 'http', scope: 'Read orders' } });
+  state.transcript = { session_id: `brain:${WS}`, latest_run_id: 'run-0', messages: [{ role: 'assistant', parts: [need('shop-key', 'Shop')] },
+    { role: 'assistant', parts: [need('mail-key', 'Mail')] }] } as unknown as typeof state.transcript;
+  let stored: Record<string, unknown>[] = [];
+  await page.route(url => url.pathname.startsWith('/api/credentials'), route => {
+    if (route.request().method() !== 'PUT') return route.fulfill({ json: { credentials: stored } });
+    stored = [{ ref: 'shop-key', kind: 'http', revision: 0, key_id: 'v1', verified_read_only_at: null, destination: null }];
+    return route.fulfill({ status: 204 });
+  });
+  const seen = await count(page, 0.1);
+  const stream = await events(page, []);
+  await open(page);
+  const cards = page.getByLabel('Write-only credential card');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.getByRole('button', { name: 'Save the key' })).toHaveCount(2);
+  await page.waitForTimeout(2000);
+  expect(seen.of('credentials')).toBe(1);
+  const saved = seen.now();
+  await cards.first().getByLabel('Your key').fill('synthetic-saved-key');
+  await cards.first().getByRole('button', { name: 'Save the key' }).click();
+  await expect(cards.first().getByText('The key is saved.', { exact: true })).toBeVisible();
+  expect(seen.of('credentials', saved)).toBe(1);
+  await stream.close();
+});
+
+for (const before of ['never went live', 'went live once, stopped now', 'live'] as const) test(`while a self-test runs one read follows it; the review and the design are read again when it ends (${before})`, async ({ page }) => {
   test.setTimeout(90_000);
   const state = await journeyHost(page, 'testing');
+  if (before !== 'never went live') clickedBefore(state, before === 'live' ? 'live' : 'stopped');
   const running = (done: number) => { state.review = { ...state.review, self_test: { done, total: 40, evaluation_id: 'ev-2' } }; };
   running(3);
   const seen = await count(page);
@@ -142,7 +165,7 @@ test('while a self-test runs one read follows it; the review and the design are 
   const counting = setInterval(() => running(Math.min(39, Math.round(seen.now() / 1000))), 1000);
   await page.waitForTimeout(30_000);
   clearInterval(counting);
-  table('testing', seen.reads);
+  table(`testing, ${before}`, seen.reads);
   expect(beside(seen.reads)).toEqual([]);
   expect(seen.of('next')).toBeGreaterThanOrEqual(3);
   for (const route of ['designer/review', 'blueprint', 'brain/transcript', 'spec/current', 'status']) expect(seen.of(route), route).toBe(1);
