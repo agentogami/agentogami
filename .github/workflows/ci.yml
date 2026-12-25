@@ -13,7 +13,7 @@ jobs:
   checks:
     if: github.repository_visibility == 'public' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45  # the changed tests' cap (CHANGED_CAP_S in scripts/select_pr_tests.py) on a slow runner
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -51,7 +51,8 @@ jobs:
       - name: Focused PR & smoke tests
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            python scripts/select_pr_tests.py "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" --outdir /tmp/sel > /tmp/tests.txt
+            python scripts/select_pr_tests.py "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" --outdir /tmp/sel ${{ github.base_ref == 'main' && github.head_ref == 'dev' && '--release' || '' }} > /tmp/tests.txt
+            cat /tmp/sel/summary.md >> "$GITHUB_STEP_SUMMARY"
             # Tests marked `docker` run real containers from images that are built on the maintainers' machine (by digest,
             # never pulled), so they cannot pass here. The maintainers' full suite runs them.
             # They are named in the job summary, so a change whose tests are mostly of that kind is seen, not silently passed.
