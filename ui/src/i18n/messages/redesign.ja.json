@@ -116,6 +116,8 @@
   "card.test.version": "ビルドされたバージョン",
   "card.test.ofPassed": "件合格（テスト用の質問{of}件中）",
   "card.test.ofGradedPassed": "件合格（採点済み{graded}件中）・未採点{n}件",
+  "card.test.ofRanPassed": "件合格（採点済み{graded}件中）",
+  "card.test.ranPassed": "採点済みの質問はすべて合格しました。テストで実行できなかった質問は、エージェントに問題があるという意味ではありません。",
   "card.test.allGood": "すべてのテスト用の質問に合格しました。",
   "card.test.report": "これはレポートです。結果にかかわらず公開できます。失敗した点を、Brainに修正してもらうこともできます。",
   "card.test.notFinished": "テストが完了しなかったため、採点されなかった質問は、エージェントについて何も示していません。もう一度テストして採点してください。結果にかかわらず公開できます。",

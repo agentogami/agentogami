@@ -442,6 +442,17 @@ test('a self-test with cases not graded counts the graded ones in the header, th
   await expect(page.locator('.origami-tab-count')).toHaveText('2/3');
 });
 
+test('a self-test whose only misses could not run asks for no repair and says they are nothing against the agent', async ({ page }) => {
+  const state = await openStopped(page, 0);
+  const review = state.review as Record<string, any>;
+  state.review = { ...review, test: { ...review.test, passed: 9 }, gates: { ...review.gates, passed: 9, untested: 2 } };
+  await page.reload();
+  const report = page.getByRole('region', { name: 'Test report' }).first();
+  await expect(report).toContainText('of 9 graded test questions passed · 2 could not run in the test world');
+  await expect(report).toContainText('Every graded question passed. The ones the test could not run say nothing against your agent.');
+  await expect(report.getByRole('button', { name: 'Ask Brain to fix' })).toHaveCount(0);
+});
+
 test('a self-test whose only misses are not graded says it could not finish and asks for no repair', async ({ page }) => {
   await openStopped(page, 0);
   await expect(goLive(page)).toContainText('The test could not finish: 9 of its 11 test questions were not graded, so there is nothing to fix yet.');

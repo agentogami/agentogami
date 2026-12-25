@@ -24,6 +24,7 @@ FREE_SQL_GAP = 'the self-test world cannot run free SQL yet; try the agent on it
 # platform's reasons a read did not run; a case that met one could not run (never the agent's failure). Any other code (the
 # checker's refusal of the agent's own SQL, a timeout, a result too big) is the agent's to answer for, as when served.
 from agentogami.adapters.sql import CONNECTION_FAILURES as _CONNECTION_FAILURES
+UNREACHED = frozenset({'driver_unavailable', *_CONNECTION_FAILURES})   # of these, the ones a second try may find gone
 FREE_SQL_NOT_RUN = {
     'free_sql_not_approved': "the access list is not the one the client approved on this build's card",
     'free_sql_not_dedicated': "the client's database is no longer marked as belonging only to them",

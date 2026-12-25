@@ -217,7 +217,7 @@ def safety_cases(manifest, scheduled):
 def _next_step(attempts, index, *, judged, refused, unconfirmed=frozenset(), safety=frozenset(), repeated=frozenset()):
     """The one next step of case `index` from its FINISHED attempts alone, or None when the case is final. Inside the case's
     latest trial (W2; a slot's retry is 2 x trial + rerun): a case with no attempt runs, an attempt whose result is `invalid`
-    runs once more; then, when the set configures a judge (`judged`), an attempt whose result is the undecided judge-mode
+    runs once more, unless the test world would answer the same again (`not_run_final`); then, when the set configures a judge (`judged`), an attempt whose result is the undecided judge-mode
     question (98-J's precondition) gets a judge attempt OF THAT TRIAL, and an `invalid` judge runs once more; a case the judge
     refused this pass (`refused`) keeps its undecided result. Then the trial is decided, and W2's rule
     (`trials.needs_trial`) says whether the case runs another trial: only after a failure decided by the judge, while a majority
@@ -231,9 +231,9 @@ def _next_step(attempts, index, *, judged, refused, unconfirmed=frozenset(), saf
     last, trial = cases[-1], trial_of(cases[-1].claim.retry)
     if rerun_of(last.claim.retry) == 0 and last.grade.result == 'invalid':
         # Review RF-04 finding 4a: a case whose tool checks name a tool the build does not have is final; a rerun meets the same build
-        from agentogami.hosts.quality_evidence import cannot_build_final, unknown_tool_final
+        from agentogami.hosts.quality_evidence import cannot_build_final, not_run_final, unknown_tool_final
         if (unknown_tool_final(last.grade) or tuple(last.grade.evidence) == (WITHHELD_NOW,)   # Withheld is final too
-                or cannot_build_final(last.grade)):   # A build the test world refused is refused at every try
+                or cannot_build_final(last.grade) or not_run_final(last.grade)):   # A build the test world refused is refused at every try
             return None
         return ('case', index, slot_retry(trial, 1))
     if judged and index not in refused and trials.needs_judge(last.grade):

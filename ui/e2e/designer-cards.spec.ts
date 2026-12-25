@@ -270,8 +270,11 @@ test(' review 1: a request the test world could not run says so, and nothing ask
     can_accept_risk: ['untested', 'client_requests'] }));
   await page.goto('/e2e/designer-cards.html?card=review');
   const region = page.getByRole('region', { name: 'Review your agent' });
-  await expect(region.getByRole('list', { name: 'Your own requests not shown to work' }).getByRole('listitem')).toHaveText([
-    `Your request ${QUOTE} — our reading of it, as a test question: ${QUESTION} The test world could not run it, so it was not tested.`]);
+  // under its own heading, never in the list of requests not shown to work: it says nothing against the agent
+  await expect(region.getByRole('list', { name: 'Your own requests not shown to work' })).toHaveCount(0);
+  await expect(region).toContainText('Your requests the test could not try (1). This says nothing against your agent:');
+  await expect(region.getByRole('list', { name: 'Your own requests the test could not run' }).getByRole('listitem')).toHaveText([
+    `Your request ${QUOTE} — our reading of it, as a test question: ${QUESTION}`]);
   await expect(region.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
 });
 
@@ -509,7 +512,7 @@ test(' spec review: cases that could not run are part of the report, with no acc
     failing: ['some cases could not run in the test world'] }), can_approve: false, can_accept_risk: ['untested'], blockers: [] }));
   await page.goto('/e2e/designer-cards.html?card=review');
   const region = page.getByRole('region', { name: 'Review your agent' });
-  await expect(region.getByRole('region', { name: 'Quality' })).toContainText('8 of 12 test questions passed');
+  await expect(region.getByRole('region', { name: 'Quality' })).toContainText('8 of 9 graded test questions passed · 3 could not run in the test world');
   await expect(region.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
 });
 

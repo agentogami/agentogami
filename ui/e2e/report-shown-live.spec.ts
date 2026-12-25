@@ -12,7 +12,8 @@ const REPORT = '14 of 15 test questions passed. You can go live now, or I can fi
 const usage = { settled: { amount: 80, currency: 'USD' }, held: { amount: 0, currency: 'USD' } };
 const totals = { passed: 14, failed: 1, indeterminate: 0, invalid: 0, incomplete: 0, of: 15 };
 type Part = Record<string, unknown>;
-type Turn = { id: string; status: 'running' | 'completed'; output: string | null; parts: { role: 'user' | 'assistant'; part: Part }[] };
+type Turn = { id: string; status: 'running' | 'completed'; output: string | null; parts: { role: 'user' | 'assistant'; part: Part }[];
+  /** a run the platform drove itself: no turn of the conversation once it has ended */ host?: boolean };
 
 /** One host for every tab: what it answers follows the steps a real one goes through at the end of a self-test. The report turn takes two
  * model requests, and its first message is saved a moment after the turn was admitted, so a read can find the new turn with no words yet. */
@@ -41,13 +42,16 @@ class Host {
     turn.status = 'completed'; turn.output = text;
     this.closeStreams();
   }
+  slowTranscript = 0;   // how long a read of the conversation takes
+  endHostRun(text: string) { const turn = this.turns.find(item => item.host)!; turn.status = 'completed'; turn.output = text; this.closeStreams(); }
+  private newest() { return [...this.turns].reverse().find(turn => !turn.host || turn.status === 'running')!; }
   ends(run: Turn) { this.gone.push(run); this.closeStreams(); }
   private closeStreams() { for (const done of this.ended.splice(0)) done(); }
   readsOf(suffix: string) { return this.reads.filter(path => path.endsWith(suffix)).length; }
   result(id: string) {
     const turn = [...this.turns, ...this.gone].find(item => item.id === id);
     return turn && { run_id: id, status: turn.status, output: turn.output, partial: null, limit_reason: null, verification_status: 'not_requested',
-      pending_approvals: [], unresolved_operations: [], usage };
+      pending_approvals: [], unresolved_operations: [], usage, ...(turn.host && turn.status === 'completed' ? { host_started: true } : {}) };
   }
   review() { return builtReview({ ...(this.evaluation && !this.reviewDue ? {} : { gates: null }), ...(this.reviewDue ? { test: { state: 'none', passed: null, of: null, due: true } } : this.testing ? { test: { state: 'running', passed: null, of: null } } : {}),
     self_test: this.testing ? { done: this.done, total: 15 } : null }); }
@@ -64,7 +68,7 @@ class Host {
     if (path.endsWith('/designer/review')) return this.review();
     if (path.endsWith('/designer/autopilot')) return { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: this.wake };
     if (path.endsWith(`/${wid}/next`)) return nextOf(wid, { review: this.review(), version: 1, run: this.result(this.turns.at(-1)!.id) });
-    if (path.endsWith('/brain/transcript')) return { session_id: `brain:${wid}`, latest_run_id: this.turns.at(-1)!.id,
+    if (path.endsWith('/brain/transcript')) return { session_id: `brain:${wid}`, latest_run_id: this.newest().id,
       messages: [...this.turns.flatMap(turn => turn.parts.map(({ role, part }, index) => ({ role, parts: [{ ...part, id: `${turn.id}:${index}:0` }] }))),
         ...this.records.map(part => ({ role: 'assistant', parts: [part] }))] };
     if (path.includes('/brain/runs/')) return this.result(path.split('/').at(-1)!);
@@ -76,9 +80,10 @@ class Host {
   async serve(target: Page | BrowserContext) {
     await target.route('**/v1/**', route => route.fulfill({ json: { pending: [], agents: [], workspaces: [], choices: [], messages: [] } }));
     await target.route('**/api/inbox', route => route.fulfill({ json: { count: 0, approvals: [], questions: [] } }));
-    await target.route('**/api/workspaces/**', route => {
+    await target.route('**/api/workspaces/**', async route => {
       const path = new URL(route.request().url()).pathname;
       this.reads.push(path);
+      if (this.slowTranscript && path.endsWith('/brain/transcript')) await new Promise(resolve => setTimeout(resolve, this.slowTranscript));
       if (isPageChoice(path)) return route.fulfill(NO_SITE_MAP);
       if (path.endsWith('/files/design/proposed-spec.json')) return route.fulfill({ status: 404, json: { error: 'No proposal' } });
       if (path.endsWith('/quality/evaluations')) { this.starts++; this.startTest(); return route.fulfill({ status: 202, json: { evaluation_id: 'eval-again' } }); }
@@ -157,6 +162,53 @@ test('the test the build card promised: the platform starts it, and the open pag
   await shot(page, 'promised-test-running');
   await host.report();
   await shownOnce(page);
+});
+
+// The run that starts the promised test is the platform's own. While it works it is the newest run, so the open page follows it, and when it
+// ended its book-keeping text ("Started the self-test ... (evaluation b7d8...)") stood in the chat until the conversation was read again.
+test('the platform\'s own run that starts the test never shows its text in the conversation', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  const raw = 'Started the self-test the build card promised (evaluation b7d88a6a).';
+  await page.addInitScript(text => {   // seen even if it stands there for one frame
+    const seen = window as unknown as { rawSeen?: boolean };
+    new MutationObserver(() => { if (document.body?.innerText.includes(text)) seen.rawSeen = true; }).observe(document, { childList: true, subtree: true, characterData: true });
+  }, raw);
+  host.due = true; host.reviewDue = true;
+  await open(page);
+  host.turns.push({ id: 'run-host', status: 'running', output: null, parts: [], host: true });
+  await expect.poll(() => host.readsOf('/brain/runs/run-host'), { timeout: 20_000 }).toBeGreaterThan(0);
+  host.endHostRun(raw);
+  host.startTest(true);
+  await expect(page.getByText('The self-test has started. It is part of the build you approved.', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await running(page);
+  expect(await page.evaluate(() => (window as unknown as { rawSeen?: boolean }).rawSeen ?? false)).toBe(false);
+});
+
+// While the Brain's report of a finished test is due the page reads the conversation every few seconds; the notice left with each read.
+test('the notice of a finished self-test stays while the page reads the conversation again', async ({ page }) => {
+  const host = new Host(); await host.serve(page);
+  host.slowTranscript = 700;
+  await open(page);
+  host.startTest();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.reload();
+  await running(page);
+  host.endTest('eval-1');
+  const notice = page.locator('.selftest-notice');
+  await expect(notice).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => {
+    const seen = window as unknown as { gone: number }; seen.gone = 0;
+    new MutationObserver(() => { if (!document.querySelector('.selftest-notice')) seen.gone++; }).observe(document.body, { childList: true, subtree: true });
+  });
+  const reads = host.readsOf('/brain/transcript');
+  await expect.poll(() => host.readsOf('/brain/transcript'), { timeout: 25_000 }).toBeGreaterThan(reads + 1);
+  await page.waitForTimeout(900);
+  expect(await page.evaluate(() => (window as unknown as { gone: number }).gone)).toBe(0);
+  // a press while such a read is on its way still sends the person's one message
+  await expect.poll(() => host.readsOf('/brain/transcript'), { timeout: 15_000 }).toBeGreaterThan(reads + 2);
+  await notice.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
+  await expect.poll(() => host.sent.length, { timeout: 15_000 }).toBe(1);
+  await expect(notice).toHaveCount(0);
 });
 
 // A rebuilt agent: the page read its Tests page before the build, and that read still says nothing is due. The review card, which the page reads

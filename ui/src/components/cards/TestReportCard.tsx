@@ -77,11 +77,13 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   const passed = test.passed ?? gates?.passed ?? null;
   const of = test.of ?? gates?.of ?? null;
   const hasIssues = test.state === 'issues' || (finished && passed !== null && of !== null && passed < of);
-  const counts = gradedCounts(passed ?? 0, of ?? 0, gates?.failed ?? test.failed);
+  const untested = gates?.untested ?? 0;   // the ones the test world could not run: said apart, nothing to fix and nothing to run again
+  const counts = gradedCounts(passed ?? 0, of ?? 0, gates?.failed ?? test.failed, untested);
   const nothingGraded = finished && passed !== null && of !== null
     ? ungradedOf({ passed, of, failed: gates?.failed ?? test.failed, untested: gates?.untested, stopped: gates?.incomplete, ungraded: test.ungraded }) : null;
   // no answer failed, the rest was never graded: nothing to fix yet, only the rest to run (Test again), never "Ask designer to fix"
   const onlyNotGraded = counts.notGraded > 0 && counts.failed === 0;
+  const nothingToFix = counts.failed === 0 && (counts.notGraded > 0 || untested > 0);
   const requests = gates?.client_requests ?? [];
   const grounding = gates?.grounding ?? [];
   const details = requests.length > 0 || grounding.length > 0 || (gates?.client_request_tests?.length ?? 0) > 0 || (gates?.safety_withheld ?? 0) > 0;
@@ -96,10 +98,12 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
     {finished && !nothingGraded && passed !== null && of !== null && <>
       {/* cases a limit stopped before their verdict are not graded: the count is of the graded ones, and the rest is said */}
       <p className="talk-card-big"><strong className="nums">{num(passed)}</strong> <span>{counts.notGraded > 0
-        ? t('card.test.ofGradedPassed', { graded: num(counts.graded), n: num(counts.notGraded) }) : t('card.test.ofPassed', { of: num(of) })}</span></p>
+        ? t('card.test.ofGradedPassed', { graded: num(counts.graded), n: num(counts.notGraded) })
+        : untested > 0 ? t('card.test.ofRanPassed', { graded: num(counts.graded) }) : t('card.test.ofPassed', { of: num(of) })}
+        {untested > 0 && ` · ${t('quality.untested.count', { n: num(untested) })}`}</span></p>
       {/* red only for answers that failed (an older host sends no count: every case not passed, as before) */}
       <TestRunBar passed={passed} failed={gates?.failed ?? of - passed} total={of} />
-      <p className="talk-card-meta">{t(passed === of ? 'card.test.allGood' : onlyNotGraded ? 'card.test.notFinished' : 'card.test.report')}</p></>}
+      <p className="talk-card-meta">{t(passed === of ? 'card.test.allGood' : onlyNotGraded ? 'card.test.notFinished' : nothingToFix ? 'card.test.ranPassed' : 'card.test.report')}</p></>}
     {details && <details className="talk-card-details"><summary>{t('card.test.found')}</summary>
       <ClientRequestLines className="spec-review-requests" accepted={gates?.accepted_exceptions.includes('client_requests') ?? false}
         items={requests.map(item => ({ id: item.id, quote: item.quote, question: item.question ?? '', outcome: item.outcome,
@@ -120,9 +124,9 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
         return after;
       })}>{t('review.copySelfTest.run')}</Button></div>}
     <div className="talk-card-actions">
-      {hasIssues && !onlyNotGraded && onAskFix && <Button variant="secondary" onClick={() => onAskFix(t('card.test.askFixPrompt'))}>{t('card.test.askFix')}</Button>}
+      {hasIssues && !nothingToFix && onAskFix && <Button variant="secondary" onClick={() => onAskFix(t('card.test.askFixPrompt'))}>{t('card.test.askFix')}</Button>}
       {finished && <Link className="ui-button ui-button--quiet" to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/advanced/tests`}>
-        {t(hasIssues && !onlyNotGraded ? 'card.test.seeFailed' : 'card.test.seeAll')}</Link>}
+        {t(hasIssues && !nothingToFix ? 'card.test.seeFailed' : 'card.test.seeAll')}</Link>}
       {reportOffersRerun(card, stopped) && quality.data && <RerunSelfTest workspaceId={workspaceId} view={quality.data} variant="secondary" />}
     </div>
     {error && <p role="alert" className="talk-card-error">{error}</p>}

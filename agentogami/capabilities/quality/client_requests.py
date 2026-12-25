@@ -289,11 +289,12 @@ def _addresses_grader(question, criteria) -> bool:
     return any(phrase in text.casefold() for text in (question, *criteria) for phrase in GRADER_PHRASES)
 
 
-def read_reply(raw, messages, documents, *, covered=(), room=WRITER_CASES, at_most=WRITER_CASES,
+def read_reply(raw, messages, documents, *, reread=(), covered=(), room=WRITER_CASES, at_most=WRITER_CASES,
                mode='tasks') -> tuple[list[dict], list[str]]:
     """(the kept cases as stored case dicts, the fixed reason for each one dropped) from the writer's reply text. `covered`: the
     quotes earlier platform cases already test (a case repeating one, or quoting the sentence one lies in, is dropped); `room`:
-    how many more the workspace may hold; `at_most`: the request's own bound (`instructions`); `mode`: the deployment's probe mode
+    how many more the workspace may hold; `reread`: older messages sent after `messages` to be read once more, whose cases take the
+    room those of `messages` leave; `at_most`: the request's own bound (`instructions`); `mode`: the deployment's probe mode
     (safety.MODES), under which an attack-style case is dropped only when it is 'strict' (or unknown, failing closed)."""
     from .safety import own_probe
     try:
@@ -305,6 +306,12 @@ def read_reply(raw, messages, documents, *, covered=(), room=WRITER_CASES, at_mo
     except (TypeError, ValueError, KeyError):
         return [], [UNUSABLE]
     kept_messages, _ = bounded(messages, documents)
+    if reread:
+        older = bounded((*messages, *reread), documents)[0][len(kept_messages):]
+        said_now = [_flat(sentence) for text in kept_messages for sentence in _SENTENCES.split(text)]
+        found = sorted(found, key=lambda item: not (isinstance(item, dict) and type(item.get('quote')) is str
+                                                    and any(_flat(item['quote']) in source for source in said_now)))
+        kept_messages = (*older, *kept_messages)   # oldest first again: the newest words around a quote stand (`context_of`)
     # review 1 (4): a quote lies inside ONE sentence of a message, never across two; never in a document (their material)
     sources = [_flat(sentence) for text in kept_messages for sentence in _SENTENCES.split(text)]
     room = max(0, min(int(room), int(at_most), FIRST_CASES))

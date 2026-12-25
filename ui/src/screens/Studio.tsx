@@ -411,13 +411,23 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     return admittedRun.current;
   }
   /** The self-test notice's button: the hand-off goes as an ordinary message through the composer's own send path (`transmit`). */
-  async function continueAfterSelfTest(): Promise<boolean> {
+  async function continueNow(): Promise<boolean> {
     // `handOffReady` is the same readiness `transmit` needs, and it includes a kept failed attempt and a send in flight (refs): false means nothing was sent.
     if (!handOffReady()) return false;
     admittedRun.current = '';
     const handoff = t('studio.selfTestHandoff');
     await transmit({ sessionId, attachmentIds: [], body: { input: handoff, platform_text: handoff, request_key: crypto.randomUUID() } });
     return Boolean(admittedRun.current);   // like `handOff`: true only once the host answered 202 with a run id
+  }
+  const continueLatest = useRef(continueNow); continueLatest.current = continueNow;
+  /** The notice stays on screen while the conversation is read again (`noticeIdle`), so a press may come during such a read: it is waited for,
+   * and the message is then sent by the page as that read left it. */
+  async function continueAfterSelfTest(): Promise<boolean> {
+    if (history.isFetching || mode.isFetching) {
+      await Promise.all([...(history.isFetching ? [history.refetch({ cancelRefetch: false })] : []), ...(mode.isFetching ? [mode.refetch({ cancelRefetch: false })] : [])]);
+      await new Promise(resolve => setTimeout(resolve, 0));   // the page is drawn with what was read
+    }
+    return current() ? continueLatest.current() : false;
   }
   /** The "Read these documents now" button: the same hand-off sentence the tick adds, as a message of its own, with the same documents selected again for
    * the new run (a selection names the run that will read it, so the earlier ones cannot be reused). Guarded like the other hand-offs: nothing is sent while a
@@ -539,6 +549,10 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     && Boolean(history.data?.messages.some(message => message.event !== undefined && message.id.startsWith(`${runId}:`)));
   const handOffWait: 'ready' | 'loading' | 'working' = !historyReady || !modeReady || (runId && terminalRun !== runId && turnStatus === '') ? 'loading'
     : (runId && terminalRun !== runId) || sending || switching || workStarting || queued.length > 0 ? 'working' : 'ready';
+  // The self-test notice has nothing to wait for: the turn on screen has ended and nothing is on its way. Reading the conversation again, as the
+  // page does every few seconds while a turn of the platform's is due, is no reason to take the notice away and put it back.
+  const noticeIdle = Boolean(history.data) && mode.data?.session_id === sessionId && !(runId && terminalRun !== runId)
+    && !sending && !switching && !workStarting && queued.length === 0 && !error && !attempt.current;
   // the API key cards the designer opened and has not withdrawn: what a pasted key's card offers to use it for
   const keyNeeds = (history.data?.messages ?? []).flatMap(message => message.credentialRequest && !message.credentialWithdrawn ? [message.credentialRequest] : []);
   const choiceCard = pageChoice.data ? <div data-card={pageChoice.data.selection === null ? 'pages' : undefined}>
@@ -722,7 +736,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           <DraftCard workspaceId={workspaceId} ready={handOffWait === 'ready' && !error} onAsk={async request => { await handOff(request); }} />
           <SourcesCard workspaceId={workspaceId} keyCards={keyCards} />
           <TestReportCard workspaceId={workspaceId} onAskFix={askFix} />
-          <SelfTestNotice workspaceId={workspaceId} latestRunId={history.data?.latestRunId ?? ''} idle={handOffWait === 'ready' && !error && !attempt.current} onContinue={continueAfterSelfTest} />
+          <SelfTestNotice workspaceId={workspaceId} latestRunId={history.data?.latestRunId ?? ''} idle={noticeIdle} onContinue={continueAfterSelfTest} />
           {tryCard && <TryCard workspaceId={workspaceId} />}
           <GoLiveCard workspaceId={workspaceId} />
           <WeeklyCard workspaceId={workspaceId} />
@@ -792,7 +806,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       onFold={() => setSheetOverride('folded')} built={built} testCounts={testCounts} tryCard={tryCard} focusTryTick={focusTryTick}
       onOpenTryClick={() => { userPickedTab.current = true; setSheetTab('try'); setFocusTryTick(value => value + 1); }}
       keyCards={keyCards} handOffReady={handOffWait === 'ready' && !error} onHandOff={handOff} canHandOff={handOffReady}
-      latestRunId={history.data?.latestRunId ?? ''} selfTestIdle={handOffWait === 'ready' && !error && !attempt.current}
+      latestRunId={history.data?.latestRunId ?? ''} selfTestIdle={noticeIdle}
       onContinueSelfTest={continueAfterSelfTest} onAskFix={askFix} onStageFiles={files => stageFilesToBrain(files, true)} />}
     {panel && <section id="designer-agent-pane" className="designer-proposal flex min-w-0 flex-1 flex-col gap-3.5 overflow-y-auto p-5">
       <SpecReviewCard decisions={false} workspaceId={workspaceId} onAsk={note => { setText(note); composer.current?.focus(); }}
@@ -917,6 +931,9 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   if (!view.result) return <ErrorState title={t('studio.turnUnavailable')} description={t('studio.turnUnavailableText')}>
     <Button onClick={view.retry}>{t('studio.retryTurn')}</Button></ErrorState>;
   const data = view.result;
+  // The platform drove this run itself (the start of the self-test the build card promised): its text is the platform's own note, no message of
+  // the Brain's; the conversation has a line of its own for it. The page followed it only while it worked.
+  if ('host_started' in data && data.host_started) return null;
   const outcome = runOutcome(data.status, { output: data.output, partial: data.partial,
     reason: data.limit_reason, unresolvedOperations: data.unresolved_operations, source: 'result_get' });
   // the card this turn waited on was not answered in time (the host reads it from the card's row): said as that, not as a deadline

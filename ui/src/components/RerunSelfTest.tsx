@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { readReview } from '../api/designerFlowClient';
+import { readReview, testOf } from '../api/designerFlowClient';
 import { ApiFixError, getApiAuthRevision } from '../api/client';
 import { startEvaluation } from '../api/qualityClient';
 import type { QualityView } from '../api/generated';
@@ -33,7 +33,7 @@ export function RerunSelfTest({ workspaceId, view, variant = 'primary' }: { work
     queryFn: ({ signal }) => readReview(workspaceId, signal),
     // Only while this control matters: lightly while the button is on screen (NET-NEW, 15 s), so a self-test the designer started hides it, and
     // every 5 s while one runs, so the button comes back when it ends. Not at all when there is no report to run again, or the host is retrying.
-    refetchInterval: current => current.state.data?.self_test ? 5000 : showing.current ? IDLE_POLL_MS : false });
+    refetchInterval: current => current.state.data?.self_test || (current.state.data && testOf(current.state.data).due) ? 5000 : showing.current ? IDLE_POLL_MS : false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [started, setStarted] = useState(false);
@@ -47,7 +47,16 @@ export function RerunSelfTest({ workspaceId, view, variant = 'primary' }: { work
     return () => clearTimeout(timer);
   }, [started]);
   const report = view.report;
-  showing.current = Boolean(report && !review.data?.self_test && !view.self_test?.retrying && !view.self_test_due && !started);
+  // A test that starts by itself is due first and running next, said by two reads: when nothing is due any more, only a review read made after
+  // that says whether it runs now. Until it has answered (or failed) the button stays away.
+  const due = Boolean(view.self_test_due || (review.data && testOf(review.data).due));
+  const dueUntil = useRef(0);
+  if (due) dueUntil.current = Infinity;
+  else if (dueUntil.current === Infinity) dueUntil.current = Date.now();
+  const unsure = !due && Math.max(review.dataUpdatedAt, review.errorUpdatedAt) <= dueUntil.current;
+  const refetchReview = review.refetch;
+  useEffect(() => { if (unsure && dueUntil.current > 0) void refetchReview(); }, [unsure, refetchReview]);
+  showing.current = Boolean(report && !review.data?.self_test && !view.self_test?.retrying && !due && !(unsure && dueUntil.current > 0) && !started);
   if (!report || !showing.current) return null;
 
   async function press() {
