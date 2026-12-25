@@ -237,6 +237,12 @@ def staged_mcp_servers(store, workspace_id):
         return {}
 
 
+# A connector whose every read needs a value: the platform cannot test its key by itself, and nothing waits for that
+KEY_CHECKED_BY_A_READ = ("Every read of this API needs a value, so the key's check is your first try_connector_read, once the key is "
+                         "entered, with an example value from the API's description or the client. Nothing waits for it. ")
+NO_READ = 'It has no read, so its key is first used by a real action; nothing waits for a check. '
+
+
 def _summary(name, draft, staged=None):
     spec = draft.get('spec') or {}
     tools = [tool.get('name') for tool in spec.get('tools', []) if isinstance(tool, dict)]
@@ -252,10 +258,7 @@ def _summary(name, draft, staged=None):
                  + ', '.join(refs) + '. The client enters the values there; never ask for them in the chat. ')
         test = (f'When they are entered, call test_connection on each ref: the platform calls {staged["probe"]} with '
                 'the stored key and records pass or fail. ' if staged['probe'] else
-                'This connector has no test of its key (none of its reads takes no argument), and Go live refuses an '
-                'agent whose key cannot be tested: propose it again with operations including a read that takes no '
-                'argument and name it as probe; if the API has none, tell the client plainly that this connection '
-                'cannot go live yet. ')
+                KEY_CHECKED_BY_A_READ if len(staged['tools']) > len(staged.get('writes') or ()) else NO_READ)
     else:
         cards, test = 'The API takes no key. ', ''
     result.update(module=staged['module'], tools=staged['tools'], refs=refs, probe=staged['probe'],

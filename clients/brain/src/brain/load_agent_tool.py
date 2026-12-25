@@ -303,9 +303,9 @@ def _connector_note(file, result, writes, runs=None):
         words += '. ' + writes_note(writes, runs or {}).rstrip('. ')
     if refs:
         words += ('. The client enters its key on one http card per ref, with exactly the refs ' + ', '.join(refs)
-                  + ' (record_connection_need kind http); test_connection checks it once they have')
-        if not result.get('probe'):
-            words += ', but none of its reads takes no argument, so it has no test of its key and cannot go live: name one as probe'
+                  + ' (record_connection_need kind http); '
+                  + ('test_connection checks it once they have' if result.get('probe') else
+                     'every read needs a value, so your first try_connector_read with an example value checks it, and nothing waits for it'))
     else:
         words += '. The API takes no key'
     words += '. A try refuses a draft with a connector (it reaches the network); run_exam checks the built agent.'

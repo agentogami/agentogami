@@ -2171,17 +2171,24 @@ class Deployer:
                 code, text = self._compose(version, *args, timeout=UP_TIMEOUT_S)
                 if code != 0:
                     raise Refused('the agent did not restart with its new credentials: ' + _tail(text))
+        from agentogami.adapters.http.recipe import KEY_NOT_CHECKED
+        unchecked = []
         for need in needs:
             if not need.test:
                 continue
             status, result = self.http('POST', f'{base}/api/credentials/{need.ref}/test'
                                                f'?expected_revision={revisions[need.ref]}'
                                                + ('&free_sql=true' if need.free_sql else ''), headers=auth)
+            if status == 200 and isinstance(result, dict) and result.get('error') == KEY_NOT_CHECKED and need.purpose == 'connector':
+                unchecked.append(need.ref)   # every read of its API needs a value: nothing could be sent, so nothing failed
+                continue
             if status != 200 or not isinstance(result, dict) or result.get('ok') is not True:
                 error = result.get('error') if isinstance(result, dict) else None
                 error = error if isinstance(error, str) and _ERROR.fullmatch(error) else str(status)
                 raise Refused(f'{need.label} did not pass its test on the served agent ({error})')
-        return ['credentials stored and tested: ' + ', '.join(need.ref for need in needs)] + (
+        tested = [need.ref for need in needs if need.ref not in unchecked]
+        return (['credentials stored and tested: ' + ', '.join(tested)] if tested or not unchecked else []) + (
+            ['credentials stored, checked by their first read: ' + ', '.join(unchecked)] if unchecked else []) + (
             ['marked as belonging only to this client: ' + ', '.join(need.ref for need in marks)] if marks else [])
 
     def _load_knowledge(self, version: Path, agent: dict) -> dict:

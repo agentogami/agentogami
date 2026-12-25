@@ -27,6 +27,10 @@ PROBE_UNSUPPORTED_HINT = ("No connector names this key with a test, so the platf
     "with exactly the ref it names. Otherwise do not ask the client to test it again: if they do not need it, they press "
     "Skip next to the source on the \"Sources you named\" card in Talk. A WooCommerce shop uses its own connector (propose_agent_ops "
     "add_capability woocommerce) instead.")
+# The key's connector has no read without a value, so test_connection sent nothing by itself (`sent: false`)
+READ_CHECKS_HINT = ("The key is saved but not checked, because this API has no read without a value: go on with the design, and your first "
+    "try_connector_read with an example value (from the API's description or the client) checks it; do not call the key wrong.")
+READ_CHECKED_HINT = "Nothing was sent now: this is what your last try_connector_read found, and the next one checks the key again."
 SSH_HINT = ("An ssh key has no test of its own: it is tested through the database that reaches its host. Test that database's "
             "card, not this one.")
 
@@ -120,6 +124,8 @@ async def test_connection(action, ctx):
         # The shop's secret has no test of its own: the platform tested the pair through its key, and this is that test.
         # Never the skip hint: the secret is used, and it resolves with its key.
         answer["note"] = f"{ref} is tested together with its key {shop[0]}: this result is the pair's test."
+    elif result.get("sent") is False:
+        answer["hint"] = READ_CHECKS_HINT if result.get("error") == "key_not_checked" else READ_CHECKED_HINT
     elif result.get("error") == "probe_unsupported":
         # P66: the platform has no test for this key, so the source can only be skipped by the client (Hermes file_tools.py
         # L104: a result carries a `hint`). The same words are in the tool's description, where they are not untrusted data.

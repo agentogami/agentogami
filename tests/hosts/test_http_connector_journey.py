@@ -171,13 +171,16 @@ def test_the_brain_connects_the_agent_to_the_clients_api_and_the_built_agent_rea
     run_async(scenario())
 
 
-def test_a_connector_whose_key_has_no_test_says_go_live_will_refuse_it():
-    """W7a review (3): a connector with refs and no probe (no read that takes no argument) cannot pass Go live's key test;
-    the result says so, so the brain can tell the client in plain words instead of finding out at Go live."""
+def test_a_connector_whose_every_read_needs_a_value_says_which_tool_checks_its_key():
+    """A connector with refs and no probe (no read that takes no argument) used to say that it cannot go live, which stopped the work
+    on an ordinary business API. Its key is checked by the first try with an example value, and the result says so."""
     from brain.connector_drafts import _summary
     draft = {'spec': {'base_url': 'https://api.shop.example/v1', 'tools': [{'name': 'get_order'}]}, 'warnings': []}
     staged = {'module': 'agentogami_conn_' + 'a' * 64, 'refs': ['shop_api_token'], 'tools': ['get_order'], 'probe': None}
     note = _summary('shop_api', draft, staged)['note']
-    assert 'Go live' in note and 'tell the client' in note and 'probe' in note
+    assert 'your first try_connector_read' in note and 'example value' in note and 'Nothing waits for it' in note
+    assert 'cannot go live' not in note and 'test_connection' not in note
+    only_writes = _summary('shop_api', draft, {**staged, 'writes': ['get_order']})['note']
+    assert 'It has no read' in only_writes and 'your first try_connector_read' not in only_writes
     tested = _summary('shop_api', draft, {**staged, 'probe': 'get_account'})['note']
     assert 'test_connection' in tested and 'refuse' not in tested

@@ -10,6 +10,11 @@ import { CredentialInvite } from './CredentialInvite';
 import { McpSignIn } from './McpSignIn';
 import '../chat/bidi.css';
 
+/** a saved key nothing could try yet: every read of its API needs a value, so nothing was sent and nothing failed. */
+const NOT_CHECKED = 'key_not_checked';
+/** what a check that was made and failed says: which of the two it was, the key or the address, when the host knows it. */
+const failedWords = (error: string | null): MessageKey => error === 'key_refused' ? 'credential.keyRefused'
+  : error === 'no_answer' || error === 'address_not_public' ? 'credential.addressNotReached' : 'credential.testFailed';
 const helperEntered = (row: { entered_by?: string | null }) => typeof row.entered_by === 'string' && row.entered_by.startsWith('helper:');
 
 /** Re-score 2026-12-02, item 5: the card speaks plainly (Save the key, Check it works, Not saved yet; no credential ref) in the person's
@@ -149,8 +154,9 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
         const result = await testCredential(need.ref, current!.revision, controller.signal);
         passed = result.ok === true;
         counted = typeof result.tables === 'number' ? result.tables : null;
-        if (alive.current && !controller.signal.aborted && !result.ok) setMessage(typeof result.message === 'string' && result.message.trim()
-          ? result.message : t('credential.testFailed'));
+        // a key nothing could try is no failure: the card's own line says so, from what it reads again below
+        if (alive.current && !controller.signal.aborted && !result.ok && result.error !== NOT_CHECKED) setMessage(
+          typeof result.message === 'string' && result.message.trim() ? result.message : t(failedWords(result.error)));
       } else {
         const result = await readCredentialMetadata(need.ref, current!.revision, controller.signal);
         if (result.untrusted !== true) throw new Error('Metadata unavailable');
@@ -225,7 +231,7 @@ function CurrentCredential({ need, extra }: { need: ConnectionNeed; extra: React
         disabled={busy || helperEntered(current)}
         onChange={event => void perform('dedicated', event.target.checked)} /> {t('credential.dedicated')}</label>
       <p>{t(helperEntered(current) ? 'credential.dedicatedHelper' : 'credential.dedicatedNote')}</p></>}
-    {!loading && current && matches && <p role="status">{t(!database ? 'key.saved'
+    {!loading && current && matches && <p role="status">{t(!database ? (current.last_test === NOT_CHECKED ? 'credential.notChecked' : 'key.saved')
       : current.verified_read_only_at ? 'credential.verified' : 'credential.unverified')}</p>}
     {!loading && !current && !error && <p>{t('key.notSaved')}</p>}
     {message && <p role="status">{message}</p>}

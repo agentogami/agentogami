@@ -82,6 +82,10 @@ class HelperEntered(GuardViolation):
     """The credential's value was entered by a helper's link, not by its owner: the owner does not mark it."""
 
 
+# What a read with an example value can say against a key or its address (adapters/http/recipe.key_error); a server's own fault says nothing
+_READ_FAILURES = frozenset({'key_refused', 'token_refused', 'no_answer', 'address_not_public'})
+
+
 def _success_proof(identity):
     """Private v1 receipt of the complete trusted probe, never plaintext or rows.
 
@@ -557,6 +561,44 @@ class CredentialService:
                 return probe.ref.secret
         return None
 
+    async def _checked_by_a_read(self, uow, actor, row, recipe):
+        """The key's test for a connector whose every read needs a value: there is no request the platform could send by itself, so
+        nothing is sent and the answer is what the last try of a read with an example found (`read_checked`), else that the key is
+        saved and not checked yet. A press on the card's button never takes that check back."""
+        from agentogami.adapters.http.recipe import KEY_NOT_CHECKED
+        if row['last_test'] == 'ok' and row['success_proof'] == _success_proof(['http-recipe', recipe.version]):
+            return {"ok": True, "error": None, "sent": False}
+        if row['last_test'] in _READ_FAILURES:
+            return {"ok": False, "error": row['last_test'], "sent": False}
+        if row['last_test'] != KEY_NOT_CHECKED:
+            await self._record_check(uow, actor, row, KEY_NOT_CHECKED, None)
+        return {"ok": False, "error": KEY_NOT_CHECKED, "sent": False}
+
+    async def _record_check(self, uow, actor, row, outcome, proof):
+        async def recheck():
+            await self._authorize(uow, actor)
+        uow.before_commit(recheck)
+        await rows.tested(uow, await rows.begin_probe(uow, row), tested_at=self._kernel.clock(), verified_at=None,
+                          outcome=outcome, success_proof=proof)
+
+    async def read_checked(self, actor, ref, *, revision, recipe, error):
+        """Records what a try of one read with an example value said about the key it was sent with (`recipe.key_error`: None, or
+        the kind of the failure): that read is the key's check when `recipe` has no read without a value. Only a decided answer is kept,
+        for exactly the revision that was tried; an address that does not answer today takes no earlier pass back."""
+        proof = _success_proof(['http-recipe', recipe.version])
+        if recipe.probe is not None or (error is not None and error not in _READ_FAILURES):
+            return
+        async with self._kernel.host.units(scope_of(actor)) as uow:
+            await self._authorize(uow, actor)
+            row = await rows.owned(uow, ref, actor, lock=True)
+            await self._authorize(uow, actor)
+            if row is None or row['kind'] != 'http' or row['revision'] != revision:
+                return
+            passed = row['last_test'] == 'ok' and row['success_proof'] == proof
+            if (passed and error in (None, 'no_answer', 'address_not_public')) or (error is not None and row['last_test'] == error):
+                return
+            await self._record_check(uow, actor, row, error or 'ok', None if error else proof)
+
     async def probe(self, actor, ref, *, expected_revision=None, free_sql=False):
         from agentogami.adapters.sql import MySQLDriver, PostgresDriver, SqlBinding, SqlHelper
         root = self._probe_root_of(actor, ref)
@@ -564,14 +606,19 @@ class CredentialService:
             # The key's revision is not the companion's, so the caller's `expected_revision` does not carry over; the probe
             # pins the exact revisions of both values itself.
             return await self.probe(actor, root)
+        from agentogami.hosts import http_recipes
+        # W7a: the connector recipe that names this key now (a file read, before any lock)
+        named = await asyncio.to_thread(http_recipes.recipe_for, getattr(getattr(self._kernel, 'client', None), 'root', None), actor, ref)
         async with self._kernel.host.units(scope_of(actor)) as uow:
             await self._authorize(uow, actor)
             row = await rows.owned(uow, ref, actor, lock=True)
             await self._authorize(uow, actor)
             if row is None or (expected_revision is not None and row["revision"] != expected_revision):
                 raise NotFound("no owned credential")
-            row = await rows.begin_probe(uow, row)
             http_probe = self._http_probes.get((actor.client_id, actor.tenant_id, actor.subject_id, ref))
+            if row["kind"] == "http" and http_probe is None and named is not None and named.probe is None:
+                return await self._checked_by_a_read(uow, actor, row, named)
+            row = await rows.begin_probe(uow, row)
             if row["kind"] == "http" and http_probe is not None:
                 # P82: this test is bound to the pair as it is stored NOW (a card entered after the app started is tested at
                 # its own revision); an entry that lands before the final check below still ends it as credential_changed.
@@ -585,9 +632,7 @@ class CredentialService:
             result = await probe_http(self, actor, row, http_probe)
         elif row["kind"] == "http":
             # W7a: a connector recipe the person owns that declares this key tests it with its probe
-            from agentogami.hosts import http_recipes
-            recipe = await asyncio.to_thread(http_recipes.recipe_for,
-                getattr(getattr(self._kernel, 'client', None), 'root', None), actor, ref)
+            recipe = named
             if recipe is not None:
                 result = await http_recipes.probe(self, actor, ref, recipe, client_factory=self._http_client_factory)
             else:

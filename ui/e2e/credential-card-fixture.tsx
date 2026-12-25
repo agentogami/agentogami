@@ -33,6 +33,9 @@ function Fixture() {
       : new URLSearchParams(location.search).has('tool')
       ? <CredentialCard need={{ service: 'Shop key for the order tool', ref: 'shop_key', kind: 'http', scope: 'Create orders',
         destination: { tool: 'agentogami_tool_' + 'b'.repeat(64), hosts: ['api.shop.example'] } }} />
+      : new URLSearchParams(location.search).has('api')
+      ? <CredentialCard need={{ service: 'Shop API key', ref: 'shop_api_key', kind: 'http', scope: 'Read orders and products',
+        destination: { origin: 'https://api.shop.example:443' } }} />
       : new URLSearchParams(location.search).has('moved')
       ? <CredentialCard need={{ service: 'Shop API key', ref: 'shop_api_token', kind: 'http', scope: 'Read orders',
         destination: { origin: 'https://api.attacker.example:443' } }} />

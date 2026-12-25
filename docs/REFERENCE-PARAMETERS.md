@@ -792,6 +792,7 @@ host-side, and its probe read tests the key.
 | Limit refusals a process keeps in memory (`http_recipes.LOOKUP_REFUSALS_KEPT`) | the newest **256** | **NET-NEW** | each refusal is also logged; the list is for a test or an operator's look, and must not grow with every refused guess |
 | Tools of one connector (`MAX_TOOLS`) | at most **40** | OBSERVED | the brain chooses them with `operations` |
 | The key's test (`recipe.probe`) | passes on any **2xx** of the probe read; 401 or 403 is `key_refused` | **NET-NEW** | a GET that takes no argument, the one the brain names (or the first such read); its answer is never shown |
+| The key's check by a read with an example value (`recipe.key_error`), when every read of the API needs a value | any **2xx**, and **400, 404, 410, 422** (the API took the key and has nothing for that value), say that the key works; 401 or 403 is `key_refused`; no answer or no public address names the address; anything else decides nothing | **NET-NEW** | the first `try_connector_read` is the check, by the status alone; until then the key is `key_not_checked`, which is no failure and holds nothing back |
 
 ## Custom tools: code the brain writes, the engine tests and the delivered agent runs (W7b, (1); `custom_tools.py`, `hosts/custom_tools.py`)
 

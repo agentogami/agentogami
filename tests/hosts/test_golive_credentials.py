@@ -809,6 +809,26 @@ def test_a_connector_agent_goes_live_with_its_key_in_its_own_vault_tested_by_its
     assert not any(again.docker.step(call) == 'restart' for call in again.docker.calls)
 
 
+@pytest.mark.parametrize('error, status', [('key_not_checked', 'live'), ('key_refused', 'failed'), ('probe_unsupported', 'failed')])
+def test_a_connector_key_with_nothing_to_try_goes_live_and_a_refused_one_does_not(tmp_path, error, status):
+    """Every read of its API needs a value, so the served agent sends nothing for the test: that is no failed test."""
+    module, source, declaration = connector()
+    vault = Vault(None, test={'crm_token': {'ok': False, 'error': error}})
+    deployer = deployer_with(tmp_path, vault=vault, reach=[{'host': 'api.example-client.test', 'network': 'clientnet'}])
+    serve(deployer, connector_zip(module, source, declaration), values={'crm_token': API_KEY})
+    deployer.tick()
+    assert state(deployer).status == status, state(deployer).reason
+    assert status == 'live' or error in state(deployer).reason
+
+
+def test_only_a_connectors_key_may_be_stored_without_a_test(tmp_path):
+    vault = Vault(None, test={'woo-key': {'ok': False, 'error': 'key_not_checked'}})
+    deployer = deployer_with(tmp_path, vault=vault)
+    serve(deployer, credentialed_zip())
+    deployer.tick()
+    assert state(deployer).status == 'failed' and 'did not pass its test on the served agent (key_not_checked)' in state(deployer).reason
+
+
 def test_a_connector_whose_api_is_not_on_the_reach_list_is_refused_by_name(tmp_path):
     module, source, declaration = connector()
     deployer = deployer_with(tmp_path, reach=REACH)
