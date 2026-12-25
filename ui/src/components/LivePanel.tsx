@@ -43,11 +43,12 @@ const MOVING = new Set(['starting', 'waiting', 'stopping']);
 const UNPUBLISHED: Partial<Record<PublicChat, MessageKey>> = { restart_needed: 'agent.where.publicRestart', off: 'agent.where.publicOff',
   internal: 'agent.where.publicInternal' };
 
-/** The view as it reads while a new attempt's own view is not in yet: without the previous attempt's failure (store/liveAttempt). */
+/** The view as it reads while a new attempt's own view is not in yet: without how the previous attempt ended, failed or stopped
+ * (store/liveAttempt). */
 function withoutLastFailure(view: LiveView): LiveView {
   const cleared = { reason: null, failure_reason: null, refusal_code: null, refusal_cause: null };
   const refresh = view.refresh === 'reverted' || view.refresh === 'mixed' ? 'running' as const : view.refresh;
-  if (view.status === 'failed') return { ...view, ...cleared, refresh, status: 'starting', step: null, can_start: false };
+  if (view.status === 'failed' || view.status === 'stopped') return { ...view, ...cleared, refresh, status: 'starting', step: null, can_start: false };
   return view.status === 'live' && (view.reason || refresh !== view.refresh) ? { ...view, ...cleared, refresh } : view;
 }
 

@@ -877,7 +877,7 @@
   "conversations.rating.filter.up": "إبهام لأعلى",
   "conversations.unsure.filter": "كان الوكيل غير متأكد (تقديره هو)",
   "conversations.chooseText": "يذكر كل صف ما حدث. افتح واحدًا لتقرأه ولتعلّم الوكيل إجابة أفضل.",
-  "conversations.outcome.solved": "حلّها الوكيل",
+  "conversations.outcome.solved": "أجاب الوكيل",
   "conversations.outcome.unhappy": "غير راضٍ",
   "conversations.outcome.handed_off": "حُوّلت إلى فريقك",
   "conversations.outcome.not_picked_up": "حُوّلت إلى فريقك، ولم يُجَب في الوقت المناسب",

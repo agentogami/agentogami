@@ -722,6 +722,10 @@ for (const [name, language, width] of [['en-1440', 'en', 1440], ['fa-1280', 'fa'
     await expect(calls.nth(3)).toContainText(fa ? 'در انتظار تأیید' : 'Waiting for approval');
     await expect(calls.nth(2)).toContainText(fa ? 'اجرا نشد' : 'Did not run');
     await expect(calls.nth(1)).toContainText(fa ? 'ناموفق' : 'Failed');
+    // why it failed or did not run is read before anything is opened
+    await expect(calls.nth(1)).toContainText(fa ? 'سیستم با وضعیت ۴۰۱ پاسخ داد' : 'The system answered with status 401');
+    await expect(calls.nth(2)).toContainText(fa ? 'دلیل: You are not allowed' : 'Why: You are not allowed to use this tool.');
+    if (SHOTS) { await page.waitForTimeout(1500); await pane.locator('.answer-trace').screenshot({ path: `${SHOTS}/how-it-answered-steps-${name}.png` }); }   // the steps unfold first
     // a step opens to the request as the connector sent it, and to what came back as quoted characters
     for (const at of [0, 1, 2, 3]) {
       const button = calls.nth(at).getByRole('button');
@@ -857,7 +861,7 @@ test(' the detail never says "handed to a person" for a chat the records say was
   await page.goto(url);
   await rowOf(page, 'Are you open on Sunday').click();
   const pane = detailPane(page);
-  await expect(rowOf(page, 'Are you open on Sunday')).toContainText('Solved by the agent');
+  await expect(rowOf(page, 'Are you open on Sunday')).toContainText('Answered by the agent');
   await expect(pane).toContainText('confidence high · customer seemed neutral');
   await expect(pane).not.toContainText('handed to a person');
   await rowOf(page, 'I want a person').click();
@@ -1060,7 +1064,7 @@ test(' the strip in Persian, and an agent that is not live shows no strip', asyn
   await expect(region.getByText('۵۲٪', { exact: true })).toBeVisible(SLOW);                           // Persian digits
   await expect(region.getByText('حدس خود دستیار: ۶', { exact: true })).toBeVisible();
   const persianRow = page.getByRole('list', { name: 'گفتگوهای کاربران', exact: true }).getByRole('button').first();
-  await expect(persianRow).toContainText('دستیار حل کرد');
+  await expect(persianRow).toContainText('دستیار پاسخ داد');
   await expect(persianRow).toContainText('حدس دستیار: راضی');
   if (SHOT_DIR) await page.screenshot({ path: `${SHOT_DIR}/inbox-fa-1280.png`, fullPage: true });
   mode = 'off';
@@ -1105,7 +1109,7 @@ test(' a row says what happened in one line: the outcome from records, unhappy b
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto(url);
   const line = (text: string) => rowOf(page, text).locator('.conversations-summary');
-  await expect(line('When are you open?')).toContainText('Solved by the agent');
+  await expect(line('When are you open?')).toContainText('Answered by the agent');
   await expect(line('When are you open?')).toContainText("Agent's guess: unhappy");                  // a guess never makes it unhappy
   await expect(rowOf(page, 'When are you open?')).toHaveAttribute('data-tone', 'success');
   await expect(line('Do you ship?')).toContainText('Unhappy');                                         // what people did comes first

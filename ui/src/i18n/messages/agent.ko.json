@@ -835,7 +835,7 @@
   "conversations.rating.filter.up": "엄지 위",
   "conversations.unsure.filter": "에이전트가 확신하지 못함(자체 추정)",
   "conversations.chooseText": "각 행에 무슨 일이 있었는지 나와 있습니다. 열어서 읽고 에이전트에게 더 나은 답변을 가르칠 수 있습니다.",
-  "conversations.outcome.solved": "에이전트가 해결함",
+  "conversations.outcome.solved": "에이전트가 답변함",
   "conversations.outcome.unhappy": "불만족",
   "conversations.outcome.handed_off": "내 팀에 인계됨",
   "conversations.outcome.not_picked_up": "내 팀에 인계되었으나 제때 답변하지 못함",

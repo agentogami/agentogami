@@ -333,12 +333,17 @@ async def fresh_brain_mode(units, principal, workspace_id, session_id):
         return modes[0]
 
 
-async def check_workspace_history(uow, principal, session_id, run_id, workspace):
+async def check_workspace_history(uow, principal, session_id, run_id, workspace, *, reads=None):
     """Before supersede/admission, validate precisely the contributing runs.
 
     reference stored_content_service.py:get_owned L530-550: every
     ownership coordinate participates. The conversation lock serializes starts.
+
+    Verifying one run closes over every root of its session, so verifying each run on its own read the whole conversation
+    once per turn (24 turns: 1,703 statements, now 4). The runs of this one call share one memo of the immutable admission
+    rows, as `associated_workspace_runs` does; a read-only caller may pass its own (`reads`). Every check still runs.
     """
+    reads = {} if reads is None else reads
     runs, messages = tables.runs, tables.messages
     ids = (await uow.session.execute(select(runs.c.run_id).where(
         *in_scope(runs, uow.scope), runs.c.session_id == session_id, runs.c.run_id != run_id,
@@ -346,13 +351,15 @@ async def check_workspace_history(uow, principal, session_id, run_id, workspace)
         exists(select(messages.c.idx).where(messages.c.run_id == runs.c.run_id,
             *in_scope(messages, uow.scope))),
     ))).scalars().all()
+    if ids:
+        await prime_reads(uow, reads, {session_id})
     for previous_id in ids:
-        previous = await uow.runs.get(previous_id)
+        previous = reads.get(("run", previous_id)) or await uow.runs.get(previous_id)
         from agentogami.kernel.runtime.compatibility import require_contract_origin
         require_contract_origin(previous.contracts_version)
         if (previous.principal.subject_id, previous.principal.kind) != (principal.subject_id, principal.kind):
             raise NotFound("no owned workspace history")
-        if await verified_workspace(uow, previous) != workspace:
+        if await verified_workspace(uow, previous, reads=reads) != workspace:
             raise GuardViolation("workspace contributing history has another attribution")
 
 
@@ -531,7 +538,7 @@ async def read_workspace_transcript(units, actor, workspace_id, *, subject_id=No
         if any(left[0].created_at == right[0].created_at for left, right in zip(associated, associated[1:])):
             raise GuardViolation("workspace run order is ambiguous")
         latest, binding = associated[-1]
-        await check_workspace_history(uow, latest.principal, latest.session_id, latest.run_id, binding)
+        await check_workspace_history(uow, latest.principal, latest.session_id, latest.run_id, binding, reads=reads)
         visible = []
         for run, _binding in associated:
             if run.session_id != latest.session_id:
