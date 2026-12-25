@@ -184,6 +184,7 @@
   "quality.failures.noneGraded": "채점된 모든 질문이 통과했습니다.",
   "quality.failures.noneJudged": "채점된 질문이 없어 통과하거나 실패한 질문도 없습니다.",
   "quality.earlierVersion": "이 결과는 현재 버전이 아닌 이전 버전의 것입니다.",
+  "quality.testBefore": "새 자체 테스트가 실행 중입니다. 이것은 이전 테스트의 결과입니다.",
   "quality.result.failed": "통과 못 함",
   "quality.result.indeterminate": "판단 불가",
   "quality.result.invalid": "테스트 문제",

@@ -2,6 +2,7 @@ import { viewStorageKey } from '../src/store/viewKey';
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { nextOf } from './next-fixture';
 import type { QualityFailure, QualityReport, QualityTotals, QualityView } from '../src/api/generated';
 
 const wid = 'ws_123456789abc';
@@ -1331,3 +1332,50 @@ test('the page never says that nothing broke, or only "met", beside a question t
   await expect(page.locator('details.quality-detail')).toContainText('1 question that passed before did not pass now. It is marked “Passed before”.');
   await expect(page.locator('details.quality-detail')).not.toContainText('Nothing that passed before broke');
 });
+
+// While a newer self-test ran, the page showed the result of the one before it without a word.
+for (const lang of ['en', 'fa'] as const) {
+  test(`while a self-test runs the page says that the result on it is the test before's (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    let running = true, evaluation = 'eval-1';
+    await rerunHost(page, { running: () => running });
+    const card = () => ({ ...reviewCard(running ? { done: 3, total: 42 } : null), spec: { client_id: 'c1', name: 'Returns helper', version: 'v2', spec_hash: 'v2' }, test: { state: running ? 'running' : 'issues', passed: null, of: null } });
+    await page.route('**/api/workspaces/*/quality', route => route.fulfill({ json: view({ evaluation_id: evaluation }) }));
+    await page.route(url => url.pathname.endsWith(`/${wid}/next`), route => route.fulfill({ json: nextOf(wid, { review: card(), version: 2 }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const line = page.getByText(lang === 'en' ? 'A new self-test is running. These are the results of the test before it.'
+      : 'یک خودآزمایی تازه در حال اجراست. این‌ها نتیجه‌های آزمایش قبلی است.', { exact: true });
+    await expect(line).toBeVisible();
+    const report = page.getByRole('region', { name: 'Latest report card', exact: true });
+    expect(await line.evaluate((node, other) => Boolean(node.compareDocumentPosition(other!) & Node.DOCUMENT_POSITION_FOLLOWING), await report.elementHandle())).toBe(true);
+    await picture(page, `result-before-${lang}`);
+    // the new result is read a moment before the header's read says that the test is over: it is not called the test before's
+    evaluation = 'eval-2';
+    await page.getByRole('button', { name: lang === 'en' ? 'Refresh' : 'تازه‌سازی', exact: true }).click();
+    await expect(line).toHaveCount(0);
+    running = false;
+    await expect(line).toHaveCount(0);
+  });
+}
+
+// "Things to improve" stood directly above requests that were all met. It heads what was not met, and nothing else.
+for (const lang of ['en', 'fa'] as const) {
+  test(`"Things to improve" stands only over something that was not met (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const met = ['Do you deliver?', 'Are you open on Sunday?', 'What does it cost?'].map(name => ({ id: 'case-' + name, name, sentence: name, met: true, graded: true }));
+    const fact = (outcome: 'missed' | 'undecided') => [{ id: 'case-fact', name: 'Where are you?', quote: null, reason: 'r', outcome }];
+    let grounding = fact('undecided');
+    await fixture(page, () => ({ status: 200, json: view({ client_request_tests: met, client_requests: [], grounding } as unknown as Partial<QualityReport>) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+    const heading = card.getByText(lang === 'en' ? 'Things to improve' : 'چیزهایی برای بهتر شدن', { exact: true });
+    await expect(card.getByRole('list', { name: 'Tests written from your own words' }).getByRole('listitem')).toHaveCount(3);
+    await expect(heading).toHaveCount(0);   // the check could not settle one answer: nothing was found against the agent
+    grounding = fact('missed');
+    await page.reload();
+    await expect(heading).toBeVisible();
+    // what was not met comes first under the heading, the requests that were met after it
+    await expect(card.locator('.quality-badges + *')).toHaveClass(/quality-grounding/);
+    await picture(page, `things-to-improve-${lang}`);
+  });
+}

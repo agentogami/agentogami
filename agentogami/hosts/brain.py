@@ -665,7 +665,8 @@ async def _earlier_build(kernel, products, principal, wid):
 
 def _earlier_report(reports, ref):
     """P50: the newest completed report pinned to a build other than `ref`, as {evaluation_id, passed, failed, of}, or None. An
-    incomplete report is not a result (its figures come from a run that did not finish), so it is never shown here."""
+    incomplete report is not a result (its figures come from a run that did not finish), so it is never shown here. With
+    `could_not_run` when there is one."""
     earlier = []
     for row in reports:
         pinned = (row.report.get('pins') or {}).get('agent_spec_ref')
@@ -675,7 +676,7 @@ def _earlier_report(reports, ref):
         return None
     _, row = max(earlier, key=lambda item: (item[0], item[1].evaluation_id))
     totals = _case_buckets(row.report.get('cases') or ())
-    return {'evaluation_id': row.evaluation_id, 'passed': totals['passed'], 'failed': totals['failed'], 'of': totals['of']}
+    return {'evaluation_id': row.evaluation_id, **{key: totals[key] for key in ('passed', 'failed', 'of', 'could_not_run') if key in totals}}
 
 
 def _case_buckets(cases):

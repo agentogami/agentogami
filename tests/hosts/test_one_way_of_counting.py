@@ -1,5 +1,5 @@
 """One self-test, one pair of numbers: what the page shows (passed of graded, and how many were not graded) is what every fact given to the
-Brain says, so its own message cannot say "9 of 12" beside a page that says "9 of 10 graded tests passed · 2 not graded"."""
+Brain says, so its own message cannot say "9 of 12" beside a page that says "9 of 10 graded passed · 2 not graded"."""
 import re
 from types import SimpleNamespace as Row
 
@@ -7,7 +7,7 @@ from brain.graded import graded, said
 from clients.brain.test_project_record import BUILD, REPORT, _part
 
 CASES = ([{'result': 'passed'}] * 9 + [{'result': 'failed'}] + [{'result': 'indeterminate'}] * 2)
-SAID = '9 of 10 graded tests passed'
+SAID = '9 of 10 graded passed'
 OTHER = re.compile(r'9 of 12|passed 9|passed, 1 failed, 2 undecided|12 (?:self-test )?cases')
 
 
@@ -18,8 +18,12 @@ def one(text):
 def test_the_rule_is_the_pages():
     assert graded({'passed': 9, 'failed': 1, 'of': 12}) == (9, 10, 2) and graded({'passed': 9, 'of': 12}) == (9, 12, 0)
     assert said({'passed': 9, 'failed': 3, 'of': 12}) == '9 of 12 passed'
-    assert said({'passed': 9, 'failed': 1, 'undecided': 2, 'of': 12}, failed=True) == f'{SAID}, 1 failed, 2 not graded (undecided 2)'
-    assert said({'passed': 0, 'failed': 0, 'no_result': 3, 'of': 3}, failed=True) == 'no test was graded, 3 not graded (no result 3)'
+    assert said({'passed': 9, 'failed': 1, 'undecided': 2, 'of': 12}, failed=True) == f'{SAID}, 1 failed · 2 not graded (undecided 2)'
+    assert said({'passed': 0, 'failed': 0, 'no_result': 3, 'of': 3}, failed=True) == 'no test was graded · 3 not graded (no result 3)'
+    # what the page says of a question the test could not run, and the two rests apart: 13 + 2 + 9 = 24
+    assert said({'passed': 13, 'failed': 0, 'invalid': 9, 'could_not_run': 9, 'of': 22}) == '13 of 13 graded passed · 9 could not run'
+    assert said({'passed': 13, 'failed': 0, 'undecided': 1, 'invalid': 10, 'could_not_run': 9, 'of': 24}) == \
+        '13 of 13 graded passed · 2 not graded (undecided 1, test problem 1) · 9 could not run'
 
 
 def test_every_fact_of_the_same_self_test_says_the_same_numbers():
@@ -52,7 +56,7 @@ def test_the_read_of_a_self_test_gives_the_sentence_beside_its_counts():
     one(read['result'])
     assert read['totals'] == {'passed': 9, 'graded': 10, 'failed': 1, 'not_graded': 2}, 'one pair to say, nothing to add up'
     assert _in_words(None) is None and 'result' not in _in_words({'evaluation_id': 'ev-1', 'phase': 'running'})
-    assert _in_words({'evaluation_id': 'e', 'passed': 9, 'failed': 1, 'of': 12})['result'] == f'{SAID}, 1 failed, 2 not graded'
+    assert _in_words({'evaluation_id': 'e', 'passed': 9, 'failed': 1, 'of': 12})['result'] == f'{SAID}, 1 failed · 2 not graded'
 
 
 WAITED = {'name': 'Please delete sample task 12.', 'result': 'indeterminate', 'incomplete': True, 'evidence': [
@@ -76,7 +80,7 @@ def test_a_question_that_waits_for_the_clients_confirmation_is_said_as_expected_
             'expected, and no fault of the agent')
     for text in (render_phase_block(evaluate(full()), evaluation=evaluation),
                  render_facts_block(evaluate(full()), committed=(1, 'a' * 64), evaluation=evaluation), _in_words(evaluation)['result']):
-        assert '11 of 12 graded tests passed, 1 failed, 1 not graded' in text and said in text, text
+        assert '11 of 12 graded passed, 1 failed · 1 not graded' in text and said in text, text
         assert 'cannot pass until' not in text and 'again from the Test report' not in text, text
     [_, entry] = failed_cases(cases)
     assert entry['result'] == 'waits_for_client' and entry['why'][0]['reason'] == WAITED['evidence'][0], entry
@@ -104,11 +108,11 @@ def test_a_question_the_test_data_cannot_answer_is_said_as_no_fault_of_the_agent
     assert no_data_cases([closed]) == 0 and no_data_cases([{**NO_DATA, 'could_not_run': None, 'result': 'failed'}]) == 0
     evaluation = {'evaluation_id': 'ev-1', 'phase': 'completed', 'totals': _case_buckets(cases), 'not_passing': [], 'no_data_cases': 1,
                   'go_live': {'met': False, 'missed': ['untested']}}
-    why = ("1 not graded because the self-test's data does not hold what the question asks the client's system for: no fault of the "
+    why = ("1 could not run because the self-test's data does not hold what the question asks the client's system for: no fault of the "
            'agent, and nothing in it to repair')
     for text in (render_phase_block(evaluate(full()), evaluation=evaluation),
                  render_facts_block(evaluate(full()), committed=(1, 'a' * 64), evaluation=evaluation)):
-        assert '9 of 10 graded tests passed, 1 failed, 1 not graded' in text and why in text, text
+        assert '9 of 10 graded passed, 1 failed · 1 could not run' in text and 'not graded' not in text and why in text, text
         assert 'untested missed' not in text and 'every question could be tried missed' in text, text
     assert why in _in_words(evaluation)['result']
     [_, entry] = failed_cases(cases)
@@ -125,9 +129,35 @@ def test_a_question_that_could_not_run_is_said_in_the_tests_pages_words_in_the_p
     facts, _, _ = assemble(_part(), [BUILD], [{**REPORT, 'report': {**REPORT['report'], 'cases': cases}}])
     text = next(fact.text for fact in facts.timeline if fact.kind == 'selftest')
     for line in (facts.self_test, text):
-        assert '3 not graded (could not run 2, test problem 1)' in line and 'invalid' not in line, line
+        assert '9 of 9 graded passed · 1 not graded (test problem 1) · 2 could not run' in line and 'invalid' not in line, line
     # the ones the test data cannot answer keep their own sentence, and are never counted twice
     from agentogami.hosts.brain import _case_buckets
     both = _case_buckets([{'result': 'passed'}, NO_DATA, lost])
-    assert said(both, no_data=1).startswith('1 of 1 graded tests passed, 2 not graded (test problem 1); 1 of them because'), \
+    assert said(both, no_data=1).startswith('1 of 1 graded passed · 1 not graded (test problem 1) · 1 could not run because'), \
         said(both, no_data=1)
+
+
+def test_every_count_given_to_the_brain_says_could_not_run_and_never_not_graded_of_it():
+    """The project record said "13 of 13 graded tests passed, 9 not graded (could not run 9)" and the Brain then wrote that nine checks
+    could not be graded, beside a page that says "9 could not run"."""
+    from agentogami.hosts.brain import _case_buckets, _earlier_report
+    from agentogami.hosts.brain_home import _in_words
+    from agentogami.hosts.project_record import assemble
+    from agentogami.hosts.quality_unchanged import _counts, refusal_text
+    from brain.phases import evaluate, render_facts_block, render_phase_block
+    from brain.project_files import SelfTest, render_tests
+    from tests.hosts.test_brain_phases import full
+    unrun = {**NO_DATA, 'evidence': ['the platform could not run this case: the mark is gone; this says nothing about your agent']}
+    cases = [{'result': 'passed'}] * 13 + [unrun] * 9
+    totals, words = _case_buckets(cases), '13 of 13 graded passed'
+    evaluation = {'evaluation_id': 'ev-1', 'phase': 'completed', 'totals': totals, 'not_passing': []}
+    earlier = _earlier_report([Row(evaluation_id='7c34c6d3', phase='completed', report={
+        'completed_at': '2026-10-20T01:35:10+00:00', 'pins': {'agent_spec_ref': {'version': 'b1'}}, 'cases': cases})], {'version': 'b2'})
+    test = SelfTest(evaluation_id='ev-1', at='2026-10-20T01:35:10+00:00', tested='build v1', finished=True, totals=totals, not_passing=())
+    facts, _, _ = assemble(_part(), [BUILD], [{**REPORT, 'report': {**REPORT['report'], 'cases': cases}}])
+    read = _in_words(evaluation)
+    assert read['totals'] == {'passed': 13, 'graded': 13, 'failed': 0, 'not_graded': 0, 'could_not_run': 9}
+    for text in (render_phase_block(evaluate(full()), evaluation=evaluation), render_facts_block(evaluate(full()), committed=(1, 'a' * 64),
+                 evaluation=evaluation), render_phase_block(evaluate(full()), earlier=earlier), render_tests(test, test), facts.self_test,
+                 read['result'], refusal_text({'evaluation_id': 'ev-1', **_counts(totals)})):
+        assert words in text and '· 9 could not run' in text and 'not graded' not in text, text

@@ -244,7 +244,10 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   const answered = useAttemptStore(state => state.answered[workspaceId]);
   const read = answered !== undefined && next.data?.live && ENDED.has(next.data.live.status) && next.dataUpdatedAt < answered
     ? { ...next.data, live: { ...next.data.live, status: 'starting', can_start: false } } : next.data;
-  return factsOf(read, {
+  // the person's Stop: said from the click, and until this read has caught up with the live view the click was answered with
+  const stop = useAttemptStore(state => state.stopping[workspaceId]);
+  const over = live.data && ((stop !== undefined && live.dataUpdatedAt < stop) || live.dataUpdatedAt > next.dataUpdatedAt) && (live.data.status === 'stopping' || live.data.status === 'stopped') ? live.data : null;
+  return factsOf(over && read?.live ? { ...read, live: { ...read.live, status: over.status, can_start: over.can_start, still_serving: null } } : read, {
     // Only a real refusal says "sign in" (the host refusing the read): a first visit with no token whose reads the host still serves is
     // not signed out for the strip (release gate 2026-10-29: the host is the authority).
     signedIn: !isAuthFailure(next.error),

@@ -159,7 +159,7 @@ def test_a_case_whose_rerun_times_out_again_is_incomplete_by_name_and_the_status
             totals = facts['totals']
             assert (totals['passed'], totals['no_result']) == (1, 1) and totals['of'] == len(cases), facts
             assert sum(value for key, value in totals.items() if key != 'of') == totals['of'], 'disjoint buckets'
-            assert '; asked: ' in line and ' finished; 1 of 1 graded tests passed, 0 failed, ' in line and (' (1 had no result because the model request failed in transport twice).') in line, line
+            assert '; asked: ' in line and ' finished; 1 of 1 graded passed, 0 failed · ' in line and (' (1 had no result because the model request failed in transport twice).') in line, line
             # The Tests page after it: this version WAS tested on the current questions, so it never says otherwise nor offers the
             # first test; a report with a question left ungraded is only no full result to improve from
             state = await api.get(f'/api/workspaces/{wid}/improvement', headers=_headers())

@@ -628,6 +628,39 @@ def test_the_card_counts_the_open_self_test_of_this_build_from_its_journal(state
     state_db.run(scenario)
 
 
+def test_a_self_test_that_ends_while_the_card_is_read_is_never_called_not_tested(state_db, owned, monkeypatch):
+    """The card reads the report first and, some reads later, which tests are open. A test that ended in between was in neither: the
+    page said "not tested yet" and offered a first test beside the notice of the finished one, until the next read."""
+    from agentogami.capabilities.quality import evaluation_rows as rows
+    from tests.capabilities.test_quality_evaluation_journal import finish_first, first_running, run_case
+    from tests.capabilities.test_quality_report_rollup import JobRig
+    products, store, wid, alice = owned
+    committed(monkeypatch, store, wid, V1)
+
+    async def scenario(engine):
+        rig = JobRig(pins_of(wid), V1)
+        job, first = await first_running(engine, rig)
+        await finish_first(engine, rig, job, first)
+        for index in range(1, len(rig.claim.schedule)):
+            await run_case(engine, rig, job, index)
+        ended = []
+
+        class EndsMeanwhile(Facts):
+            async def learn(self, actor, wid):   # read between the report and the open tests
+                if not ended:
+                    async with engine.begin() as conn:
+                        ended.append(await rows.complete(conn, job, manifest=rig.manifest, cases=rig.cases, currency='USD',
+                                                         incomplete_reason=None))
+                return self._learn
+
+        flow = flow_of(engine, products, alice, EndsMeanwhile())
+        card = await flow.review(alice, wid)
+        assert ended and card.test.state == 'passed' and card.self_test is None, card.test
+        assert card.gates is not None and next(each for each in card.phases if each.phase == 'self_test').status == 'passed'
+        assert (await flow.review(alice, wid)).test.state == 'passed'
+    state_db.run(scenario)
+
+
 def test_a_self_test_the_scanner_gave_up_on_shows_no_progress(state_db, owned, monkeypatch):
     """Review of ca53df5b/cc7e1835 (MAJOR): a job the scanner stopped retrying (P13 given_up) stays `running` in the table
     until the process restarts, but nothing drives it, so a count on the card would move for ever. The eval_run admission
@@ -644,6 +677,31 @@ def test_a_self_test_the_scanner_gave_up_on_shows_no_progress(state_db, owned, m
         assert (await flow.review(alice, wid)).self_test is not None          # driven: the count shows
         flow.evaluation.given_up = lambda: frozenset({job.evaluation_id})     # the scanner gave up on it
         assert (await flow.review(alice, wid)).self_test is None
+    state_db.run(scenario)
+
+
+def test_a_test_nothing_drives_any_more_never_hides_the_result_of_the_test_before_it(state_db, owned, monkeypatch):
+    """A second test of the same version that the scanner gave up on has no report and never will: the version's finished test stays its
+    result. The card said "not tested yet" of a version that had passed."""
+    from tests.capabilities.test_quality_evaluation_journal import first_running
+    from tests.capabilities.test_quality_report_rollup import JobRig
+    products, store, wid, alice = owned
+    committed(monkeypatch, store, wid, V1)
+
+    async def scenario(engine):
+        _, before, _ = await evaluate(engine, pins_of(wid), V1)
+        job, _ = await first_running(engine, JobRig(pins_of(wid), V1))
+        # (these fixtures write no admitting operation: the newer test is put first here, as its admission orders it)
+        real = designer_module.latest_evaluation_id
+        async def newest_job(units, actor, workspace, spec_ref, given_up=frozenset()):
+            return job.evaluation_id if job.evaluation_id not in given_up else await real(units, actor, workspace, spec_ref, given_up)
+        monkeypatch.setattr(designer_module, 'latest_evaluation_id', newest_job)
+        flow = flow_of(engine, products, alice)
+        assert (await flow.review(alice, wid)).test.state == 'running'
+        flow.evaluation.given_up = lambda: frozenset({job.evaluation_id})
+        card = await flow.review(alice, wid)
+        assert card.test.state == 'passed' and card.gates.evaluation_id == before.evaluation_id and card.self_test is None
+        assert await real(flow.units, alice, wid, V1, frozenset({job.evaluation_id, before.evaluation_id})) == before.evaluation_id
     state_db.run(scenario)
 
 

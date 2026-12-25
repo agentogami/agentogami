@@ -62,6 +62,8 @@ export function useLiveView(workspaceId: string, enabled = true) {
     // or Start click until its own view is in; otherwise once.
     refetchInterval: current => ((current.state.data && MOVING.has(current.state.data.status))
       || (Number.isFinite(answered) && current.state.dataUpdatedAt < answered) ? 3000 : false) });
+  const stop = useAttemptStore(state => state.stopping[workspaceId]);
+  if (stop !== undefined && query.data && query.dataUpdatedAt < stop) return { ...query, data: { ...query.data, status: 'stopping' as const, refresh: null } };
   return answered !== undefined && query.data && query.dataUpdatedAt < answered ? { ...query, data: withoutLastFailure(query.data) } : query;
 }
 
@@ -286,6 +288,7 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
           : unpublished ? <p>{unpublished}</p>
           : view && answering && view.public_link === 'off' ? <p>{t('live.public.widgetOff')}</p>
           : view?.status === 'stopped' ? <p>{t('use.widget.stopped')}</p>
+          : view && MOVING.has(view.status) ? <p>{t(`live.status.${view.status}` as MessageKey)}</p>
           : <><p>{t('agent.where.widgetNone')}</p>
             {onAsk && <div className="spec-review-actions"><Button onClick={() => onAsk(t('agent.where.widgetRequest'))}>{t('agent.where.widgetAsk')}</Button></div>}</>}
         {/* shown while live, and after a failed Start (so a list that failed can be changed or cleared); hidden while it starts. */}

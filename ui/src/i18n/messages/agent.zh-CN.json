@@ -184,6 +184,7 @@
   "quality.failures.noneGraded": "每个已评分的问题都通过了。",
   "quality.failures.noneJudged": "没有问题被评分，所以没有通过也没有失败。",
   "quality.earlierVersion": "这些结果来自早期版本，不是当前版本。",
+  "quality.testBefore": "新的自测正在运行。以下是上一次测试的结果。",
   "quality.result.failed": "未通过",
   "quality.result.indeterminate": "无法判断",
   "quality.result.invalid": "测试问题",

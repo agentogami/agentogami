@@ -736,7 +736,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           saidTexts={history.data?.messages.filter(message => message.who === 'you' && message.id.startsWith(`${runId}:`)).map(message => message.text) ?? []}
           onCommitted={event => { if (event.build) setAcknowledged(old => old.run !== runId || old.before === null
             || old.events.some(item => item.approvalId === event.approvalId) ? old : { ...old, events: [...old.events, event] }); }} />}
-        <SelfTestProgress workspaceId={workspaceId} />
+        <SelfTestProgress workspaceId={workspaceId} finished={(history.data?.messages ?? []).flatMap(message => message.record?.kind === 'self_test' && message.id.startsWith('record:eval:') ? [message.id.slice('record:eval:'.length)] : [])} />
         {/* On mobile/tablet (<1024px) or when the desktop Origami Sheet is manually folded, cards stay inline so nothing is unreachable. */}
         {!sheetOpen && <>
           <DraftCard workspaceId={workspaceId} ready={handOffWait === 'ready' && !error} onAsk={async request => { await handOff(request); }} />

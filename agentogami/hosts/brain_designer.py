@@ -307,6 +307,8 @@ class SelfTestRun(_View):
     total: int
     # every question was asked: what is left is the checking of the answers, also while `done` still stands below `total`
     checking: bool = False
+    # which test this is: the page stops saying it once this test's own result is in the conversation
+    evaluation_id: str | None = None
 
 
 class ReviewCard(_View):
@@ -447,8 +449,9 @@ def first_draft(facts: LearnFacts, *, built: bool) -> DraftOffer | None:
                   'Questions about anything outside the pages read may be answered wrongly'])
 
 
-async def latest_evaluation_id(units, actor, wid, spec_ref):
-    """The newest evaluation job of this workspace for exactly this SpecRef (admitting operation time), or None."""
+async def latest_evaluation_id(units, actor, wid, spec_ref, given_up=frozenset()):
+    """The newest evaluation job of this workspace for exactly this SpecRef (admitting operation time), or None. `given_up`: tests nothing
+    drives any more; one of them without a report is passed over, so it never hides the result of the test before it."""
     scope = QualityScope(client_id=actor.client_id, tenant_id=actor.tenant_id, workspace_id=wid,
         subject_id=actor.subject_id)
     # W1: a job the Quality tab's route admitted has no operation (hosts/quality_route.py): the admission time of its host-made
@@ -464,13 +467,15 @@ async def latest_evaluation_id(units, actor, wid, spec_ref):
         & (tasks.c.tenant_id == evaluation_jobs.c.tenant_id) & (tasks.c.task_id == evaluation_jobs.c.claim['request']['task'].astext))
     switched_off = evaluation_jobs.c.op_id.like('weekly:%') & (tasks.c.waiting_reason == SWITCHED_OFF)
     async with units(scope_of(actor)) as uow:
-        rows = (await uow.session.execute(select(evaluation_jobs.c.evaluation_id, evaluation_jobs.c.claim)
+        rows = (await uow.session.execute(select(evaluation_jobs.c.evaluation_id, evaluation_jobs.c.claim, evaluation_jobs.c.phase)
             .select_from(joined).where(*_scope(evaluation_jobs, scope), evaluation_jobs.c.workspace_id == wid,
                                        ~func.coalesce(switched_off, False))
             .order_by(func.coalesce(operations.c.created_at, runs.c.created_at).desc().nulls_last(),
                       evaluation_jobs.c.evaluation_id))).mappings().all()
     wanted = spec_ref.model_dump(mode='json')
     for row in rows:
+        if row['evaluation_id'] in given_up and row['phase'] in ('admitted', 'running'):
+            continue
         if (((row['claim'] or {}).get('request') or {}).get('agent_version')) == wanted:
             return row['evaluation_id']
     return None
@@ -595,9 +600,14 @@ class DesignerFlow:
     async def _spec(self, actor, wid):
         return await self.evaluation.committed_build(actor, wid)
 
+    async def _newest_test(self, actor, wid, spec_ref):
+        """The evaluation the card reads its result from; one the scanner gave up on is not it (`_running_self_test` leaves it out too)."""
+        stalled = self.evaluation.given_up()
+        return await latest_evaluation_id(self.units, actor, wid, spec_ref, **({'given_up': stalled} if stalled else {}))
+
     async def _gates(self, actor, wid, spec_ref):
         """The stored report card of this exact spec, or None while no finished evaluation exists for it."""
-        evaluation_id = await latest_evaluation_id(self.units, actor, wid, spec_ref)
+        evaluation_id = await self._newest_test(actor, wid, spec_ref)
         if evaluation_id is None:
             return None
         tiles = await self.evaluation.configured_tiles(actor, wid)
@@ -625,7 +635,7 @@ class DesignerFlow:
         open_tests = any(each['evaluation_id'] not in stalled for each in found)
         # Studio's line says cases ("12 of 40 cases"), so it reads the case counts, a rule case done when its runs are over
         return (None if item is None else SelfTestRun(done=min(item['cases_done'], item['cases_total']), total=item['cases_total'],
-                                                     checking=item['all_asked']),
+                                                     checking=item['all_asked'], evaluation_id=item['evaluation_id']),
                 open_tests)
 
     async def _sources(self, actor, wid, inputs):
@@ -817,9 +827,10 @@ class DesignerFlow:
         learn = await self.facts.learn(actor, wid)
         evidence = await self.facts.evidence(actor, wid)
         draft = first_draft(learn, built=spec_ref is not None)
-        phases = [PhaseView(phase=item.phase, label=PHASE_LABELS[item.phase], status=item.status, reasons=list(item.reasons))
-                  for item in report.phases]
-        common = dict(workspace_id=wid, phases=phases, current_phase=report.current, evidence=evidence, draft=draft,
+        def phases_of(report):
+            return dict(phases=[PhaseView(phase=item.phase, label=PHASE_LABELS[item.phase], status=item.status, reasons=list(item.reasons))
+                                for item in report.phases], current_phase=report.current)
+        common = dict(workspace_id=wid, **phases_of(report), evidence=evidence, draft=draft,
             sources=[SourceView(key=item.key, kind=item.kind, state=item.state, service=item.service,
                                 saved=item.state == 'pending' and item.stored and not source_test_failed(item)) for item in sources])
         if spec_ref is None:
@@ -828,6 +839,13 @@ class DesignerFlow:
                 can_approve=False, can_accept_risk=[], blockers=list(why),
                 deliver=DeliverView(clicked=False, event_id=None, available=False, reasons=list(why)))
         running, open_tests = await self._running_self_test(actor, wid, spec_ref)
+        if gates is None and not open_tests and await self._newest_test(actor, wid, spec_ref) is not None:
+            # The test ended between the two reads. A test's report and its end are one write, so the report is there now: without this the
+            # card said "not tested" of a version whose test had just finished
+            spec_now, *now = await self._state(actor, wid)
+            if spec_now == spec_ref:
+                gates, approval, deliver, report, _ = now
+                common.update(phases_of(report))
         can_approve, blockers = self._can_approve(report, gates)
         entered_deliver, why_deliver = report.can_enter('deliver')
         test = final_test(gates, open_tests, gates is None and not open_tests and await self._untestable(actor, wid))
@@ -906,7 +924,7 @@ class DesignerFlow:
 
     async def accept_risk(self, actor, wid, body: RiskBody) -> ReviewCard:
         spec_ref = await self._current(actor, wid, body.spec_hash)
-        if await latest_evaluation_id(self.units, actor, wid, spec_ref) != body.evaluation_id:
+        if await self._newest_test(actor, wid, spec_ref) != body.evaluation_id:
             raise HTTPException(409, 'A newer test run exists. Read the current review.')
         _, _, _, _, report, _ = await self._state(actor, wid)
         if not report.can_enter('review')[0]:
