@@ -713,6 +713,32 @@ test('P78 review card: the setting column is at least as wide as its longest wor
   }
 });
 
+// A toggle that widens its own column can end its own reason: the wider column needs no Show more, the column narrows, the button
+// is back, and the table flickers for ever. Whether it does depends on the fonts, so what is checked is the cause.
+test('P78 review card: the Show more toggle takes no part in how wide the columns are', async ({ page }) => {
+  await host(page, card({ evidence: p78Evidence }));
+  await page.goto('/e2e/designer-cards.html?card=review');
+  await openTechnical(page);
+  const region = page.getByRole('region', { name: 'Review your agent' });
+  await expect(region.locator('table tbody tr')).toHaveCount(3);
+  for (const width of [900, 800, 700, 640]) {
+    const columns = await region.evaluate(async (el, maxWidth) => {
+      const painted = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const read = () => [...el.querySelectorAll('table tbody tr:first-child td')].map(cell => Math.round(cell.getBoundingClientRect().width));
+      (el as HTMLElement).style.maxWidth = `${maxWidth}px`;
+      await painted();
+      const toggles = [...el.querySelectorAll<HTMLElement>('.spec-clamp-toggle')];
+      const drawn = read();
+      toggles.forEach(toggle => { toggle.style.display = 'none'; });
+      const without = read();
+      toggles.forEach(toggle => { toggle.style.display = ''; });
+      return { toggles: toggles.length, drawn, without };
+    }, width);
+    expect(columns.toggles, `a toggle is drawn at ${width}`).toBeGreaterThan(0);
+    expect(columns.drawn, `the columns at ${width} are the same with and without it`).toEqual(columns.without);
+  }
+});
+
 test('P78 review card: a value longer than four lines is clamped with Show more and Show less, which work from the keyboard', async ({ page }) => {
   await host(page, card({ evidence: p78Evidence }));
   await page.goto('/e2e/designer-cards.html?card=review');
@@ -1846,6 +1872,8 @@ test(' the build card shows each query, connector operation and tool as tried or
   await page.setViewportSize({ width: 390, height: 900 });
   const items = [
     { kind: 'named_query', name: 'order_totals', state: 'tried', fact: { rows: 12 } },
+    { kind: 'named_query', name: 'find_order', state: 'tried', fact: { rows: 4, tries: 3, with_rows: 2 } },
+    { kind: 'named_query', name: 'late_orders', state: 'tried', fact: { rows: 0 } },
     { kind: 'named_query', name: 'all_plans', state: 'cannot_run_here', reason: 'shared_database' },
     { kind: 'connector', name: 'shop_api', title: 'Corner Shop', operation: 'get_order', state: 'tried', fact: { status: 200 } },
     { kind: 'connector', name: 'shop_api', operation: 'create_order', state: 'cannot_run_here', reason: 'changes_data' },
@@ -1857,6 +1885,8 @@ test(' the build card shows each query, connector operation and tool as tried or
   const checks = page.getByLabel('Approval request').getByLabel('Tried before it is added');
   await expect(checks.getByRole('listitem')).toHaveText([
     'order totals: tried: 12 rows',
+    'find order: tried: 2 of 3 tries returned rows',   // never only the last try's "0 rows"
+    'late orders: tried: it ran and found no rows',
     'all plans: checked, cannot run here (shared database: rows are read after you review the query)',
     'Corner Shop · Read one order: tried: it answered',
     'shop api · create order: checked, cannot run here (it changes data, so it is never tried for real)',

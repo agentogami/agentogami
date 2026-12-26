@@ -101,6 +101,7 @@ class _SpecRoutes:
         # covers by runtime key, each with the owner of its workspace: a person who builds the agent runs its code sandbox here as its
         # live team chat does, and the owner tries every tool of it.
         self._builder_runs, self._builder_specs = None, {}
+        self._other_version_wait_s = 0.0      # `settings.other_version_wait_from_env`, set by the host's wiring
 
     def __getattr__(self, name):
         return getattr(self.default, name)
@@ -634,8 +635,10 @@ class _SpecRoutes:
         for runtime in await self._all():
             if len(leases) == n:
                 break
+            # Another version's run is this host's only when that version did not take it (settings: AGENTOGAMI_OTHER_VERSION_WAIT_S)
+            waited = {'_waited_s': self._other_version_wait_s} if self._other_version_wait_s and runtime is not self.default else {}
             leases.extend(await self._retained(runtime, runtime.claim, worker_id, n - len(leases),
-                                               _ordinary_only=_ordinary_only))
+                                               _ordinary_only=_ordinary_only, **waited))
         return leases
 
     async def _claim_child(self, worker_id, deps, child_id):

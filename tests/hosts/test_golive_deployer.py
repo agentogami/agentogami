@@ -133,6 +133,10 @@ class Http:
         self.calls.append((method, url, dict(headers or {})))
         if url.endswith('/api/healthz'):
             return 200, {'status': 'ok'}
+        if url.endswith('/.serving'):        # which version the chat page serves: as its one nginx file says (hosts/golive_switch.py)
+            port = int(url.split(':')[2].split('/')[0])
+            [home] = {p.parent for p in self.deployer[0].config.home.glob('ws_*/agent.json') if json.loads(p.read_text()).get('port') == port}
+            return 200, (home / 'front' / 'conf.d' / 'default.conf').read_text().split('return 200 "')[1].split('"')[0]
         if url.endswith('/chat'):
             return 200, '<!doctype html><html><body>chat</body></html>'
         if url.endswith('/widget/v1/config'):
@@ -184,7 +188,9 @@ def deployer_of(tmp_path, docker=None, port_free=lambda port: True, key_override
     holder = []
     deployer = Deployer(config_of(tmp_path, **over), docker=docker or Docker(), port_free=port_free,
                         http=Http(holder, key_override), log=(lambda line: None) if log is None else log.append,
-                        routes_file=routes_file_of(tmp_path, routes))
+                        routes_file=routes_file_of(tmp_path, routes),
+                        # unknown: a new version replaces the old one, as these tests follow it; side by side is test_golive_switch.py's
+                        memory_available=lambda: None)
     holder.append(deployer)
     return deployer
 
@@ -1214,7 +1220,9 @@ def test_p74_a_served_version_keeps_its_own_copy_of_the_chat_page(tmp_path, monk
     assert len(written) == 4 and all((version / 'ui.part') in path.parents for path in written), \
         'copied beside the target and renamed into place: a half copy is never at `ui`'
     folder, target, mode = _ui_mount(compose_of(deployer, rid))
-    assert (folder, target, mode) == (version / 'ui', '/usr/share/nginx/html', 'ro'), 'the version\'s own copy, never the operator\'s'
+    folder = folder / rid        # the page nginx serves is its version's own (`root`)
+    assert f'root /usr/share/nginx/html/{rid};' in (deployer.config.home / WID / 'front' / 'conf.d' / 'default.conf').read_text()
+    assert (folder, target, mode) == (deployer.config.home / WID / 'front' / 'pages' / rid, '/usr/share/nginx/html', 'ro'), 'the version\'s own copy, never the operator\'s'
     assert folder != ui and ui not in folder.parents
     assert _tree(folder) == _tree(ui) and (folder / 'assets' / 'app.js').read_text() == 'console.log("v1")'
     assert stat.S_IMODE((folder / 'index.html').stat().st_mode) == 0o644 and stat.S_IMODE(folder.stat().st_mode) == 0o755, \
@@ -1235,7 +1243,8 @@ def test_p74_a_served_version_keeps_its_own_copy_of_the_chat_page(tmp_path, monk
     deployer.tick()
     assert state(deployer).status == 'live' and state(deployer).request_id == second
     again, _, _ = _ui_mount(compose_of(deployer, second))
-    assert again == deployer.config.home / WID / 'versions' / second / 'ui'
+    assert again == folder.parent == deployer.config.home / WID / 'front' / 'pages', 'one mount for every version: its container stays'
+    again = again / second
     assert _tree(again) == {'index.html': b'<html>v3</html>'}
     assert _tree(folder) == before, 'the version kept for a revert still has its own files'
 

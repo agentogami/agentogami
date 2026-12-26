@@ -22,6 +22,7 @@ variable, with a range check.
 | `AGENTOGAMI_LOOP_STALL_WARN_S` | `loop_stall_warn_s` | 5 |
 | `AGENTOGAMI_CLAIM_LIMIT` | `claim_limit` | 8 (see below) |
 | `AGENTOGAMI_CLAIM_EVERY_S` | `claim_every_s` | 1 (see below) |
+| `AGENTOGAMI_OTHER_VERSION_WAIT_S` | none: `other_version_wait_from_env` | 0 (see below) |
 | `AGENTOGAMI_BIND` | `bind` | `127.0.0.1` (see below) |
 | `AGENTOGAMI_PORT` | `port` | 8000; 0 asks the OS for a free port |
 | `AGENTOGAMI_MAX_BODY_BYTES` | `max_body_bytes` | 10,000,000 (see below) |
@@ -48,6 +49,10 @@ variable, with a range check.
   for its free slots: a live concurrency cap, not a per-pass batch; runtime-hosts.md section 10: in stage 2
   the worker's claim limit bounds concurrency), and `claim_every_s` how often it looks for runs to claim.
   The limit is a whole number from 1 to `MAX_CLAIM_LIMIT`.
+- **Another version's runs.** A host claims every run of its client, also one that another version of the agent admitted. While two
+  versions of one agent run side by side (the Go live deployer moves visitors from one to the other), each leaves the other's runs
+  alone for `AGENTOGAMI_OTHER_VERSION_WAIT_S` after they were admitted, so a run is answered by the version it was asked of; after that wait nobody
+  else took it, and this host does. 0 for every host that is not one of two versions: Studio's runs many agents' runs, and waits for none.
 - **The database URL, or a reference to it (02.49, 02.42).** At most one of `AGENTOGAMI_DATABASE_URL` and
   `AGENTOGAMI_DATABASE_URL_SECRET` is set; both is a `SettingsError` naming both variables, never a value, and a
   blank one counts as unset. With neither, the database is the deploy file's `state.postgres_dsn` (the
@@ -294,6 +299,12 @@ def owner_identity_from_env(environ: Mapping[str, str] | None = None) -> tuple[s
     return pair[0], pair[1]
 
 
+def other_version_wait_from_env(environ: Mapping[str, str] | None = None) -> float:
+    """How long this host leaves another version's runs alone (module docstring). Not a field of the public `HostSettings`:
+    only the Go live deployer sets it, and a new constructor parameter is a MAJOR change of the public surface."""
+    return _seconds(os.environ if environ is None else environ, "AGENTOGAMI_OTHER_VERSION_WAIT_S", 0.0, allow_zero=True)
+
+
 def _volume_file(environ: Mapping[str, str], variable: str) -> Path | None:
     """A file of the agent appliance's volume, or unset: its folder must exist."""
     text = _text(environ, variable)
@@ -385,6 +396,7 @@ class HostSettings:
         env = _env_name(environ)
         artifacts = _text(environ, ARTIFACTS_DIR_VAR)
         owner_identity_from_env(environ)   # Checked at the start; read where it is used
+        other_version_wait_from_env(environ)
         return cls(  # `__post_init__` checks the renewal against the lease
             database_url=database_url,
             database_url_secret=database_url_secret,

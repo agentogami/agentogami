@@ -211,6 +211,8 @@
   "buildcard.checks": "추가하기 전에 시도한 것",
   "buildcard.checks.tried": "시도함: {fact}",
   "buildcard.checks.rows": "{rows}개 행",
+  "buildcard.checks.someRows": "{tries}번 시도 중 {found}번 행을 반환함",
+  "buildcard.checks.noRows": "실행되었지만 찾은 행이 없음",
   "buildcard.checks.answered": "응답했습니다",
   "buildcard.checks.answeredError": "오류로 응답했습니다 (HTTP {status})",
   "buildcard.checks.tests": "테스트를 통과함",

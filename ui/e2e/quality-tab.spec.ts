@@ -292,7 +292,10 @@ test('T05.54a no report yet shows no score; a stopped run and an unreadable repo
   // a reason this page does not know yet is an engine word, not the person's: the stop is said without it, never hidden
   answer = { status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'some_new_reason',
     totals: { ...totals(5, 11, 1), incomplete: 5 }, gates: { ...report().gates, complete: false } }) };
-  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  // Nothing new appears for this answer, so wait for the read itself: the next answer must not be set while this one is on its way.
+  const refresh = page.getByRole('button', { name: 'Refresh', exact: true });
+  await Promise.all([page.waitForResponse('**/api/workspaces/*/quality'), refresh.click()]);
+  await expect(refresh).toBeEnabled();
   await expect(page.locator('.quality-badges').first()).toContainText('Stopped early');
   await expect(page.getByText('some_new_reason')).toHaveCount(0);
   answer = { status: 409, json: { detail: 'the quality report is unavailable' } };

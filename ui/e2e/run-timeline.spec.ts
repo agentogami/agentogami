@@ -53,6 +53,9 @@ async function stream(page: Page, origin: string) {
 }
 
 const origin = 'http://127.0.0.1:5233';
+/** The page's clock runs while the page loads, and can only be paused at a moment it has not passed: it starts a minute before
+ * the pauses below. */
+const BEFORE_PAUSE = new Date('2026-10-21T08:59:00Z');
 const line = (page: Page) => page.getByLabel('Run activity');
 const timeline = (page: Page) => page.getByLabel('Tool activity');
 const row = (page: Page, text: string) => timeline(page).getByRole('listitem').filter({ hasText: text }).first();
@@ -93,10 +96,11 @@ test('a run streams in as a live timeline: the current step spins, finished step
   const state = await host(page);
   const events = await stream(page, origin);
   try {
-    await page.clock.install({ time: new Date('2026-10-21T09:00:00Z') });
+    await page.clock.install({ time: BEFORE_PAUSE });
     await page.goto(`/workspaces/${workspace}/try?run=native-run`);
     await events.connected(1);
-    await page.clock.pauseAt(new Date('2026-10-21T09:00:05Z'));
+    // No stamp from the host here: the page's own clock times the turn, so it is stopped where it stands, not moved on.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
     events.start('t1', 'web_extract', 'https://bakery.example');
     await expect(line(page)).toContainText('Reading your website');
     // While the run works the steps are on show, not behind a click.
@@ -336,7 +340,7 @@ test('the working line counts the elapsed time, and its ticking timer is hidden 
   await host(page);
   const events = await stream(page, origin);
   try {
-    await page.clock.install({ time: new Date('2026-10-21T09:00:00Z') });
+    await page.clock.install({ time: BEFORE_PAUSE });
     await page.goto(`/workspaces/${workspace}/try?run=native-run`);
     await events.connected(1);
     await page.clock.pauseAt(new Date('2026-10-21T09:00:02Z'));
@@ -392,7 +396,7 @@ test('the timeline reads well in light and dark on a desktop and on a phone (own
   await host(page);
   const events = await stream(page, origin);
   try {
-    await page.clock.install({ time: new Date('2026-10-21T09:00:00Z') });
+    await page.clock.install({ time: BEFORE_PAUSE });
     await page.goto(`/workspaces/${workspace}/try?run=native-run`);
     await events.connected(1);
     await page.clock.pauseAt(new Date('2026-10-21T09:00:02Z'));
@@ -470,7 +474,7 @@ test('the count of earlier steps does not include the "Thought for" rows between
   await host(page);
   const events = await stream(page, origin);
   try {
-    await page.clock.install({ time: new Date('2026-10-21T09:00:00Z') });
+    await page.clock.install({ time: BEFORE_PAUSE });
     await page.goto(`/workspaces/${workspace}/try?run=native-run`);
     await events.connected(1);
     await page.clock.pauseAt(new Date('2026-10-21T09:00:02Z'));
@@ -681,7 +685,7 @@ for (const [language, zero, running, done] of [['en', /\b0s\b/, 'In progress', '
     await host(page);
     const events = await stream(page, origin);
     try {
-      await page.clock.install({ time: new Date('2026-10-21T09:00:00Z') });
+      await page.clock.install({ time: BEFORE_PAUSE });
       await page.goto(`/workspaces/${workspace}/try?run=native-run`);
       await events.connected(1);
       await page.clock.pauseAt(new Date('2026-10-21T09:00:05Z'));

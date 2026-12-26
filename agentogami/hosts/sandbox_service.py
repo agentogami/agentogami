@@ -90,15 +90,17 @@ def refusal(agent: dict, audience: str, *, door: str, delivered: bool = True) ->
 
 
 def add_sidecar(doc: dict, app: str, image: str, *, skills: str | None, limits: SidecarLimits = DEFAULT_LIMITS,
-                pinned: bool = True) -> dict:
+                pinned: bool = True, suffix: str = '') -> dict:
     """Add the sidecar service and the shared socket volume to the Compose document `doc`, and point the service named
     `app` at the socket (its environment variable, the volume, and a wait for the sidecar's health). Returns the sidecar.
 
     `skills` is the source of the read-only /skills mount (a path or a relative folder), or None when the image already holds
     them (the appliance bakes them in); `image` is pinned by digest, or refused (`pinned=False`: the appliance's own tag of
-    an image it ships in the archive the client checks by sha256)."""
+    an image it ships in the archive the client checks by sha256). `suffix` names a second sidecar and its socket's volume, for a second
+    version of the agent beside the first (hosts/golive_switch.py)."""
     if pinned and not _PINNED.fullmatch(image):
         raise ValueError('the code sandbox image must be pinned by digest (name@sha256:<64 hex>)')
+    service_name, volume = SERVICE + suffix, SOCKET_VOLUME + suffix
     sidecar = {
         'image': image, 'pull_policy': 'never', 'network_mode': 'none', 'ipc': 'none', 'read_only': True,
         'user': '0:0', 'cap_drop': ['ALL'], 'cap_add': list(SERVER_CAPS),
@@ -106,14 +108,14 @@ def add_sidecar(doc: dict, app: str, image: str, *, skills: str | None, limits: 
         'pids_limit': limits.max_processes, 'mem_limit': limits.memory_bytes, 'memswap_limit': limits.memory_bytes,
         'cpus': limits.cpus, 'stop_signal': 'SIGKILL', 'restart': 'unless-stopped',
         'tmpfs': [f'/work:rw,nosuid,nodev,size={limits.work_bytes},mode=0711'],
-        'volumes': [f'{SOCKET_VOLUME}:{SOCKET_DIR}', *([f'{skills}:/skills:ro'] if skills is not None else [])],
+        'volumes': [f'{volume}:{SOCKET_DIR}', *([f'{skills}:/skills:ro'] if skills is not None else [])],
         'healthcheck': {'test': ['CMD', 'python3', '-I', '-c', _PING], 'interval': '10s', 'timeout': '5s',
                         'retries': 6, 'start_period': '5s'},
     }
-    doc['services'][SERVICE] = sidecar
-    doc.setdefault('volumes', {})[SOCKET_VOLUME] = {}
+    doc['services'][service_name] = sidecar
+    doc.setdefault('volumes', {})[volume] = {}
     service = doc['services'][app]
     service['environment'] = {**(service.get('environment') or {}), SOCKET_ENV: SOCKET_PATH}
-    service['volumes'] = [*service.get('volumes', []), f'{SOCKET_VOLUME}:{SOCKET_DIR}']
-    service['depends_on'] = {**(service.get('depends_on') or {}), SERVICE: {'condition': 'service_healthy'}}
+    service['volumes'] = [*service.get('volumes', []), f'{volume}:{SOCKET_DIR}']
+    service['depends_on'] = {**(service.get('depends_on') or {}), service_name: {'condition': 'service_healthy'}}
     return sidecar

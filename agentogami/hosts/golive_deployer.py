@@ -44,6 +44,9 @@ person's ledger record (Go live, Start, Stop, restore). For a serve it:
    and the log has the same on one line;
 6. on any failure brings the previous version back (it keeps serving) and writes `failed` with one line of reason.
 
+**A version that replaces a live one** starts beside it and takes over only after step 5 passed, so the agent always answers
+(golive_switch.py has the how, and when it is not possible: too little memory, a database change not marked safe for the older code).
+
 **Conversation reads (05.58).** The app has no staff token and cannot dial the served API (it is on this host's
 `127.0.0.1`), so it asks here: `requests/cv-<id>.json` (a `ReadRequest`: a workspace, `list` or `detail`, filters). For a
 workspace whose state is `live` and was written for the requesting client, `serve_reads` calls the served route with the staff
@@ -53,7 +56,8 @@ once; anything older than `RESULT_TTL_S` is swept on every pass. A result over `
 
 **After a reboot.** The served agent's long-running services carry `restart: unless-stopped` (`package.py:_hardened`, the
 sidecar's in `sandbox_service.py:add_sidecar`) and the one-shot migrate step `restart: no`, so Docker brings back exactly the
-containers that were up and no start-up step is needed here; a stopped agent has no containers (`down`), so it stays stopped
+containers that were up; a restart in the middle of a switch brings back both apps, and the first pass retires the one that `agent.json`
+does not name as serving (`_settle_all`). A stopped agent has no containers (`down`), so it stays stopped
 (tests/hosts/test_golive_reboot.py).
 
 A stop is `docker compose down` (volumes kept: Start brings the conversations and knowledge back) and gives the agent's port
@@ -99,10 +103,12 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator, model_validator
 
 from agentogami.adapters.code_sandbox.launcher import SidecarLimits
-from agentogami.hosts import golive_routes
+from agentogami.hosts import golive_routes, golive_switch
 from agentogami.hosts.golive_credentials import CredentialRefused, Need, needs_of
+from agentogami.hosts.golive_switch import (LINGER_S, MOVE_WAIT_S, NEXT, OTHER_VERSION_WAIT_S, SERVING, SLOTS, STOP_GRACE_S, WAIT_VAR,
+                                           front_conf, lay_pages, memory_needed, prune_pages, safe_beside_old_code, same_database, shape)
 from agentogami.hosts.golive_seal import MAX_SEALED_BYTES, SealRefused, load_or_create_key, open_sealed, public_key_of
-from agentogami.hosts.sandbox_service import DEFAULT_LIMITS, PINNED_IMAGE, add_sidecar, has_code_sandbox, needs_sidecar, refusal
+from agentogami.hosts.sandbox_service import DEFAULT_LIMITS, PINNED_IMAGE, SERVICE as SANDBOX, add_sidecar, has_code_sandbox, needs_sidecar, refusal
 from agentogami.hosts.golive_spool import (ACK, DEPLOYER_FILE, DONE, MAX_HOOK_REQUEST_BYTES, MAX_READ_REQUEST_BYTES,
                                          MAX_RESULT_BYTES, READ, REQUESTS, RESULT_TTL_S, STATE, EraseAnswer, EraseRequest,
                                          FirstChat, Knowledge, ReadRequest, ReadResult, ServeRequest, ServeState, atomic_write,
@@ -691,9 +697,12 @@ class Deployer:
     def __init__(self, config: DeployerConfig, *, docker: Docker = _run_docker, http: Http = _http,
                  port_free: Callable[[int], bool] = _port_free, log: Callable[[str], None] | None = None,
                  routes_file: Path | None = None, deployments_file: Path | None = None,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, now: Callable[[], float] = time.time,
+                 memory_available: Callable[[], int | None] = golive_switch.memory_available):
         self.config, self.docker, self.http, self.port_free = config, docker, http, port_free
         self.clock = clock                               # the step times of a serve (`_StepTimes`); a test moves it by hand
+        self.now, self.memory_available = now, memory_available    # the wall clock of a retiring version (kept in a record); the server's memory
+        self._unsettled: set[str] | None = None          # agents whose record names a second app (`_settle_all`); None: not read since the start
         self._times: _StepTimes | None = None            # the serve in progress; None between serves
         # The agentogami release each server image digest carries (`_image_release`): an image never changes under its digest, and
         # reading it starts a whole container, so the deployer asks once per digest for as long as it runs.
@@ -1129,6 +1138,7 @@ class Deployer:
 
     def tick(self) -> list[str]:
         handled = self.erase_pending()      # Before any serve, so an erased workspace's queued request is never run
+        self._settle_all()
         for request in self.pending():
             try:
                 self.process(request)
@@ -1252,11 +1262,12 @@ class Deployer:
     def _project_name(self, wid: str) -> str:
         return f'{self.config.project_prefix}-{wid}'
 
-    def _names(self, wid: str) -> tuple[str, str]:
+    def _names(self, wid: str, slot: int = 0) -> tuple[str, str]:
         """(the app's service name, its database's alias): unique to this agent, so on an operator network that also holds
-        another project's `app` or `postgres` no name resolves to the wrong container (P27)."""
+        another project's `app` or `postgres` no name resolves to the wrong container (P27). The app has two names (`slot`), used in turn: a
+        new version starts under the one the live version does not have (golive_switch.py)."""
         base = f'{self.config.project_prefix}-{wid.removeprefix("ws_")}'
-        return f'{base}-app', f'{base}-db'
+        return f'{base}-app{SLOTS[slot]}', f'{base}-db'
 
     def _ui_name(self, wid: str) -> str:
         """The chat-page container's alias on the ingress network, unique to this agent (`<prefix>-<id>-ui`)."""
@@ -1339,8 +1350,9 @@ class Deployer:
 
     def _compose(self, version: Path, *args: str, timeout: float = STEP_TIMEOUT_S) -> tuple[int, str]:
         wid = version.parent.parent.name
-        app = self._names(wid)[0]
-        args = tuple(app if arg == 'app' else arg for arg in args)    # `app` names the agent's own app service
+        if 'app' in args:      # `app` names the app service of this version
+            app = self._names(wid, self._slot(version))[0]
+            args = tuple(app if arg == 'app' else arg for arg in args)
         return self.docker(['compose', '-p', self._project_name(wid), '-f', str(version / 'compose.yaml'), *args],
                            timeout=timeout)
 
@@ -1369,6 +1381,7 @@ class Deployer:
             if code != 0:
                 self._failed(request, 'the agent could not be stopped: ' + _tail(text), agent)
                 return
+        self._forget_switch(wid, agent)        # `down` took the whole project, a second app included
         agent.update(serving=None, serving_request_id=None, upstream=None, gateway_sha256=None, mcp=False)
         self._save_agent(wid, agent)
         _unlink(self._route_path(wid))         # Nothing serves, so no route is claimed
@@ -1479,8 +1492,11 @@ class Deployer:
             self._refuse_route(request, policy)
             return
         _unlink(self.requests / f'refused-{request.request_id}.json')   # a refusal left by a write that failed after its replace must not shadow this serve
+        self._settle(wid)       # a switch that was cut off is undone before anything else is started
         agent = self._agent(wid)
         previous = agent.get('serving_request_id')
+        if previous == request.request_id and self._already_live(request):
+            return              # it went live before the crash; only the request was left to retire
         self._times = times = _StepTimes(self.clock)
         self._starting(request, agent, 'unpacking')
         version = self._folder(wid) / 'versions' / request.request_id
@@ -1488,8 +1504,9 @@ class Deployer:
         # crashed run started keep the old (now deleted) folder bind-mounted at /client, and an unchanged Compose file makes
         # `up` keep them; so a replay recreates them on the new folder.
         replay = version.exists()
+        slot = self._slot(self._folder(wid) / 'versions' / previous) if previous else 0
         try:
-            agent, needs, values = self._prepare(request, agent, version, route, direct)
+            agent, needs, values = self._prepare(request, agent, version, route, direct, slot=slot)
         except Capacity as full:
             # The operator's line (what is full, and for which request); the client is told the service is full, in its own words
             self.log(f'golive: {wid} refused: the server is at capacity ({full}); request {request.request_id}')
@@ -1499,16 +1516,25 @@ class Deployer:
             self._failed(request, str(refused), agent, revert='untouched')   # nothing running was changed yet
             return
         self._starting(request, agent, 'starting the agent')
-        loaded = False
+        loaded = beside = False
         try:
-            code, text = self._compose(version, 'up', '-d', '--wait', '--remove-orphans',
-                                       *(['--force-recreate'] if replay else []), timeout=UP_TIMEOUT_S)
-            if code != 0:
-                raise Refused(self._start_failure(version, text))
+            beside = bool(previous) and previous != request.request_id and self._may_run_beside(
+                self._folder(wid) / 'versions' / previous, version, needs_sidecar(_yaml(version / 'project' / 'agent.yaml')))
+            if beside:
+                self._start_beside(agent, self._folder(wid) / 'versions' / previous, version, 1 - slot)
+            else:
+                self._point(version)
+                code, text = self._compose(version, 'up', '-d', '--wait', '--remove-orphans',
+                                           *(['--force-recreate'] if replay else []), timeout=UP_TIMEOUT_S)
+                if code != 0:
+                    raise Refused(self._start_failure(version, text))
+                if previous:
+                    self._reload(version)       # the chat page's container is the one that was there; it reads its file again
+            base = f"http://127.0.0.1:{agent['port']}" + (NEXT if beside else '')
             stored = []
             if any(need.carries_a_value for need in needs):
                 self._starting(request, agent, 'storing its credentials')
-                stored = self._seed(agent, version, needs, values)
+                stored = self._seed(base, version, needs, values, beside=beside)
             values = None
             knowledge = None
             if (version / 'project' / 'knowledge').is_dir():
@@ -1516,8 +1542,11 @@ class Deployer:
                 loaded = True
                 knowledge = self._load_knowledge(version, agent)
             self._starting(request, agent, 'checking')
-            receipt = self._read_back(request, agent, version)
+            receipt = self._read_back(request, agent, version, base)
             receipt['checks'] += stored
+            if beside:
+                self._starting(request, agent, 'switching')
+                self._move(agent, version)
             receipt['timings'] = times.dump()     # from what ran: the receipt is written only for a Go live that went through every step
         except Exception as error:
             # Issue #80 review: any failure after `up` brings the previous version back, not only a refusal (a malformed load answer or a
@@ -1525,7 +1554,7 @@ class Deployer:
             # what the revert did.
             if not isinstance(error, Refused):
                 self.log(f'golive: {wid} failed unexpectedly: {type(error).__name__}')
-            outcome = self._revert(request, agent, previous, version, reload_knowledge=loaded)
+            outcome = self._revert(request, agent, previous, version, reload_knowledge=loaded, beside=beside)
             self._failed(request, str(error) if isinstance(error, Refused) else 'the server could not finish going live; try again',
                          self._agent(wid), revert=outcome, first_chat=getattr(error, 'first_chat', None))
             return
@@ -1534,7 +1563,11 @@ class Deployer:
                      upstream=self._upstream(wid) if on_ingress else None,
                      gateway_sha256=request.gateway_sha256 if on_ingress else None,
                      mcp=on_ingress and request.audience == 'customer')    # phase 2: `_rewrite_deploy` wrote `mcp: true` for exactly the customer agents; on the ingress is who can reach it
+        self._forget_switch(wid, agent)
+        if beside:
+            self._retire_later(wid, agent, previous)
         self._save_agent(wid, agent)
+        self._drop_web_env(wid, agent)
         self._publish_route(wid, version)      # before the state: a reader that sees `live` finds the serving version's route
         self._write_state({**self._base_state(request, agent), 'status': 'live',
                            'knowledge': None if knowledge is None else Knowledge(**knowledge).model_dump(),
@@ -1544,7 +1577,7 @@ class Deployer:
         self._prune(wid, keep={request.request_id, previous})
 
     def _prepare(self, request: ServeRequest, agent: dict, version: Path, route: golive_routes.RouteRecord | None = None,
-                 direct: golive_routes.Route | None = None) -> tuple[dict, tuple[Need, ...], dict]:
+                 direct: golive_routes.Route | None = None, *, slot: int = 0) -> tuple[dict, tuple[Need, ...], dict]:
         """(the agent's record, the credentials it needs, their values opened in memory) for a version written to disk."""
         config, wid = self.config, request.workspace_id
         archive = self.requests / f'{request.request_id}.zip'
@@ -1609,9 +1642,10 @@ class Deployer:
             atomic_write(version / BYOK_ENV, f'{secret_variable(EGRESS_TOKEN_SECRET)}={byok_token}\n', mode=0o600)
         networks = sorted({item.network for item in config.reach for need in needs for host in need.hosts
                            if item.host.lower() == host.lower()} - {config.network})
-        compose = self.compose_doc(wid, project, port, networks=networks, subnet=subnet, ingress=self._on_ingress(request))
+        compose = self.compose_doc(wid, project, port, networks=networks, subnet=subnet, ingress=self._on_ingress(request), slot=slot)
         atomic_write(version / 'compose.yaml', yaml.safe_dump(compose, sort_keys=False))
-        atomic_write(version / 'nginx.conf', _nginx(self._names(wid)[0]))
+        atomic_write(version / 'nginx.conf', _nginx(self._names(wid, slot)[0]))
+        lay_pages(folder / 'front', version, again=True)
         return agent, needs, opened
 
     def _copy_ui(self, version: Path) -> None:
@@ -2031,21 +2065,21 @@ class Deployer:
             env[secret_variable('live_identity_secret')] = values['identity_secret']
         atomic_write(folder / 'app.env', ''.join(f'{key}={value}\n' for key, value in env.items()), mode=0o600)
         # The platform's WaterCrawl key lives in its own file, read by the app service alone (the migrate step copies the
-        # app's settings, and it has no use for a search key). A later version without web removes a stale file.
+        # app's settings, and it has no use for a search key). A stale file goes with the last app that names it (`_drop_web_env`).
         web_env = self._web_env() if web else {}
         if web_env:
             atomic_write(folder / WEB_ENV, ''.join(f'{key}={value}\n' for key, value in web_env.items()), mode=0o600)
-        else:
-            (folder / WEB_ENV).unlink(missing_ok=True)
         atomic_write(folder / 'db.env', f"POSTGRES_PASSWORD={values['db_password']}\n", mode=0o600)
 
     def compose_doc(self, wid: str, project: Path, port: int, *, networks: Sequence[str] = (), subnet: str | None = None,
-                    ingress: bool = False) -> dict:
-        """package.py's hardened services with a migrate step; the ONE published port is the chat page, on 127.0.0.1."""
+                    ingress: bool = False, slot: int = 0, beside: bool = False) -> dict:
+        """package.py's hardened services with a migrate step; the ONE published port is the chat page, on 127.0.0.1. `slot`: which of the
+        agent's two app names this version has. `beside`: it starts while another version serves, so its migrate step leaves out the
+        contract pass, which locks the tables the other one is writing (`_may_run_beside` saw that none is waiting)."""
         from agentogami.hosts.package import _compose
         config, folder = self.config, self._folder(wid)
         doc = _compose(self._project_name(wid), config.image, fast_start=self._fast_start())
-        name, db = self._names(wid)
+        name, db = self._names(wid, slot)
         doc['services'] = {(name if key == 'app' else key): value for key, value in doc['services'].items()}
         app = doc['services'][name]
         app.pop('build', None)
@@ -2061,7 +2095,8 @@ class Deployer:
         if byok:
             shared.append(str(project.parent / BYOK_ENV))
         env_files = [str(folder / 'app.env'), *shared]
-        app_files = [env_files[0], *([str(folder / WEB_ENV)] if (folder / WEB_ENV).is_file() else []), *env_files[1:]]
+        web = 'web' in (_yaml(project / 'agent.yaml').get('capabilities') or {})
+        app_files = [env_files[0], *([str(folder / WEB_ENV)] if web and (folder / WEB_ENV).is_file() else []), *env_files[1:]]
         if subnet is not None:    # P81: this agent's two networks get a fixed /28 each of its own block, not two default-sized pools
             edge, backend = list(ipaddress.ip_network(subnet).subnets(new_prefix=NETWORK_PREFIX))[:2]
             doc['networks']['edge'] = {**doc['networks']['edge'], 'ipam': {'config': [{'subnet': str(edge)}]}}
@@ -2069,7 +2104,8 @@ class Deployer:
         # item C: a served agent is on OUR platform, so a connected MCP server is reached on public addresses only. Compose's
         # `environment` wins over `env_file`, so no key of the operator's provider file can turn the private-network flag on.
         app.update(pull_policy='never', env_file=app_files, working_dir='/client',
-                   environment={**(app.get('environment') or {}), 'AGENTOGAMI_MCP_ALLOW_PRIVATE_NETWORK': '0'},
+                   environment={**(app.get('environment') or {}), 'AGENTOGAMI_MCP_ALLOW_PRIVATE_NETWORK': '0',
+                                WAIT_VAR: str(OTHER_VERSION_WAIT_S)},
                    command=['python', '-m', 'agentogami.hosts'],
                    volumes=['data:/data', f'{project}:/client:ro'],
                    depends_on={'postgres': {'condition': 'service_healthy'},
@@ -2081,13 +2117,14 @@ class Deployer:
             app['networks'] = [*app['networks'], f'reach{index}']
             doc['networks'][f'reach{index}'] = {'external': True, 'name': network}
         migrate = {key: value for key, value in app.items() if key not in ('healthcheck', 'depends_on', 'restart')}
-        migrate.update(env_file=env_files, command=['sh', '-c', f'agentogami migrate --env {config.env} && agentogami migrate --contract --env {config.env}'],
+        migrate.update(env_file=env_files, command=['sh', '-c', f'agentogami migrate --env {config.env}' + (
+                           '' if beside else f' && agentogami migrate --contract --env {config.env}')],
                        restart='no', depends_on={'postgres': {'condition': 'service_healthy'}},
                        networks=['backend'])      # P27: the database only; never an operator network
         doc['services']['migrate'] = migrate
         if needs_sidecar(_yaml(project / 'agent.yaml')):   # S2 / after migrate is copied from the app: it needs no sandbox
             add_sidecar(doc, name, config.sandbox_image, skills=f'{project}/skills',
-                        limits=config.sandbox_limits or DEFAULT_LIMITS)
+                        limits=config.sandbox_limits or DEFAULT_LIMITS, suffix=SLOTS[slot])
         postgres = doc['services']['postgres']
         postgres.update(pull_policy='never', env_file=[str(folder / 'db.env')],
                         networks={'backend': {'aliases': [db]}})
@@ -2096,9 +2133,10 @@ class Deployer:
         if ingress:   # ONLY the chat-page container joins the platform's ingress network, under an alias of this agent's own
             ui['networks'] = {'edge': {}, 'ingress': {'aliases': [self._ui_name(wid)]}}
             doc['networks']['ingress'] = {'external': True, 'name': config.ingress_network}
-        ui.update(pull_policy='never', ports=[f'127.0.0.1:{port}:{UI_PORT}'],
-                  volumes=[f'{project.parent / "ui"}:/usr/share/nginx/html:ro',      # P74: this version's own copy (`_copy_ui`)
-                           f'{project.parent / "nginx.conf"}:/etc/nginx/conf.d/default.conf:ro'])
+        ui.update(pull_policy='never', command=list(golive_switch.PAGE_COMMAND), ports=[f'127.0.0.1:{port}:{UI_PORT}'],
+                  # P74: each version's own copy of the page, and the one file that says which version serves. The same two folders for
+                  # every version, so the container stays while the agent moves to another one (golive_switch.py)
+                  volumes=[f'{folder / "front" / "pages"}:{golive_switch.PAGES}:ro', f'{folder / "front" / "conf.d"}:/etc/nginx/conf.d:ro'])
         limits = config.limits
         if limits is not None:     # DevOps 2026-11-05: the operator's ceilings (AgentLimits); the migrate step runs as the app does
             for service, chosen in ((app, limits.app), (migrate, limits.app), (postgres, limits.db), (ui, limits.ui)):
@@ -2106,12 +2144,11 @@ class Deployer:
                     service.update(chosen.compose())
         return doc
 
-    def _seed(self, agent: dict, version: Path, needs: tuple[Need, ...], values: dict) -> list[str]:
+    def _seed(self, base: str, version: Path, needs: tuple[Need, ...], values: dict, *, beside: bool = False) -> list[str]:
         """Store each credential in the served agent's own vault through its staff API, then test it there (design §8.1
         C6, C7; deliver.py:seed_credentials L144). A value is only ever in a request body to 127.0.0.1, never logged. A sign-in
         (`relayed`) is not stored there: the served agent asks the platform for each token; a connection without a login has no value."""
         needs = tuple(need for need in needs if need.carries_a_value)
-        base = f"http://127.0.0.1:{agent['port']}"
         token = (self._folder(version.parent.parent.name) / 'secrets' / 'staff_token').read_text(encoding='utf-8').strip()
         auth = {'Authorization': 'Bearer ' + token}
         status, listing = self.http('GET', base + '/api/credentials', headers=auth)
@@ -2167,7 +2204,7 @@ class Deployer:
                 if status != 204:
                     raise Refused(f'the agent did not mark {need.label[4:]} as belonging only to this client ({status})')
         if restart:
-            for args in (('restart', 'app'), ('up', '-d', '--wait', '--no-recreate', '--remove-orphans')):
+            for args in (('restart', 'app'), ('up', '-d', '--wait', '--no-recreate', *(('app',) if beside else ('--remove-orphans',)))):
                 code, text = self._compose(version, *args, timeout=UP_TIMEOUT_S)
                 if code != 0:
                     raise Refused('the agent did not restart with its new credentials: ' + _tail(text))
@@ -2206,7 +2243,7 @@ class Deployer:
         except (TypeError, ValueError):
             raise Refused('the knowledge load did not say what it loaded') from None
 
-    def _read_back(self, request: ServeRequest, agent: dict, version: Path) -> dict:
+    def _read_back(self, request: ServeRequest, agent: dict, version: Path, base: str) -> dict:
         """Health, digest, the page, the API and the widget, read back before anything says live."""
         code, container = self._compose(version, 'ps', '-q', 'app')
         container = container.strip().splitlines()[-1] if container.strip() else ''
@@ -2222,7 +2259,7 @@ class Deployer:
         code, running = self.docker(['inspect', '--format', '{{.Image}}', container])
         if code != 0 or running.strip() != digest:
             raise Refused('the running agent is not the configured image')
-        base = f"http://127.0.0.1:{agent['port']}"
+        origin = base.removesuffix(NEXT)        # what a browser on this server would send, whichever way in is used
         status, body = self.http('GET', base + '/api/healthz')
         if status != 200 or not isinstance(body, dict) or body.get('status') != 'ok':
             raise Refused(f'the agent health check answered {status} through the chat page')
@@ -2231,7 +2268,7 @@ class Deployer:
             status, page = self.http('GET', base + '/chat')
             if status != 200 or '<html' not in str(page).lower():
                 raise Refused(f'the chat page answered {status}')
-            status, widget = self.http('GET', base + '/widget/v1/config', headers={'Origin': base})
+            status, widget = self.http('GET', base + '/widget/v1/config', headers={'Origin': origin})
             if status != 200 or not isinstance(widget, dict) or widget.get('public_key') != agent['public_key']:
                 raise Refused('the chat widget does not answer with this agent\'s public key')
             checks += ['chat page loads', 'widget answers with its public key']
@@ -2245,7 +2282,7 @@ class Deployer:
                 checks.append('widget takes files as chosen')
         elif agent.get('team'):
             # The team chat's channel answers with this agent's key (its sessions need the platform's secret, which is not here)
-            status, widget = self.http('GET', base + '/widget/v1/config', headers={'Origin': base})
+            status, widget = self.http('GET', base + '/widget/v1/config', headers={'Origin': origin})
             if status != 200 or not isinstance(widget, dict) or widget.get('public_key') != agent['public_key']:
                 raise Refused('the team chat does not answer with this agent\'s key')
             checks.append('team chat answers with its key')
@@ -2278,7 +2315,8 @@ class Deployer:
             from agentogami.hosts import package
             return package.smoke_chat(base, (self._folder(wid) / 'secrets' / 'staff_token').read_text().strip(), wait_s=SMOKE_WAIT_S,
                                       facts=facts)
-        status, session = self.http('POST', base + '/widget/v1/session', headers={'Origin': base},
+        origin = base.removesuffix(NEXT)
+        status, session = self.http('POST', base + '/widget/v1/session', headers={'Origin': origin},
                                     body={'public_key': agent['public_key']})
         if status != 201 or not isinstance(session, dict) or 'token' not in session:
             return False, f'the widget session answered {status}'
@@ -2286,7 +2324,7 @@ class Deployer:
         # with the agent's own widget secret, which the agent names apart: no list or number of its visitors' conversations counts it
         from agentogami.hosts.delivery_widget import check_token
         secret = (self._folder(wid) / 'secrets' / 'widget_session').read_text(encoding='utf-8')
-        auth = {'Origin': base, 'Authorization': 'Bearer ' + check_token(secret, agent['public_key'], base, now=time.time())}
+        auth = {'Origin': origin, 'Authorization': 'Bearer ' + check_token(secret, agent['public_key'], origin, now=time.time())}
         status, started = self.http('POST', base + '/widget/v1/messages', headers=auth,
                                     body={'input': 'Hello', 'request_key': 'golive-smoke-' + secrets.token_hex(6)})
         if status != 202 or not isinstance(started, dict) or 'run_id' not in started:
@@ -2302,14 +2340,20 @@ class Deployer:
             time.sleep(1)
         return False, f'the first chat did not finish in {SMOKE_WAIT_S:.0f} s'
 
-    def _revert(self, request, agent, previous, version, *, reload_knowledge) -> str:
+    def _revert(self, request, agent, previous, version, *, reload_knowledge, beside=False) -> str:
         """A failed version never serves: the previous one comes back (with its own knowledge), or nothing stays up. Returns what happened
         (`ServeState.revert`): `restored`, `mixed` (back, but its knowledge could not be reloaded after the failed load began) or `down`."""
         wid = request.workspace_id
         old = self._folder(wid) / 'versions' / previous if previous else None
         if old is not None and previous != request.request_id and (old / 'compose.yaml').exists():
-            self._use_current_image(wid, agent, old)
-            code, text = self._compose(old, 'up', '-d', '--wait', '--remove-orphans', timeout=UP_TIMEOUT_S)
+            if beside and self._undo_switch(wid, version):     # the previous version never stopped answering
+                code, text = 0, ''
+            else:
+                self._use_current_image(wid, agent, old)
+                self._point(old)
+                code, text = self._compose(old, 'up', '-d', '--wait', '--remove-orphans', timeout=UP_TIMEOUT_S)
+                if code == 0:
+                    self._reload(old, quiet=True)
             if code != 0:
                 self.log(f'golive: {wid} the previous version did not come back: {_tail(text)}')   # Issue #124: it used to be discarded
             else:
@@ -2325,6 +2369,7 @@ class Deployer:
                 return 'mixed'
         self._compose(version, 'down', '--remove-orphans')
         agent = self._agent(wid)
+        self._forget_switch(wid, agent)
         agent.update(serving=None, serving_request_id=None, upstream=None, gateway_sha256=None, mcp=False)
         self._save_agent(wid, agent)
         _unlink(self._route_path(wid))         # Nothing serves, so no route is claimed
@@ -2363,13 +2408,13 @@ class Deployer:
         `up` fails as well."""
         try:
             doc = yaml.safe_load((old / 'compose.yaml').read_text(encoding='utf-8'))
-            name, folder = self._names(wid)[0], self._folder(wid)
+            slot, folder = self._slot(old), self._folder(wid)
+            name = self._names(wid, slot)[0]
             old_app = doc['services'][name]
             if old_app['image'] == self.config.image:
                 return
             self._same_release(old / 'project')
-            networks = [doc['networks'][f'reach{index}']['name'] for index in range(1, len(doc['networks']) + 1)
-                        if f'reach{index}' in doc['networks']]
+            networks = _reach_networks(doc)
             kept = [str(item) for item in old_app['env_file']]
             if str(folder / WEB_ENV) in kept and not (folder / WEB_ENV).is_file():     # the failed version had no web and removed it
                 web_env = self._web_env()
@@ -2377,7 +2422,7 @@ class Deployer:
                     raise Refused('the web search key of this server is no longer configured')
                 atomic_write(folder / WEB_ENV, ''.join(f'{key}={value}\n' for key, value in web_env.items()), mode=0o600)
             rendered = self.compose_doc(wid, old / 'project', agent['port'], networks=networks, subnet=agent.get('subnet'),
-                                        ingress='ingress' in doc['networks'] and bool(self.config.ingress_network))
+                                        ingress='ingress' in doc['networks'] and bool(self.config.ingress_network), slot=slot)
             rendered['services'][name]['env_file'] = kept
             atomic_write(old / 'compose.yaml', yaml.safe_dump(rendered, sort_keys=False))
         except Exception as error:     # never an exception out of a revert: the old file runs as it was
@@ -2389,6 +2434,231 @@ class Deployer:
         for folder in versions.iterdir() if versions.is_dir() else ():
             if folder.name not in keep:
                 shutil.rmtree(folder, ignore_errors=True)
+        prune_pages(self._folder(wid) / 'front', keep.__contains__)
+
+    # -- one version beside another (golive_switch.py) --
+
+    def _slot(self, version: Path) -> int:
+        """Which of the agent's two app names `version` has, as its own Compose file says (an earlier deployer's has the first)."""
+        try:
+            services = _yaml(version / 'compose.yaml').get('services') or {}
+        except Refused:
+            return 0
+        return next((slot for slot in range(len(SLOTS)) if self._names(version.parent.parent.name, slot)[0] in services), 0)
+
+    def _app_services(self, version: Path) -> list[str]:
+        """The version's app and its code sandbox, when it has one."""
+        slot = self._slot(version)
+        sandbox = SANDBOX + SLOTS[slot]
+        return [self._names(version.parent.parent.name, slot)[0],
+                *([sandbox] if sandbox in _yaml(version / 'compose.yaml')['services'] else [])]
+
+    def _container(self, version: Path) -> str | None:
+        """The version's running app container, or None."""
+        code, text = self._compose(version, 'ps', '-q', 'app')
+        found = text.strip().splitlines()[-1] if text.strip() else ''
+        return found if code == 0 and re.fullmatch(r'[0-9a-f]{12,64}', found) else None
+
+    def _point(self, version: Path, following: Path | None = None) -> None:
+        """Write the chat page's nginx file for `version`; nothing changes for a visitor before `_reload`."""
+        front = version.parent.parent / 'front'
+        for one in (version, *(() if following is None else (following,))):
+            lay_pages(front, one)
+        try:
+            text = front_conf((version / 'nginx.conf').read_text(encoding='utf-8'), version.name, port=APP_PORT, following=None
+                              if following is None else (following.name, self._names(version.parent.parent.name, self._slot(following))[0]))
+        except (OSError, ValueError):
+            raise Refused('the chat page template changed; the deployer cannot point it at the agent') from None
+        atomic_write(front / 'conf.d' / 'default.conf', text)
+
+    def _reload(self, version: Path, *, quiet: bool = False) -> bool:
+        """nginx reads its file again: new connections go where it says, and the answers being streamed are finished."""
+        code, text = self._compose(version, 'exec', '-T', 'ui', 'nginx', '-s', 'reload')
+        if code != 0 and not quiet:
+            raise Refused('the chat page did not take its new settings: ' + _tail(text))
+        return code == 0
+
+    def _may_run_beside(self, old: Path, new: Path, sandbox: bool) -> bool:
+        """Whether `new` may start while `old` serves. Any doubt is a no, and the reason goes to the log: the new version then replaces
+        the old one, which does not answer meanwhile. When nothing answers now there is nothing to keep."""
+        wid = new.parent.parent.name
+        reason = self._why_not_beside(wid, old, new, sandbox)
+        if reason is not None:
+            self.log(f'golive: {wid} does not answer while its new version starts: {reason}')
+        return reason is None
+
+    def _why_not_beside(self, wid: str, old: Path, new: Path, sandbox: bool) -> str | None:
+        self._end_lingering()        # at most one agent has two apps, on the whole server
+        container = self._container(old) if (old / 'compose.yaml').is_file() else None
+        if container is None or not self._healthy(container):
+            return 'the version that was live is not running'
+        if not same_database(_yaml(old / 'compose.yaml'), _yaml(new / 'compose.yaml')):
+            return 'the settings of its database container change'
+        limits = self.config.limits
+        need = memory_needed(None if limits is None or limits.app is None else limits.app.memory_bytes,
+                             knowledge=(new / 'project' / 'knowledge').is_dir(),
+                             sandbox=(self.config.sandbox_limits or DEFAULT_LIMITS) if sandbox else None)
+        free = self.memory_available()
+        if free is None or free < need:
+            return f'this server has {"an unknown amount" if free is None else f"{free >> 20} MiB"} of free memory; two versions need {need >> 20} MiB'
+        code, running = self.docker(['inspect', '--format', '{{.Image}}', container])
+        told, wanted = self.docker(['image', 'inspect', '--format', '{{.Id}}', self.config.image])
+        if code == told == 0 and running.strip() and running.strip() == wanted.strip():
+            return None              # the same image: its database changes were made when the old version started
+        code, text = self._compose(new, 'run', '--rm', '--no-deps', '-T', 'migrate', 'agentogami', 'migrate', '--plan', '--env', self.config.env)
+        if code != 0 or not safe_beside_old_code(_last_json(text)):
+            return 'a waiting change of its database is not marked safe for the version that is live, or could not be read'
+        return None
+
+    def _healthy(self, container: str) -> bool:
+        code, health = self.docker(['inspect', '--format', '{{.State.Health.Status}}', container])
+        return code == 0 and health.strip() == 'healthy'
+
+    def _start_beside(self, agent: dict, old: Path, new: Path, slot: int) -> None:
+        """Start `new` under the agent's other app name and open the deployer's way to it. Visitors stay on `old`."""
+        wid = new.parent.parent.name
+        doc = _yaml(new / 'compose.yaml')
+        rendered = self.compose_doc(wid, new / 'project', agent['port'], networks=_reach_networks(doc), subnet=agent.get('subnet'),
+                                    ingress='ingress' in doc['networks'], slot=slot, beside=True)
+        atomic_write(new / 'compose.yaml', yaml.safe_dump(rendered, sort_keys=False))
+        atomic_write(new / 'nginx.conf', _nginx(self._names(wid, slot)[0]))
+        agent.pop('retiring', None)      # `_end_lingering` ended it
+        agent['switch'] = new.name       # before anything runs: whoever reads the record next knows of a second app
+        self._save_agent(wid, agent)
+        self._unsettled = {*(self._unsettled or ()), wid}
+        code, text = self._compose(new, 'up', '-d', '--wait', 'app', timeout=UP_TIMEOUT_S)
+        if code != 0:
+            raise Refused(self._start_failure(new, text))
+        self._point(old, following=new)
+        now, then = _yaml(old / 'compose.yaml'), _yaml(new / 'compose.yaml')
+        if shape(now['services']['ui']) == shape(then['services']['ui']):
+            self._reload(old)
+            return
+        # The chat page's container itself changes (an agent served by an earlier deployer, a new image, port or limit): it is replaced
+        # now, with the old version behind it, so the only gap is its own start. The old version's file says so: it is what runs.
+        kept = (old / 'compose.yaml').read_bytes()
+        now['services']['ui'] = {**then['services']['ui'], 'depends_on': {self._names(wid, self._slot(old))[0]: {'condition': 'service_healthy'}}}
+        if 'ingress' in then['networks']:
+            now['networks']['ingress'] = then['networks']['ingress']
+        atomic_write(old / 'compose.yaml', yaml.safe_dump(now, sort_keys=False))
+        code, text = self._compose(old, 'up', '-d', '--wait', '--no-deps', 'ui', timeout=UP_TIMEOUT_S)
+        if code != 0:
+            atomic_write(old / 'compose.yaml', kept)
+            self._compose(old, 'up', '-d', '--wait', '--no-deps', 'ui', timeout=UP_TIMEOUT_S)
+            raise Refused('the chat page did not start: ' + _tail(text))
+
+    def _move(self, agent: dict, version: Path) -> None:
+        """Visitors go to `version`, read back from the chat page itself before anything says so."""
+        self._point(version)
+        self._reload(version)
+        deadline = time.monotonic() + MOVE_WAIT_S
+        while True:
+            status, serving = self.http('GET', f"http://127.0.0.1:{agent['port']}{SERVING}")
+            if status == 200 and serving == version.name:
+                return
+            if time.monotonic() >= deadline:
+                raise Refused('the chat page did not move to the new version')
+            time.sleep(0.2)
+
+    def _undo_switch(self, wid: str, version: Path) -> bool:
+        """Visitors on the version the record says serves, and the other app gone. False: that version does not answer."""
+        agent = self._agent(wid)
+        old = self._folder(wid) / 'versions' / str(agent.get('serving_request_id'))
+        try:
+            self._point(old)
+            # It is up in a switch that failed; after a restart of the server it is still coming up, so this waits for it
+            code, _ = self._compose(old, 'up', '-d', '--wait', '--no-deps', '--no-recreate', 'app', timeout=UP_TIMEOUT_S)
+            if code != 0 or not self._reload(old, quiet=True):
+                return False
+            code, text = self._compose(version, 'rm', '-s', '-f', *self._app_services(version))
+        except (Refused, OSError) as error:
+            self.log(f'golive: {wid} the switch could not be undone ({type(error).__name__})')
+            return False
+        if code != 0:
+            self.log(f'golive: {wid} the new version could not be removed: {_tail(text)}')
+            return False
+        self._forget_switch(wid, agent)
+        self._save_agent(wid, agent)
+        return True
+
+    def _forget_switch(self, wid: str, agent: dict) -> None:
+        agent.pop('switch', None)
+        agent.pop('retiring', None)
+        if self._unsettled:
+            self._unsettled.discard(wid)
+
+    def _already_live(self, request: ServeRequest) -> bool:
+        state = read_json(self.state_dir / f'{request.workspace_id}.json') or {}
+        return state.get('status') == 'live' and state.get('request_id') == request.request_id
+
+    def _retire_later(self, wid: str, agent: dict, previous: str) -> None:
+        """The old version stays up to finish the questions it took. One whose app would also take the new version's questions (an earlier
+        deployer started it) is told to stop at the next pass: it finishes what it can in its own stop."""
+        app = _yaml(self._folder(wid) / 'versions' / previous / 'compose.yaml')['services'][
+            self._names(wid, self._slot(self._folder(wid) / 'versions' / previous))[0]]
+        stays = LINGER_S if WAIT_VAR in (app.get('environment') or {}) else 0
+        agent['retiring'] = {'version': previous, 'until': self.now() + stays, 'told': False}
+        self._unsettled = {*(self._unsettled or ()), wid}
+
+    def _settle_all(self) -> None:
+        """One app per agent, as its record says: a switch that a crash or a restart cut off is undone, and an old version whose time is
+        over goes. Every record is read once per start of the deployer, then only those known to name a second app."""
+        if self._unsettled is None:
+            self._unsettled = {path.parent.name for path in self.config.home.glob('ws_*/agent.json')
+                               if {'switch', 'retiring'} & set(read_json(path) or {})}
+        for wid in sorted(self._unsettled):
+            try:
+                self._settle(wid)
+            except Exception as error:      # Docker may not be up yet after a restart: tried again at the next pass
+                self.log(f'golive: {wid} its second app is not settled yet ({type(error).__name__})')
+
+    def _settle(self, wid: str, *, now: bool = False) -> None:
+        agent = self._agent(wid)
+        cut = agent.get('switch')
+        if cut:
+            version = self._folder(wid) / 'versions' / cut
+            if not (version / 'compose.yaml').is_file():
+                self._forget_switch(wid, agent)
+                self._save_agent(wid, agent)
+            elif not self._undo_switch(wid, version):
+                self.log(f'golive: {wid} a switch that was cut off is not undone yet')
+        retiring = agent.get('retiring')
+        if not retiring or (not now and self.now() < retiring['until']):
+            return
+        version = self._folder(wid) / 'versions' / retiring['version']
+        if (version / 'compose.yaml').is_file():
+            if not now and not retiring['told']:       # asked, not waited for: a stop takes up to a minute, and other requests go on
+                self._compose(version, 'kill', '-s', 'SIGTERM', 'app')
+                agent['retiring'] = {**retiring, 'told': True, 'until': self.now()}
+                self._save_agent(wid, agent)
+                return
+            if not now and self.now() < retiring['until'] + STOP_GRACE_S and self._container(version) is not None:
+                return
+            code, text = self._compose(version, 'rm', '-s', '-f', *self._app_services(version))
+            if code != 0:
+                raise Refused(_tail(text))
+        self._forget_switch(wid, agent)
+        self._save_agent(wid, agent)
+        self._drop_web_env(wid, agent)
+
+    def _drop_web_env(self, wid: str, agent: dict) -> None:
+        """The search key's file goes once no app that is up was started with it. Not before: Compose reads no command for a version whose
+        file names an env file that is not there, so an old app could not even be stopped."""
+        serving = self._folder(wid) / 'versions' / str(agent.get('serving_request_id')) / 'compose.yaml'
+        if not agent.get('retiring') and serving.is_file():
+            app = _yaml(serving)['services'][self._names(wid, self._slot(serving.parent))[0]]
+            if str(self._folder(wid) / WEB_ENV) not in app['env_file']:
+                (self._folder(wid) / WEB_ENV).unlink(missing_ok=True)
+
+    def _end_lingering(self) -> None:
+        """Every old version still up goes now, before another agent's (or this one's) next version starts beside its live one."""
+        for wid in sorted(self._unsettled or ()):
+            self._settle(wid, now=True)
+
+
+def _reach_networks(doc: dict) -> list[str]:
+    """The operator's networks a rendered file joins (`reach1`, `reach2`, ...), in order."""
+    return [doc['networks'][f'reach{index}']['name'] for index in range(1, len(doc['networks']) + 1) if f'reach{index}' in doc['networks']]
 
 
 def _nginx(app: str) -> str:

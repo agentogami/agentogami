@@ -76,6 +76,25 @@ def test_an_untried_query_is_named_with_its_try_and_after_a_try_of_the_same_quer
     assert (item['state'], item['fact'], item['receipt']) == ('tried', {'rows': 1}, answer['receipt']['id'])
 
 
+def test_the_card_says_what_every_try_of_a_query_returned_and_not_only_the_last(monkeypatch, world):
+    """The Brain tries a value with rows and then one without: the card said "0 rows" of a query that works."""
+    from agentogami.adapters.sql import SqlResult
+    products, store, wid, root = world
+    record, none = _stage(products, wid, root, GOOD), SqlResult(True, rows=(), columns=('id', 'tenant_id', 'total'))
+
+    def fact():
+        [item] = bc.card_view(store, wid, _manifest([record]), root)['checks']['items']
+        return item['fact']
+    _try_query(monkeypatch, store, wid, {**GOOD, 'examples': {'floor': 900}}, read=none)
+    assert fact() == {'rows': 0}
+    _try_query(monkeypatch, store, wid, {**GOOD, 'examples': {'floor': 10}})
+    _try_query(monkeypatch, store, wid, {**GOOD, 'examples': {'floor': 990}}, read=none)
+    assert fact() == {'rows': 1, 'tries': 3, 'with_rows': 1}
+    _try_query(monkeypatch, store, wid, {**GOOD, 'examples': {'floor': 10}}, read=SqlResult(False, 'read_failed'))
+    _try_query(monkeypatch, store, wid, {**GOOD, 'sql': GOOD['sql'] + ' ORDER BY total', 'examples': {'floor': 10}})
+    assert fact() == {'rows': 1, 'tries': 3, 'with_rows': 1}, 'a try that read nothing, and a try of other SQL, say nothing of its rows'
+
+
 def test_an_edit_of_the_sql_after_the_try_needs_a_new_try(monkeypatch, world):
     products, store, wid, root = world
     _try_query(monkeypatch, store, wid, {**GOOD, 'examples': {'floor': 10}})
