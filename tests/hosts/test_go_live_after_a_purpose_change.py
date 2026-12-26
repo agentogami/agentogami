@@ -110,11 +110,17 @@ def test_the_card_says_what_the_purpose_was_and_the_files_page_that_the_approval
 
     async def scenario():
         async with _serving(settings, client, products, model) as (api, kernel):
-            card, _, _ = await _changed_and_built(api, kernel, wid, returned)
+            card, turn, _ = await _changed_and_built(api, kernel, wid, returned)
             [purpose] = [item for item in json.loads(card['description'])['card']['changes'] if item['field'] == 'purpose']
             assert (purpose['from'], purpose['to']) == (WORDS, NEW)
             platform = (await _json(api, f'/api/workspaces/{wid}/project'))['platform']
             assert platform['purpose'] == NEW and platform['purpose_confirmed_at'] is not None
+            # the Brain is told the same, so it asks for no confirmation that was given
+            await turn('is-it-ready', 'Is it ready?')
+            told = model.requests[-1].body.decode()
+            for now, before in (('Purpose confirmed by the client.', 'design made for an earlier purpose'),
+                                ('confirmed by the client 20', 'not yet confirmed by the client')):
+                assert told.rfind(now) > told.rfind(before), f'the newest facts still say: {before}'
     on_the_host(brain_client, scenario())
 
 
