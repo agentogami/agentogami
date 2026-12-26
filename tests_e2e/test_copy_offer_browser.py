@@ -122,12 +122,21 @@ def test_an_owner_sends_a_copy_and_the_recipient_accepts_on_the_real_page(brain_
         return ToolCall('eval_run', dict(workspace_id=shared['wid'], set_version=published['set']['version_id'],
             set_sha256=published['set']['sha256'], fixture_version=published['fixture']['version_id'],
             fixture_sha256=published['fixture']['sha256'], agent_version=products.store().status(shared['wid'])['spec_ref']))
+    async def approve_set(sent):
+        # An agent for customers gets the platform's own question in its first set (quality/off_purpose.py), so the draft is no longer the
+        # payload the designer staged: it is approved by the sha256 the staging receipt gave, as that receipt says.
+        results = [block['content'] for message in json.loads(sent.body)['messages'] if isinstance(message['content'], list)
+                   for block in message['content'] if block.get('type') == 'tool_result']
+        texts = [content if isinstance(content, str) else content[0]['text'] for content in results]
+        staged = json.loads(next(text for text in reversed(texts) if 'off_purpose_case' in text))
+        return ToolCall('approve_quality_set', dict(workspace_id=shared['wid'], draft_id='page', sha256=staged['sha256'], expected_revision=0))
+
     model = CensusTransport('anthropic', [
         ToolCall('record_needs', {'statements': WORDS}), Text('Recorded your purpose.'),
         draft, Text('Your first draft is ready.'),
         build, Text('Your agent is built.'),
         quality('stage_quality_set', value=case_set), writer_finds_nothing, Text('Test questions drafted.'),
-        quality('approve_quality_set', value=case_set, revision=0), Text('Test questions published.'),
+        approve_set, Text('Test questions published.'),
         quality('stage_quality_fixture', make=world), Text('Test world drafted.'),
         quality('approve_quality_fixture', make=world, revision=0), Text('Test world published.'),
         evaluate, Text('Self-test admitted.'),
