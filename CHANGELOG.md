@@ -12,6 +12,8 @@ The date records this development entry, not a publication date.
   line names the first one and counts those it leaves out; the Brain had told a longer history as one unbroken time live.
 - Fix: the Brain is told when its agent went live and was stopped, and by whom, from the platform's own records: the state now and the
   last three changes with their times. It knew only the state now, so after a Stop it took back a report that had been right.
+- Fix (Studio): Advanced, Activity shows the first lines of a step's long input or result, and "Show the rest" opens the whole of it. A
+  right-to-left text there runs right to left.
 - Fix (Studio): a question asked in one browser tab shows in the agent's other open tabs at once, with the Brain's answer, and one asked on
   another device shows when the person comes back to the page; it took a reload. The "Working" time counts from the turn's own start in
   every tab. The Tests page keeps the last result, marked as the previous test's, until the new one is read.
