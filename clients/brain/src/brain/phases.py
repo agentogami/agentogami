@@ -440,7 +440,8 @@ _LIVE_CLICK = {'go_live': 'Go live', 'switch': 'switch of version', 'stop': 'Sto
 def live_changes_fact(found, *, refused=False) -> str:
     """Whether the agent is live now and its changes, each with who made it and when (hosts/live_changes.live_changes): what was said
     of it earlier reads as older than the change. The line says that these are all, or how many lie unlisted after the first, so the
-    first Go live and the newest changes never read as one unbroken time live. `refused`: `_go_live_refused_fact` stands beside it and says why already."""
+    first Go live and the newest changes never read as one unbroken time live. `refused`: `_go_live_refused_fact` stands beside it and
+    says why already."""
     def named(version):
         return 'the agent' if version is None else f'v{version}'
 
