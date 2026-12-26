@@ -191,8 +191,8 @@ test('M6b Persian Versions tab: the live design, the version history and the way
   await shot(page, 'm6-versions-fa-desktop');
   await expect(page.getByText('temperature: 0.2 → 0.5')).toHaveAttribute('dir', 'ltr');
   await page.getByRole('button', { name: 'بازگشت به نسخهٔ ۱…' }).click();
-  await expect(page.getByRole('button', { name: 'تأیید — دستیار فعال را از نسخهٔ ۱ دوباره راه بیندازید' })).toBeVisible();
-  await expect(page.getByText('این کار دستیار فعال را از نسخهٔ ۱ دوباره راه می‌اندازد.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'تأیید: بازگشت به نسخهٔ ۱' })).toBeVisible();
+  await expect(page.getByText('این کار نسخهٔ ۱ را دوباره طراحی کنونی می‌کند.')).toBeVisible();
   await expect(page.getByRole('heading', { level: 3, name: 'نسخه‌ها' })).toBeVisible();   // slice 5: Versions is a block of Settings
   expect(errors).toEqual([]);
 });
