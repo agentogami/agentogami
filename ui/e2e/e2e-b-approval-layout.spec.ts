@@ -72,6 +72,57 @@ for (const [language, label] of [['en', 'Allow once'], ['fa', 'یک‌بار ا�
   }
 }
 
+/** The build card is open while the read that opens the side panel is still on its way; `answer` lets it through. */
+async function cardBeforePanel(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await persian(page);
+  const host = await mockHost(page, { transcript: said });
+  host.run = runResult({ status: 'running', pending_approvals: ['ap-1'] });
+  host.approvals = [approvalRow({ tool: 'brain.build_agent', description: BUILD, args: {} })];
+  let answer = () => {};
+  const held = new Promise<void>(resolve => { answer = resolve; });
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/status`, async route => { await held; await route.fallback(); });
+  const events = await sseStream(page);
+  await page.goto(design());
+  await runConnected(events);
+  await expect(page.getByRole('button', { name: /تأیید و ساخت/ })).toBeVisible();
+  await expect.poll(async () => (await overlaps(page)).hits).toEqual([]);
+  await expect(page.locator('.designer-studio--split')).toHaveCount(0);
+  return { events, answer };
+}
+const cardHeight = (page: Page) => page.locator('.approval-card').evaluate(el => el.getBoundingClientRect().height);
+
+test('the approval box stays under the card when the side panel opens later and makes the card taller', async ({ page }) => {
+  const { events, answer } = await cardBeforePanel(page);
+  try {
+    const before = await cardHeight(page);
+    answer();
+    await expect(page.locator('.designer-studio--split')).toBeVisible();
+    // read at once, not polled: another read that answers later may put it right again, and until then the text was covered
+    expect((await overlaps(page)).hits).toEqual([]);
+    expect(await cardHeight(page)).toBeGreaterThan(before);
+    await page.setViewportSize({ width: 1100, height: 700 });   // a window made smaller does the same
+    await expect.poll(async () => (await overlaps(page)).hits).toEqual([]);
+  } finally { await events.close(); }
+});
+
+test('a person who scrolled up in the build card is left there when the side panel opens later', async ({ page }) => {
+  const { events, answer } = await cardBeforePanel(page);
+  try {
+    const top = () => page.locator('.designer-conversation-scroll').evaluate(el => el.scrollTop);
+    const end = await top();
+    await page.locator('.approval-card > h3').hover();
+    await page.mouse.wheel(0, -700);
+    await expect.poll(top).toBeLessThan(end - 600);
+    const reading = await top();
+    answer();
+    await expect(page.locator('.designer-studio--split')).toBeVisible();
+    await page.waitForTimeout(800);   // nothing may move them, also not a read that answers after the panel
+    expect(Math.abs(await top() - reading)).toBeLessThan(200);   // the browser may keep their line in place while the text above it wraps anew
+    await expect(page.getByRole('button', { name: /تأیید و ساخت/ })).toBeInViewport();
+  } finally { await events.close(); }
+});
+
 test('the retire card is worded in Persian on a Persian page, with the client\'s own words kept as written', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await persian(page);
