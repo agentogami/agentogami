@@ -5,6 +5,7 @@ import type { AgentNext } from '../api/nextClient';
 import type { LiveView } from '../api/goLiveClient';
 import { readAgain } from '../api/readAgain';
 import { useAttemptStore } from '../store/liveAttempt';
+import { RETURN_MS } from '../components/nextPace';
 import { useApiAuthRevision } from './useApiAuthRevision';
 import { testOpen } from './useHeaderTest';
 
@@ -50,4 +51,15 @@ export function useReviewFollowsNext(workspaceId: string, next: AgentNext | unde
   useEffect(() => {
     if (heard !== undefined) for (const read of ['agent-next', 'golive', 'connect']) void readAgain(cache, [read, revision, workspaceId]);
   }, [heard]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // The person comes back to this page: `/next` is read once, and the rest follows it as above. A browser says a return by one event or by both.
+  useEffect(() => {
+    const back = () => {
+      const key = ['agent-next', revision, workspaceId], read = cache.getQueryState(key);
+      if (document.visibilityState !== 'visible' || !read || read.fetchStatus === 'fetching' || Date.now() - read.dataUpdatedAt <= RETURN_MS) return;
+      void readAgain(cache, key);
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    return () => { document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); };
+  }, [cache, revision, workspaceId]);
 }

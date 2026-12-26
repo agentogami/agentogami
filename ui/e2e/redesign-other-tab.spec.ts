@@ -103,3 +103,77 @@ test('the Tests page says once that a self-test starts', async ({ page }) => {
   await expect(improve).toBeDisabled();
   await expect(page.getByText('Starting the self-test…')).toHaveCount(1);
 });
+
+/** A live agent's conversation at rest, its reads of `/next`, and the person leaving the page and coming back to it. */
+async function resting(page: Page) {
+  await page.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(document, 'visibilityState', { get: () => hidden ? 'hidden' : 'visible' });
+    Object.defineProperty(document, 'hidden', { get: () => hidden });
+    (window as unknown as { look: (on: boolean) => void }).look = on => { hidden = !on; document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+      window.dispatchEvent(new Event(on ? 'focus' : 'blur')); };
+  });
+  const state = await journeyHost(page, 'live');
+  const next: number[] = [];
+  page.on('request', request => { if (new URL(request.url()).pathname === `/api/workspaces/${WS}/next`) next.push(Date.now()); });
+  await page.goto(`/workspaces/${WS}/agent/design?sheet=tests`);
+  await opened(page);
+  await expect(sheet(page).getByText('Version 1 is live').first()).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(3000);   // it has read what it opens with
+  next.length = 0;
+  const look = (on: boolean) => page.evaluate(value => (window as unknown as { look: (on: boolean) => void }).look(value), on);
+  return { state, next, look };
+}
+
+test('a page the person comes back to reads once where the agent stands, and shows what changed meanwhile', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { state, next, look } = await resting(page);
+  await look(false);
+  state.live = moving('stopped');   // on another device
+  await page.waitForTimeout(16_000);
+  expect(next).toHaveLength(0);
+  await look(true);
+  await expect(strip(page)).toContainText('Your agent is stopped', { timeout: 3000 });
+  await expect(sheet(page).getByRole('button', { name: 'Start again', exact: true })).toBeVisible({ timeout: 3000 });
+  await page.waitForTimeout(4000);
+  expect(next).toHaveLength(1);
+});
+
+test('a return within 15 seconds of the last read asks nothing', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { next, look } = await resting(page);
+  await look(false);
+  await page.waitForTimeout(2000);
+  await look(true);
+  await page.waitForTimeout(2000);
+  expect(next).toHaveLength(0);
+  await page.waitForTimeout(13_000);
+  await look(false); await look(true);
+  await expect.poll(() => next.length).toBe(1);   // older now: read once
+  await page.waitForTimeout(1000);
+  await look(false); await look(true);
+  await page.waitForTimeout(2000);
+  expect(next).toHaveLength(1);
+});
+
+test('a return while a read is on its way asks nothing more', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { next, look } = await resting(page);
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/next`, async route => { await new Promise(resolve => setTimeout(resolve, 3000)); return route.fallback(); });
+  await look(false);
+  await page.waitForTimeout(16_000);
+  await look(true);
+  await expect.poll(() => next.length).toBe(1);
+  await look(false); await look(true);
+  await page.waitForTimeout(6000);   // the read is in, and none was kept waiting behind it
+  expect(next).toHaveLength(1);
+});
+
+test('an open page of an agent at rest asks nothing on a clock', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { next, look } = await resting(page);
+  await page.waitForTimeout(40_000);
+  expect(next).toHaveLength(0);
+  await look(true);   // the window gets the focus: that is a return
+  await expect.poll(() => next.length).toBe(1);
+});
