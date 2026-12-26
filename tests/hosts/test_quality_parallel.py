@@ -282,16 +282,30 @@ def _client_request(body, names=6):
 
 @pytest.mark.postgres
 @pytest.mark.usefixtures('attack_checks_on')   # The platform pack's six cases are this test's first wave of gate cases
-def test_a_twelve_case_evaluation_runs_four_at_once_and_completes_with_every_case_once(brain_api_db, brain_client, tmp_path):
+@pytest.mark.parametrize('refused_once', [False, True], ids=['no-lock-refused', 'a-world-refused-busy-once'])
+def test_a_twelve_case_evaluation_runs_four_at_once_and_completes_with_every_case_once(brain_api_db, brain_client, tmp_path, monkeypatch, refused_once):
     """E2E (P37): six client cases and the six platform safety cases, four attempts at a time. The report has all 12 cases
     and the right totals, no attempt, run, session or claim is made twice, no client case began before a gate case (the pack)
     ended (the cap held only the gate cases' reserve at the start), every world is dropped, and another attempt's recovery spared the open attempts' worlds.
+    A world whose making was refused by a busy lock is dropped and made again for the same attempt (`TestWorldHost.prepare`): its row
+    stays beside the one the attempt used, and nothing else changes. Under load that happens by itself; one case makes it happen.
     Plants: PARALLEL_CASES = 1 (peak 1), no `_admit` lock (a claim finds a sibling's pending claim and the job errors), no gate
     rule (a client case starts beside the pack), `_slot` refusing another case's open attempt (the second attempt errors)."""
     cases = [_case(f'c{index}', {'answer': 'Done'}) for index in range(6)]
     config, client, products, wid, shared, source = _driver_fixture(
         brain_api_db, tmp_path, brain_client, cases=cases, settings={})
     probe = Probe(want=4, settle=0.0, slow_gate=3.0)
+    refused = []
+    if refused_once:
+        from agentogami.adapters.test_world.postgres import ScratchPostgres
+        from agentogami.kernel.state.advisory import LockBusy
+        create = ScratchPostgres.create
+        async def busy_first(self, conn, name, snapshot):
+            if not refused:
+                refused.append(name)
+                raise LockBusy('a lock another writer holds')
+            return await create(self, conn, name, snapshot)
+        monkeypatch.setattr(ScratchPostgres, 'create', busy_first)
     async def scenario():
         from agentogami.hosts.quality_driver import QualityEvaluationDriver
         from agentogami.hosts.test_world import TestWorldHost
@@ -341,7 +355,13 @@ def test_a_twelve_case_evaluation_runs_four_at_once_and_completes_with_every_cas
             assert len(claims) == attempts and len({row['request_key'] for row in claims}) == attempts
             assert {row['status'] for row in claims} == {'admitted'}
             made = await _worlds_of(kernel, wid)
-            assert len(made) == attempts and {row['phase'] for row in made} == {'dropped'}
+            # One world per attempt, and beside it only those a busy lock refused: every one of them is dropped
+            assert {row['run_id'] for row in made} == {item.run_id for item in journal}
+            assert {row['phase'] for row in made} == {'dropped'}
+            assert len(refused) == int(refused_once)
+            for name in refused:
+                [run] = [row['run_id'] for row in made if row['resource_name'] == name]
+                assert len(made) > attempts and sum(row['run_id'] == run for row in made) > 1, 'the refused world was made again'
             # T5 wired: some recovery ran while other attempts were open and spared their runs
             assert any(spared), 'no recovery saw another open attempt'
     run_async(scenario())

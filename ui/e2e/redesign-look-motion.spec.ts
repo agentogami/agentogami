@@ -24,7 +24,8 @@ function tallBuild() {
   return row;
 }
 const seal = (page: Page) => page.locator('.approval-seal');
-const sealRuns = (page: Page) => page.evaluate(() => document.getAnimations().map(each => (each as CSSAnimation).animationName)
+// a CSS transition still in flight is an animation too, without a name
+const sealRuns = (page: Page) => page.evaluate(() => document.getAnimations().map(each => (each as CSSAnimation).animationName ?? '')
   .filter(name => name.startsWith('approval-seal')).sort());
 const sealFlag = (page: Page, id: string) => page.evaluate(key => sessionStorage.getItem(key), `bm-reveal:seal:${id}`);
 

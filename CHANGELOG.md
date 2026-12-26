@@ -6,6 +6,10 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the self-test's database runs saved queries with the ordinary date and month functions (a sum per month, the last 30 days). It had
+  refused them as SQL it cannot run. The list stays closed: only built-in functions that compute from their arguments.
+- Fix: the build card says how many tries of a saved query returned rows. It had shown only the last try, so a query that works read
+  "tried: 0 rows" when the Brain had also tried a value with nothing to find.
 - Fix: a lookup that fails in a self-test says why, in the report, to the checker and to the Brain: the test data holds no such table or
   column, the test cannot run that query, the test itself had a fault, or the agent gave a value that cannot be used (a time without its
   date). All of them had read "rows_not_approved", and the Brain took a gap in the test data for a tool to repair.
@@ -29,6 +33,8 @@ The date records this development entry, not a publication date.
   to Brain conversation. The Build record says when a stopped agent was stopped, and its Start again works.
 - Fix: the Brain is told when its agent went live and was stopped, and by whom, from the platform's own records: the state now and the
   last three changes with their times. It knew only the state now, so after a Stop it took back a report that had been right.
+- Fix (Studio): on the review card, "Show more" under a long value no longer changes the column widths. At some widths the table
+  flickered between two layouts without end.
 - Fix (Studio): Chat and Work wait until the current run's status is known, and say so when that read fails or takes long. A click just after the page opened asked
   to stop a run that had already ended.
 - Fix (Studio): the box with an approval's decisions no longer lies over the card's last lines when something loads after the card, such as

@@ -214,6 +214,8 @@
   "buildcard.checks": "Essayé avant d’être ajouté",
   "buildcard.checks.tried": "essayé : {fact}",
   "buildcard.checks.rows": "{rows} lignes",
+  "buildcard.checks.someRows": "{found} essais sur {tries} ont renvoyé des lignes",
+  "buildcard.checks.noRows": "exécution réussie, aucune ligne trouvée",
   "buildcard.checks.answered": "il a répondu",
   "buildcard.checks.answeredError": "il a répondu par une erreur (HTTP {status})",
   "buildcard.checks.tests": "ses tests ont réussi",

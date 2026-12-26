@@ -211,6 +211,8 @@
   "buildcard.checks": "添加前先试过",
   "buildcard.checks.tried": "已试过：{fact}",
   "buildcard.checks.rows": "{rows} 行",
+  "buildcard.checks.someRows": "{tries} 次试运行中有 {found} 次返回了行",
+  "buildcard.checks.noRows": "已运行，没有找到行",
   "buildcard.checks.answered": "有响应",
   "buildcard.checks.answeredError": "响应出错（HTTP {status}）",
   "buildcard.checks.tests": "它的测试已通过",

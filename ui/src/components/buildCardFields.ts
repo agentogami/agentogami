@@ -102,7 +102,7 @@ export type CheckState = 'tried' | 'cannot_run_here' | 'untried';
 export type BuildTool = { purpose: string | null; inputs: { name: string; type: string; required: boolean }[];
   returns: string | null; pure: boolean; codeHash: string | null };
 export type BuildCheck = { kind: CheckKind; name: string; title: string | null; operation: string | null; state: CheckState;
-  rows: number | null; status: number | null; tests: boolean; reason: string | null; tool: BuildTool | null };
+  rows: number | null; tries: { all: number; withRows: number } | null; status: number | null; tests: boolean; reason: string | null; tool: BuildTool | null };
 export type ConnectionChange = { name: string; added: string[]; removed: string[]; atOnce: string[]; asks: string[] };
 export type BuildChange = { field: string; from: ChangeValue; to: ChangeValue; changed: ConnectionChange[] };
 export type ConnectionTools = { host: string | null; runs: string[]; asks: string[]; visitors: string[] | null };
@@ -394,6 +394,10 @@ function checksOf(value: unknown): BuildCheck[] | null {
   const list = record(value) && Array.isArray(value.items) && value.items.length <= 300 ? value.items : null;
   if (list === null) return null;
   const whole = (field: unknown) => Number.isSafeInteger(field) && (field as number) >= 0 ? field as number : null;
+  const triesOf = (fact: Record<string, unknown>) => {   // a query tried more than once: how many of its tries returned rows
+    const all = whole(fact.tries), withRows = whole(fact.with_rows);
+    return all !== null && withRows !== null && all > 1 && withRows <= all ? { all, withRows } : null;
+  };
   const found = list.flatMap((item): BuildCheck[] => {
     if (!record(item)) return [];
     const kind = CHECK_KINDS.find(known => known === item.kind), state = CHECK_STATES.find(known => known === item.state);
@@ -401,7 +405,7 @@ function checksOf(value: unknown): BuildCheck[] | null {
     if (kind === undefined || state === undefined || name === null) return [];
     const fact = record(item.fact) ? item.fact : {};
     const reason = typeof item.reason === 'string' && /^[a-z][a-z0-9_]{0,47}$/.test(item.reason) ? item.reason : null;
-    return [{ kind, name, title: text(item.title, 200), operation: text(item.operation, 200), state, rows: whole(fact.rows), status: whole(fact.status),
+    return [{ kind, name, title: text(item.title, 200), operation: text(item.operation, 200), state, rows: whole(fact.rows), tries: triesOf(fact), status: whole(fact.status),
       tests: fact.tests === 'passed', reason, tool: kind === 'custom_tool' ? toolOf(item.tool) : null }];
   });
   return found.length ? found : null;
