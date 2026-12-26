@@ -87,3 +87,8 @@ def test_the_brain_reads_the_recorded_refusal_and_its_cause_and_no_secret(brain_
     assert '(cause: knowledge)' in line, line
     assert 'The agent could not be packaged: knowledge: the pages hold more than one package can carry' in line, line
     assert KEY not in after and 'hunter2' not in after and '[REDACTED]' in line, line
+    # the same request says when the person pressed and that the platform could not start it (tests/hosts/test_live_change_fact.py)
+    assert 'Live state' not in before, 'never put live: nothing is said of it'
+    [state] = [line for line in after.splitlines() if line.startswith("Live state, from the platform's records")]
+    assert ' is not live. Last changes: the client pressed Go live for ' in state and '(the platform could not start it, ' in state, state
+    assert 'packaged' not in state, 'the reason stands once, in the line before'

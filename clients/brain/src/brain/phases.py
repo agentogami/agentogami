@@ -429,6 +429,38 @@ def _go_live_refused_fact(refused) -> str:
             + f'; their Go live card says: "{says}"')
 
 
+_LIVE_NOW = {'live': 'is live', 'local': 'runs as a local test only', 'starting': 'is being started', 'pending': 'is being started',
+             'requested': 'is not live', 'failed': 'is not live', 'none': 'is not live', 'stopped': 'is stopped',
+             'stop_failed': 'could not be stopped by the platform'}
+_LIVE_CHANGE = {'go_live': 'pressed Go live for {}', 'switch': 'switched to {}', 'stop': 'pressed Stop for {}', 'start': 'pressed Start again for {}',
+                'restore': 'went back to {}'}
+
+
+def live_changes_fact(found, *, refused=False) -> str:
+    """Whether the agent is live now and its last changes, each with who made it and when (hosts/live_changes.live_changes): what
+    was said of it earlier reads as older than the change. `refused`: `_go_live_refused_fact` stands beside it and says why already."""
+    def named(version):
+        return 'the agent' if version is None else f'v{version}'
+
+    def change(item):
+        text = f"the client {_LIVE_CHANGE[item['record']].format(named(item['version']))} at {item['at']}"
+        if item.get('failed'):
+            text += (f" (the platform could not {'stop' if item['record'] == 'stop' else 'start'} it"
+                     + (f", {item['failed_at']}" if item.get('failed_at') else '')
+                     + (f": {item['why']}" if item.get('why') and not refused else '') + ')')
+        elif item.get('live_at'):
+            text += f" (live from {item['live_at']})"
+        return text
+    now = ''
+    if found.get('state'):
+        now = f"{named(found['version'])} {_LIVE_NOW[found['state']]}"
+        if found.get('serving'):
+            now += f"; {named(found['serving']['version'])} is still live"
+        now += '. '
+    return ("Live state, from the platform's records (times in UTC): " + now
+            + 'Last changes: ' + '; '.join(change(item) for item in found['changes']) + '.')
+
+
 def live_place_fact(place, *, home=False) -> str:
     """Whether a live place of the client's plan is free for this agent (at Home: for another one), from what Studio's Go live panel reads
     (hosts/agent_home.live_place): (live agents the plan allows, how many of the client's other agents are live). It names no agent: a
@@ -729,7 +761,7 @@ def _report_facts(report: PhaseReport, evaluation=None) -> list[str]:
 
 def render_phase_block(report: PhaseReport, *, profile=None, audience=None, published=None, self_test=None,
                        evaluation=None, earlier=None, improvement=None, serves_agents=None, autopilot=None, safety_probes=None,
-                       open_needs=(), raised=None, go_live_refused=None, live_place=None) -> str:
+                       open_needs=(), raised=None, go_live_refused=None, live_place=None, live_changes=None) -> str:
     """The designer's per-turn status line: facts the platform derived (where the client is, what it still checks, what
     is out of date, whether the client confirmed the purpose, and the build profile and audience the client stored),
     never an order (a status line of facts only; no per-phase instructions, no lessons order, nothing addressed to
@@ -737,7 +769,8 @@ def render_phase_block(report: PhaseReport, *, profile=None, audience=None, publ
     'fixture' to the (version_id, sha256[, built_for, committed]) of the workspace's latest published test set and test
     world, when they exist (P11: the build it was published for, and the committed build). `serves_agents` is
     the host's Go live configuration (`GoLive.configured`): True, False, or None when not read (then no fact is said).
-    `live_place` is `live_place_fact`'s, or None when the plan does not limit live agents (then no fact is said).
+    `live_place` is `live_place_fact`'s, or None when the plan does not limit live agents (then no fact is said). `live_changes` is
+    `live_changes_fact`'s, or None when the client never put the agent live.
 
     """
     if report.current is None:
@@ -810,6 +843,8 @@ def render_phase_block(report: PhaseReport, *, profile=None, audience=None, publ
         line += ' ' + go_live_fact(serves_agents)
     if go_live_refused:
         line += ' ' + _go_live_refused_fact(go_live_refused)
+    if live_changes:
+        line += ' ' + live_changes_fact(live_changes, refused=bool(go_live_refused))
     if live_place is not None:
         line += ' ' + live_place_fact(live_place)
     return line
@@ -836,7 +871,7 @@ def _open_pages_fact(host, ticked, total) -> str:
 def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, cost=None, self_test=None, raised=None,
                        open_needs=(), serves_agents=None, noun='exam', improvement=None, autopilot=None,
                        safety_probes=None, published=None, profile=None, audience=None, earlier=None, open_pages=None,
-                       go_live_refused=None, live_place=None) -> str:
+                       go_live_refused=None, live_place=None, live_changes=None) -> str:
     """The short block of facts the host knows and the brain cannot, from the facts the status line's host already
     gathers (hosts/brain.py `_phase_block`), with no advice and no move: where the client is and what waits for them (the current
     phase's neutral facts), the committed build and its spec hash, the last exam of that build with its gates, what the
@@ -889,6 +924,8 @@ def render_facts_block(report: PhaseReport, *, committed=None, evaluation=None, 
         lines.append(f"Committed build: {'v' + str(number) if type(number) is int else 'yes'} (spec sha256 {str(sha)[:16]}).")
     if go_live_refused:
         lines.append(_go_live_refused_fact(go_live_refused))
+    if live_changes:
+        lines.append(live_changes_fact(live_changes, refused=bool(go_live_refused)))
     if evaluation and evaluation.get('totals'):
         totals = evaluation['totals']
         number = evaluation.get('build_number')

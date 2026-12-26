@@ -789,6 +789,12 @@ class DesignerFlow:
         cause = view.refusal_code or view.refusal_cause or view.failure_reason or (refusal_of(view.reason) or (None,))[0]
         return cause, for_model(view.reason)
 
+    async def live_changes(self, actor, wid):
+        """The agent's live state now and its last changes with who and when, from the engine's records, or None when the person never
+        put it live (`live_changes.live_changes`)."""
+        from agentogami.hosts.live_changes import live_changes
+        return await asyncio.to_thread(live_changes, self.evaluation.products.owned(actor, wid), wid, actor, self.golive)
+
     async def phase_summary(self, actor, wid):
         """(the phase report, whether lessons-learned.md is behind the phases that passed): the designer's turn text.
 
