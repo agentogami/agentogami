@@ -183,6 +183,8 @@
   "run.step.resultPreview": "결과 미리보기",
   "selftest.running": "에이전트 테스트 중: {total}개 케이스 중 {done}개",
   "selftest.checking": "에이전트 테스트 중: 질문을 모두 마쳤습니다. 지금 답변을 확인하고 있습니다.",
+  "selftest.asking": "에이전트 테스트 중: 질문하는 중입니다.",
+  "selftest.checkingCount": "에이전트 테스트 중: 질문을 모두 마쳤습니다. 답변 확인 중: {total}개 중 {done}개 확인.",
   "selftest.runningName": "에이전트 테스트 중",
   "run.time.s": "{n}초",
   "run.time.ms": "{m}분 {s}초",

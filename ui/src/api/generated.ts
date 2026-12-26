@@ -934,7 +934,7 @@ export type TriggerDecision = {
   readonly reason: string
 }
 export type RunningWork = {
-  readonly kind: "improvement" | "self_test"
+  readonly kind: "improvement" | "self_test" | "diagnosis" | "test_questions"
   readonly started_at?: string | null
 }
 export type InboxApproval = {
@@ -1368,6 +1368,7 @@ export type QualityReport = {
 }
 export type QualityVersion = {
   readonly version: string
+  readonly number?: number | null
   readonly totals: QualityTotals
   readonly cost: QualityCost
   readonly active_time_s: number
@@ -1415,6 +1416,11 @@ export type QualitySameVersion = {
   readonly totals: QualityTotals
   readonly graded: number
   readonly changed: ReadonlyArray<QualityAgain>
+  readonly could_not_run?: number
+  readonly no_grade?: number
+  readonly newly_graded?: number
+  readonly added?: number
+  readonly dropped?: number
 }
 export type QualitySelfTest = {
   readonly evaluation_id?: string | null

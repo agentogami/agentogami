@@ -39,13 +39,16 @@ const reasons = new Map<string, MessageKey>([
  * (it looks into what failed) is no turn of the conversation and moves nothing `GET …/next` says, so only this read tells when it has ended. */
 const WORK_MS = 10_000;
 
+/** Each kind of running work by its own name: what the platform does by itself is never called a round that somebody started. */
+const WORK_WORDS = { improvement: 'improvement', self_test: 'selfTest', diagnosis: 'diagnosis', test_questions: 'testQuestions' } as const satisfies Record<RunningWork['kind'], string>;
+
 /** What the engine recorded as running (`ImprovementState.running`), as one sentence with when it started, in the page's language. */
 function runningSentence(t: ReturnType<typeof useText>, language: string, running: RunningWork): string {
-  const improvement = running.kind === 'improvement';
+  const key = `quality.improve.running.${WORK_WORDS[running.kind]}` as const;
   const date = running.started_at ? new Date(running.started_at) : null;
-  if (date === null || Number.isNaN(date.getTime())) return t(improvement ? 'quality.improve.running.improvementNoTime' : 'quality.improve.running.selfTestNoTime');
+  if (date === null || Number.isNaN(date.getTime())) return t(`${key}NoTime`);
   const when = date.toLocaleString(language === 'en' ? undefined : language);
-  return t(improvement ? 'quality.improve.running.improvement' : 'quality.improve.running.selfTest', { when });
+  return t(key, { when });
 }
 
 export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; onAsk: (text: string) => void }) {
@@ -101,16 +104,16 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   // says and offers what the Go live card does for it (one sentence, "Test my agent first"), never a "Start improving" that cannot start
   const untested = decision.action === 'nothing' && reasonKey === 'quality.improve.reason.noSet';
   const testFirst = decision.action === 'evaluate_baseline' || untested;
-  const reason = running ? runningSentence(t, language, running) : waits !== null ? t('quality.rerun.starting')
+  const reason = running ? runningSentence(t, language, running) : waits !== null ? null   // the pressed button's own place says that the test starts
     : testing ? t('quality.improve.reason.selfTest') : starting ? t('quality.improve.reason.starting') : untested ? t('review.built.untestedAsk') : reasonKey ? t(reasonKey) : decision.reason;
-  const runningNote = running || waits !== null || testing ? reason : null;   // while a self-test holds the build's testing budget the host refuses a round too
+  const runningNote = running || testing ? reason : waits !== null ? t('quality.rerun.starting') : null;   // while a self-test holds the build's testing budget the host refuses a round too
   const candidates = data.candidates ?? [];
   const label = testFirst ? t('quality.improve.testFirst') : t('quality.improve.start');
   const ask = () => { setAsked(true); onAsk(testFirst ? t('quality.improve.baselineRequest') : t('quality.improve.request'));
     void cache.invalidateQueries({ queryKey: key }); };
   return <section className="spec-review quality-section" aria-label="Improve your agent">
     <h3>{t('quality.improve.title')}</h3>
-    <p role="status" dir="auto" className="bidi-auto">{reason}</p>
+    {reason && <p role="status" dir="auto" className="bidi-auto">{reason}</p>}
     <div className="spec-review-actions">
       <Button disabled={running !== null || waits !== null || testing || starting || !(testFirst || decision.action === 'start_improvement') || asked} onClick={ask}>{label}</Button>
     </div>

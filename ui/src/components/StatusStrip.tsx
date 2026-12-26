@@ -145,12 +145,16 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
       if (event.type === 'updated' && event.action.type === 'success' && watched.has(String(key[0])) && key.includes(workspaceId)
         && !(seen.has(event.query.queryHash) && seen.get(event.query.queryHash) === event.query.state.data)) {
         // A first answer is what the page opened with, as `/next` is: only an answer that differs from the one before is a change
-        const first = seen.get(event.query.queryHash) === undefined;
+        const before = seen.get(event.query.queryHash);
         seen.set(event.query.queryHash, event.query.state.data);
-        if (!first) setChanged(value => value + 1);
+        // The live view that `/next` had read again (hooks/useReview) now names the state `/next` already does: nothing newer than that read
+        const status = (data: unknown) => (data as { status?: string } | undefined)?.status, now = status(event.query.state.data);
+        const caughtUp = key[0] === 'golive' && status(before) !== now
+          && client.getQueryData<AgentNext>(['agent-next', revision, workspaceId])?.live?.status === now;
+        if (before !== undefined && !caughtUp) setChanged(value => value + 1);
       }
     });
-  }, [client, workspaceId]);
+  }, [client, revision, workspaceId]);
   // Each message the person sends puts a new run on screen: what the read says of the run before is over
   const { search } = useLocation();
   const runOnScreen = new URLSearchParams(search).get('brain_run') ?? '';
@@ -209,7 +213,8 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
     queryFn: ({ signal }) => readNumbers(workspaceId, 'this_week', signal) });
   const turn = useTurnFacts(workspaceId);
   // Proof round 2, bug 4: whether a live team agent's team chat needs one restart is the live view's fact (the strip says it, the card does it)
-  const live = useLiveView(workspaceId, serving);
+  const ending = next.data?.live?.status === 'stopping' || next.data?.live?.status === 'stopped';
+  const live = useLiveView(workspaceId, serving || ending);
   // the plan's live agents, from the billing status and the Agents list Studio already reads: the strip warns before a Go live it would refuse
   const slot = useLiveSlot(workspaceId);
   useEffect(() => {
@@ -233,7 +238,9 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
     ? { ...next.data, live: { ...next.data.live, status: 'starting', can_start: false } } : next.data;
   // the person's Stop: said from the click, and until this read has caught up with the live view the click was answered with
   const stop = useAttemptStore(state => state.stopping[workspaceId]);
-  const over = live.data && ((stop !== undefined && live.dataUpdatedAt < stop) || live.dataUpdatedAt > next.dataUpdatedAt) && (live.data.status === 'stopping' || live.data.status === 'stopped') ? live.data : null;
+  // ("stopping" stays until the cards leave it too: this read's "stopped" has the live view read again at once, hooks/useReview)
+  const cardsStopping = live.data?.status === 'stopping' && next.data?.live?.status === 'stopped' && !live.isError;
+  const over = live.data && ((stop !== undefined && live.dataUpdatedAt < stop) || live.dataUpdatedAt > next.dataUpdatedAt || cardsStopping) && (live.data.status === 'stopping' || live.data.status === 'stopped') ? live.data : null;
   return factsOf(over && read?.live ? { ...read, live: { ...read.live, status: over.status, can_start: over.can_start, still_serving: null } } : read, {
     // Only a real refusal says "sign in" (the host refusing the read): a first visit with no token whose reads the host still serves is
     // not signed out for the strip (release gate 2026-10-29: the host is the authority).

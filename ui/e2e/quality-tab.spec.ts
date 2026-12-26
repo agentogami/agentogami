@@ -83,13 +83,13 @@ test('T05.54a the Quality tab shows the stored report: named failures, before an
   const unresolved = notGraded.getByRole('listitem').filter({ hasText: 'Can I change my address?' }).first();
   await expect(unresolved.getByText('Not graded', { exact: true })).toHaveClass(/ui-badge--neutral/);
   await expect(unresolved).toContainText('Why it was not graded:');
-  await expect(unresolved.getByText('Passed before', { exact: true })).toBeVisible();
+  await expect(unresolved.getByText('Passed in version v1', { exact: true })).toBeVisible();
   await expect(unresolved).toContainText('The answer was not kept for this test.');
   await expect(failures).toContainText('1 more did not pass and are not shown here.');
   const compare = page.getByRole('region', { name: 'Before and after', exact: true });
   await expect(compare).toContainText('Before: version v1');
   await expect(compare).toContainText('35 of 42 passed');
-  await expect(compare).toContainText('3 more passed than before.');
+  await expect(compare).toContainText('3 more passed than in version v1.');
   await expect(compare).toContainText('Where is my parcel?');
   const untested = page.getByRole('region', { name: 'Not yet tested', exact: true });
   await expect(untested).toContainText('Connections');
@@ -166,7 +166,7 @@ test(' cases the test world could not run are listed apart, never as failures, a
   await expect(untested).toContainText('9 of 12 questions ran.');
   await expect(untested).toContainText('Each says why and what helps.');
   // review 1 (4): a case that passed on the build before and could not run now says so
-  await expect(untested.getByRole('listitem').filter({ hasText: 'Revenue by region' }).getByText('Passed before, could not be tested now', { exact: true })).toBeVisible();
+  await expect(untested.getByRole('listitem').filter({ hasText: 'Revenue by region' }).getByText('Passed in version v1, could not be tested now', { exact: true })).toBeVisible();
   await page.getByText('More about this report', { exact: true }).click();
   await expect(page.getByText('Every question could run in the test world: no', { exact: true })).toBeVisible();
   await expect(page.getByText('Counts as passed when at least 80% of your own questions that ran pass.', { exact: true })).toBeVisible();
@@ -1011,12 +1011,12 @@ for (const [lang, values, waited, bare, none] of [
 const shares = (shared: number | null | undefined, now: number, before: number, net = 1) => ({ shared, net_passes: net, totals: totals(11, now, 1, 1),
   current: { ...report().current, totals: totals(11, now, 1, 1) }, baseline: { ...report().baseline!, totals: totals(9, before, 1, 2) } });
 for (const [what, patch, lines] of [
-  ['one question is new', shares(12, 13, 12), ['Questions in both tests: 12. Of these, 1 more passed than before.', 'New questions in this test: 1.']],
-  ['questions changed', shares(10, 13, 12, -2), ['Questions in both tests: 10. Of these, 2 fewer passed than before.', 'New questions in this test: 3.', 'Questions of the earlier test that were not asked again: 2.']],
-  ['as many passed', shares(12, 13, 12, 0), ['Questions in both tests: 12. Of these, as many passed as before.', 'New questions in this test: 1.']],
+  ['one question is new', shares(12, 13, 12), ['Questions in both this test and the test of version v1: 12. Of these, 1 more passed than in that test.', 'New questions in this test: 1.']],
+  ['questions changed', shares(10, 13, 12, -2), ['Questions in both this test and the test of version v1: 10. Of these, 2 fewer passed than in that test.', 'New questions in this test: 3.', 'Questions of the test of version v1 that were not asked again: 2.']],
+  ['as many passed', shares(12, 13, 12, 0), ['Questions in both this test and the test of version v1: 12. Of these, as many passed as in that test.', 'New questions in this test: 1.']],
   ['no question is shared', shares(0, 13, 12, 0), ['The two tests have no question in common, so their numbers cannot be compared.']],
-  ['the same questions', shares(13, 13, 13), ['1 more passed than before.']],
-  ['an older host', shares(undefined, 13, 12), ['1 more passed than before.']],
+  ['the same questions', shares(13, 13, 13), ['1 more passed than in version v1.']],
+  ['an older host', shares(undefined, 13, 12), ['1 more passed than in version v1.']],
 ] as const) {
   test(`before and after counts the questions both tests asked: ${what}`, async ({ page }) => {
     await fixture(page, () => ({ status: 200, json: view({ ...patch, regressions: [], fixed: [] }) }));
@@ -1209,8 +1209,8 @@ for (const lang of ['en', 'fa'] as const) {
     await fixture(page, () => ({ status: 200, json: view(patch) }));
     await page.goto(`/workspaces/${wid}/agent/quality`);
     const compare = page.getByRole('region', { name: 'Before and after', exact: true });
-    await expect(compare.locator('p')).toHaveText(lang === 'en' ? ['Questions graded in both tests: 10. Only these are compared.', 'No change in how many passed.']
-      : ['پرسش‌هایی که در هر دو آزمایش ارزیابی شدند: ۱۰. فقط همین‌ها با هم مقایسه می‌شوند.', 'تعداد قبول‌شده‌ها تغییری نکرده است.']);
+    await expect(compare.locator('p')).toHaveText(lang === 'en' ? ['Questions graded in both this test and the test of version v1: 10. Only these are compared.', 'As many passed as in version v1.']
+      : ['پرسش‌هایی که هم در این آزمایش و هم در آزمایش نسخهٔ v1 ارزیابی شدند: ۱۰. فقط همین‌ها با هم مقایسه می‌شوند.', 'به همان تعداد نسخهٔ v1 قبول شد.']);
     const card = page.getByRole('region', { name: 'Latest report card', exact: true });
     await expect(card.getByText(lang === 'en' ? 'Things to improve' : 'چیزهایی برای بهتر شدن', { exact: true })).toHaveCount(0);
     const gap = page.getByRole('region', { name: 'Questions that could not run', exact: true });
@@ -1223,7 +1223,7 @@ for (const lang of ['en', 'fa'] as const) {
       client_requests: [{ id: 'case-Only one', name: 'Only one', quote: 'They ask: only one', outcome: 'failed' }] };
     await page.reload();
     await expect(card.getByText('Things to improve', { exact: true })).toBeVisible();
-    await expect(compare).toContainText('1 fewer passed than before.');
+    await expect(compare).toContainText('1 fewer passed than in version v1.');
     // no question could run in both: nothing is compared
     patch = { ...patch, not_compared: 12, net_passes: 0 };
     await page.reload();
@@ -1348,7 +1348,7 @@ test('the page never says that nothing broke, or only "met", beside a question t
   await expect(own).toContainText('We deliver on Sundays. — met. Another check of the same question did not pass or gave no result.');
   await expect(own.getByRole('listitem').nth(1)).toHaveText('We wrap gifts. — met.');
   await page.locator('details.quality-detail > summary').click();
-  await expect(page.locator('details.quality-detail')).toContainText('1 question that passed before did not pass now. It is marked “Passed before”.');
+  await expect(page.locator('details.quality-detail')).toContainText('1 question that passed in version v1 did not pass now. It is marked “Passed in version v1”.');
   await expect(page.locator('details.quality-detail')).not.toContainText('Nothing that passed before broke');
 });
 

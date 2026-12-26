@@ -320,7 +320,8 @@ _FACTS = {
     'Go live requested; the agent is not serving yet': 'Go live clicked by the client; the agent is not serving on this server yet',
     'Go live requested; this server does not start agents yet':
         'Go live clicked by the client; this server does not start agents, so the agent is not live',
-    STOPPED_REASON: 'the client stopped the agent; it is built, it is not serving visitors, and the client can start it again',
+    STOPPED_REASON: 'the client stopped the agent; it is built, it is not serving visitors, and the client can start it again with the '
+                    'button "Start again" in Talk to Brain',
 }
 _SOURCE_REASON, _SOURCE_FACT = 'Add or skip the source: ', 'source not yet added or skipped by the client: '
 # Go live failed because the served agent refused its spec at start; the paths follow (start_refusal.refusal_of)

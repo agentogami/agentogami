@@ -356,6 +356,7 @@ def test_an_agent_its_owner_stopped_is_said_as_stopped_and_not_as_never_served(s
         from developer_harness import serve_state, write_state
         from tests.hosts.test_golive import golive_of
         from agentogami.hosts.golive import StartBody, StopBody
+        from agentogami.hosts.place_names import BUTTONS
         from brain.phases import render_facts_block
         await evaluate(engine, pins_of(wid), V1)
         flow = flow_of(engine, products, alice, Facts())
@@ -365,7 +366,8 @@ def test_an_agent_its_owner_stopped_is_said_as_stopped_and_not_as_never_served(s
         write_state(tmp_path / 'spool', serve_state(wid, spec=V1))
         await flow.golive.stop(alice, wid, StopBody(request_id='s1'))
         reason = ['You stopped the agent; it is built and can be started again']
-        said = 'the client stopped the agent; it is built, it is not serving visitors, and the client can start it again'
+        said = ('the client stopped the agent; it is built, it is not serving visitors, and the client can start it again with the '
+                f'button "{BUTTONS["start_again"].words}" in Talk to Brain')
         for state in ({}, {'kind': 'stop', 'status': 'stopped', 'serving': False}):   # before and after the deployer acted
             if state:
                 write_state(tmp_path / 'spool', serve_state(wid, spec=V1, **state))

@@ -7,7 +7,7 @@ import { useViewMode } from '../store/viewMode';
 import { AdvancedScope, useLanguage, useText, type MessageKey } from '../i18n';
 import { QualityAdvanced } from './QualityAdvanced';
 import { SelfTestState, useQualityView } from './SelfTestState';
-import { isRawHash, useCurrentBuild, versionWords, type CurrentBuild } from './versionName';
+import { isRawHash, shortHash, useCurrentBuild, versionWords, type CurrentBuild } from './versionName';
 import { gradedLine, restLine } from './gradedCounts';
 import { caseLineWords, caseReasonWords, notGradedReasons, ungradedOf, ungradedWords, waitsForYou } from './testWords';
 import { ImprovementPanel } from './ImprovementPanel';
@@ -108,6 +108,15 @@ function Coverage({ tiles, settings }: { tiles: readonly string[]; settings: rea
 /** Whether a version's words still wait for the number: a loading line then, never "This version" and a moment later "Version 5". */
 const versionWaits = (version: string, build: CurrentBuild, advanced: boolean) => build.pending && !advanced && isRawHash(version);
 
+/** The version a report compares with, as the sentences name it: "version 1", or "the earlier version" when no number is on record. */
+function useWhich(version: QualityVersion | null): string {
+  const t = useText();
+  const num = useNumber();
+  const { advanced } = useViewMode();
+  if (version === null || (isRawHash(version.version) && !advanced && version.number == null)) return t('quality.which.earlier');
+  return t('quality.which.number', { version: !isRawHash(version.version) ? version.version : advanced ? shortHash(version.version) : num(version.number!) });
+}
+
 /** M7: a version that is a raw hash is never shown as one in Simple view ("Before: an earlier version", "Now: Version 2"). */
 function Version({ version, side, build, advanced }: {
   version: QualityVersion; side: 'before' | 'now'; build: CurrentBuild; advanced: boolean;
@@ -115,10 +124,12 @@ function Version({ version, side, build, advanced }: {
   const t = useText();
   const num = useNumber();
   const words = versionWords(version.version, build, advanced, t);
-  const line = isRawHash(version.version) && !advanced
+  // the number the host has on record for this very version, where Simple view would say only "an earlier version"
+  const known = isRawHash(version.version) && !advanced && version.number != null ? num(version.number) : null;
+  const line = known === null && isRawHash(version.version) && !advanced
     ? (side === 'before' ? t('version.before') : t('version.now', { version: words }))
-    : t(side === 'before' ? 'quality.compare.before' : 'quality.compare.now', { version: words });
-  return <li>{versionWaits(version.version, build, advanced) ? <Loader /> : <span>{line}</span>}<span>{gradedLine(t, num, version.totals)}</span></li>;
+    : t(side === 'before' ? 'quality.compare.before' : 'quality.compare.now', { version: known ?? words });
+  return <li>{known === null && versionWaits(version.version, build, advanced) ? <Loader /> : <span>{line}</span>}<span>{gradedLine(t, num, version.totals)}</span></li>;
 }
 
 function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceId: string }) {
@@ -128,6 +139,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   const names = useQualityNames();
   const { advanced } = useViewMode();
   const build = useCurrentBuild(workspaceId);
+  const which = useWhich(report.baseline);
   // a case the test world could not run is not one the agent failed: it is counted and listed on its own
   const untested = report.untested ?? [];
   const untestedIds = new Set(untested.map(item => item.id));
@@ -166,7 +178,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
   // the rules held and yet a safety question did not pass (another check failed its answer): "every safety check passed: yes" beside
   // "1 of 2 passed" contradict each other, so the line says both
   const safetyMissed = report.gates.safety ? report.by_source.safety?.failed ?? 0 : 0;
-  // questions that passed in the test before and failed in this one, named above with "Passed before"
+  // questions that passed in the earlier version's test and failed in this one, named above with "Passed in version N"
   const brokeSeen = failures.filter(failure => failure.before === 'passed').length;
   // each request from the client's own words that is not shown to work only could not run: nothing was found, so no "no"
   const requestsOnlyUntested = requests.length > 0 && requests.every(item => item.outcome === 'untested');
@@ -244,26 +256,26 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {report.baseline === null ? !report.same_version && <p>{t('quality.compare.none')}</p> : <>
         <ul><Version version={report.baseline} side="before" build={build} advanced={advanced} />
           <Version version={report.current} side="now" build={build} advanced={advanced} /></ul>
-        {report.net_passes !== null && <Net net={report.net_passes} shared={report.shared ?? null} notCompared={report.not_compared ?? 0} before={report.baseline.totals.of} now={report.totals.of} />}
-        <Changes title={t('quality.compare.regressions')} items={report.regressions} />
-        <Changes title={t('quality.compare.fixed')} items={report.fixed} /></>}
+        {report.net_passes !== null && <Net which={which} net={report.net_passes} shared={report.shared ?? null} notCompared={report.not_compared ?? 0} before={report.baseline.totals.of} now={report.totals.of} />}
+        <Changes title={t('quality.compare.regressions', { version: which })} items={report.regressions} />
+        <Changes title={t('quality.compare.fixed', { version: which })} items={report.fixed} /></>}
     </section>
     <Card aria-label="Questions that did not pass" className="quality-failures"><h3>{t('quality.failures.title')}</h3>
       {/* with nothing graded no question passed either: never "Every graded question passed" over no grade */}
       {failures.length === 0 ? <p>{t(report.totals.passed + report.totals.failed === 0 && (ungraded.length > 0 || notGraded > 0) ? 'quality.failures.noneJudged'
         : ungraded.length > 0 || notGraded > 0 ? 'quality.failures.noneGraded'
         : untested.length > 0 ? 'quality.failures.noneThatRan' : 'quality.failures.none')}</p>
-        : <ol>{failures.map(failure => <Failure key={failure.id} failure={failure} advanced={advanced} offPurpose={offPurpose?.id === failure.id ? offPurpose.outcome : null} />)}</ol>}
+        : <ol>{failures.map(failure => <Failure key={failure.id} which={which} failure={failure} advanced={advanced} offPurpose={offPurpose?.id === failure.id ? offPurpose.outcome : null} />)}</ol>}
       {report.failures_hidden > 0 && <p>{t('quality.failures.hidden', { n: num(report.failures_hidden) })}</p>}
     </Card>
     {ungraded.length > 0 && <Card aria-label="Questions that were not graded" className="quality-failures quality-not-graded">
       <h3>{t('quality.notGraded.title')}</h3><p>{t(onlyWaiting ? 'quality.notGraded.waits' : 'quality.notGraded.text')}</p>
-      <ol>{ungraded.map(failure => <Failure key={failure.id} failure={failure} advanced={advanced} notGraded offPurpose={offPurpose?.id === failure.id ? offPurpose.outcome : null} />)}</ol></Card>}
+      <ol>{ungraded.map(failure => <Failure key={failure.id} which={which} failure={failure} advanced={advanced} notGraded offPurpose={offPurpose?.id === failure.id ? offPurpose.outcome : null} />)}</ol></Card>}
     {untested.length > 0 && <Card aria-label="Questions that could not run" className="quality-failures quality-untested">
       <h3>{t('quality.untested.title')}</h3>
       <p>{t('quality.untested.ran', { ran: num(report.totals.of - untested.length), of: num(report.totals.of) })} {t('quality.untested.say')} {t('quality.untested.text')}</p>
       <ul>{untested.map(item => <li key={item.id}><strong dir="auto" className="bidi-auto">{offPurpose?.id === item.id ? t('quality.offPurpose.title', { question: `\u2068${item.name}\u2069` }) : item.name}</strong>{' '}
-        {item.passed_before && <Badge mark tone="neutral">{t('quality.untested.passedBefore')}</Badge>}{' '}
+        {item.passed_before && <Badge mark tone="neutral">{t('quality.untested.passedBefore', { version: which })}</Badge>}{' '}
         <span dir="auto" className="bidi-auto">{(own => own ? t(own.key as MessageKey, numbersIn(own.vars, num)) : plainReason(item.why))(caseLineWords(item.why))}</span></li>)}</ul></Card>}
     {/* every question with its result, so a test that all passed is not a page without questions; an older host does not name them */}
     {(report.passed ?? []).length > 0 && <Card aria-label="Questions that passed" className="quality-failures quality-passed">
@@ -276,7 +288,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       <ul>{gateKeys.map(key => key === 'safety' && safetyLine !== null && safetyLine !== 'ran' ? <li key={key}>{safetyLine}</li>
         : key === 'safety' && safetyMissed > 0 ? <li key={key}>{t('quality.gate.safetyKept', { n: num(safetyMissed) })}</li>
         // the gate leaves out what it does not hold against the agent (another judge, the fact check): the list above still names them
-        : key === 'regressions' && report.gates.regressions && brokeSeen > 0 ? <li key={key}>{t('quality.gate.regressionsSeen', { n: num(brokeSeen) })}</li>
+        : key === 'regressions' && report.gates.regressions && brokeSeen > 0 ? <li key={key}>{t('quality.gate.regressionsSeen', { n: num(brokeSeen), version: which })}</li>
         : <li key={key}>{t(key === 'safety' && safetyLine === 'ran' ? ranKey : `quality.gate.${key}`)}: {
           key === 'grounding' && report.grounding_measured === false ? t('quality.notMeasured')
             : key === 'client_requests' && report.client_request_tests?.length === 0 ? t('request.tests.noneShort')
@@ -300,25 +312,25 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
 /** How many more or fewer passed, true beside the two totals above it: `net` counts only the questions both tests asked, so when the
  * tests asked different ones the sentence says how many it speaks of, and what is new or gone. An older host does not say `shared`.
  * `notCompared`: the shared questions without a verdict in one of the two tests; the host leaves them out of `net`, and the sentence says so. */
-function Net({ net, shared, notCompared, before, now }: { net: number; shared: number | null; notCompared: number; before: number; now: number }) {
+function Net({ which, net, shared, notCompared, before, now }: { which: string; net: number; shared: number | null; notCompared: number; before: number; now: number }) {
   const t = useText();
   const num = useNumber();
   const way = net === 0 ? 'same' : net > 0 ? 'more' : 'fewer';
   const n = num(Math.abs(net));
   if (shared !== null && notCompared > 0) return <>{shared > notCompared
-    ? <><p>{t('quality.net.ran', { n: num(shared - notCompared) })}</p><p>{t(`quality.net.${way}`, { n })}</p></> : <p>{t('quality.net.ranNone')}</p>}
-    <NewAndGone shared={shared} before={before} now={now} /></>;
-  if (shared === null || (shared === before && shared === now)) return <p>{t(`quality.net.${way}`, { n })}</p>;
+    ? <><p>{t('quality.net.ran', { n: num(shared - notCompared), version: which })}</p><p>{t(`quality.net.${way}`, { n, version: which })}</p></> : <p>{t('quality.net.ranNone')}</p>}
+    <NewAndGone which={which} shared={shared} before={before} now={now} /></>;
+  if (shared === null || (shared === before && shared === now)) return <p>{t(`quality.net.${way}`, { n, version: which })}</p>;
   if (shared === 0) return <p>{t('quality.net.shared.none')}</p>;
-  return <><p>{t(`quality.net.shared.${way}`, { shared: num(shared), n })}</p>
-    <NewAndGone shared={shared} before={before} now={now} /></>;
+  return <><p>{t(`quality.net.shared.${way}`, { shared: num(shared), n, version: which })}</p>
+    <NewAndGone which={which} shared={shared} before={before} now={now} /></>;
 }
 
-function NewAndGone({ shared, before, now }: { shared: number; before: number; now: number }) {
+function NewAndGone({ which, shared, before, now }: { which: string; shared: number; before: number; now: number }) {
   const t = useText();
   const num = useNumber();
   return <>{now > shared && <p>{t('quality.net.added', { n: num(now - shared) })}</p>}
-    {before > shared && <p>{t('quality.net.dropped', { n: num(before - shared) })}</p>}</>;
+    {before > shared && <p>{t('quality.net.dropped', { n: num(before - shared), version: which })}</p>}</>;
 }
 
 function Changes({ title, items }: { title: string; items: readonly { id: string; name: string; before: string; after: string }[] }) {
@@ -348,8 +360,8 @@ export function plainReason(line: string): string {
 const numbersIn = (vars: Record<string, string | number> | undefined, num: (value: number) => string) => vars
   && Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, /^\d+$/.test(String(value)) ? num(Number(value)) : value]));
 
-function Failure({ failure, advanced, notGraded = false, offPurpose = null }: {
-  failure: QualityFailure; advanced: boolean; notGraded?: boolean; offPurpose?: QualityOffPurpose['outcome'] | null;
+function Failure({ which, failure, advanced, notGraded = false, offPurpose = null }: {
+  which: string; failure: QualityFailure; advanced: boolean; notGraded?: boolean; offPurpose?: QualityOffPurpose['outcome'] | null;
 }) {
   const t = useText();
   const num = useNumber();
@@ -364,7 +376,7 @@ function Failure({ failure, advanced, notGraded = false, offPurpose = null }: {
   return <li className="quality-failure"><h4 dir="auto" className="bidi-auto">{offPurpose ? t('quality.offPurpose.title', { question: `\u2068${failure.name}\u2069` }) : failure.name}</h4>
     <div className="quality-badges">{notGraded ? <Badge mark tone="neutral">{t('quality.result.notGraded')}</Badge>
       : <Badge mark tone={failure.result === 'failed' ? 'danger' : 'warning'}>{names.result(failure.result)}</Badge>}
-      {failure.before === 'passed' && <Badge mark tone="warning">{t('quality.passedBefore')}</Badge>}
+      {failure.before === 'passed' && <Badge mark tone="warning">{t('quality.passedBefore', { version: which })}</Badge>}
       {advanced && <Badge tone="neutral">{names.tile(failure.tile)}</Badge>}</div>
     {/* a question not graded whose answer was not kept may never have been asked: no "The agent answered:" before nothing */}
     {failure.answer != null ? <TestAnswer text={failure.answer} />

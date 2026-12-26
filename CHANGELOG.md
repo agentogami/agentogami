@@ -6,9 +6,29 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix (Studio): a running self-test says what its count counts: "asking the questions" while none is done, then "checking the answers: 4
+  of 10 checked". It showed "0 of 10" and then "checking the answers" without a number. A live agent's header says a self-test that runs
+  on it.
+- Fix (Studio): a step that took under a second shows no time instead of "0s".
+- Fix (Studio): the background-task list is no longer asked for every ten seconds when it is empty and nothing is running.
+- Fix: the Improve section says what runs. After a self-test the platform looks into the questions that did not pass, and it may write
+  test questions; both were called "An improvement round is running" although nobody had started one. `running.kind` has two more
+  values, `diagnosis` and `test_questions`, taken from what the engine claimed.
+- Fix (Studio): the conversations of a stopped agent, or of one that does not answer, are no longer called "none yet" right under the
+  note that they cannot be read.
+- Fix (Studio): "Before and after" says which test each line compares with ("in the test before of this version", "in version 1"), always
+  says how many questions were graded in both, and says where the questions went that only one of two tests of a version graded.
+- Fix (Studio): while an agent stops, its card is titled that it stops, not that it goes live. Back in a conversation, an ended turn of the
+  platform is no longer shown for a moment as still at work.
+- Fix: the Brain is told the name of the button that brings a stopped agent back ("Start again" in Talk to Brain).
 - Fix: the self-test's checker is given everything the client told the Brain about the agent. It did not get what they wrote at Home
   before the message that made the agent, nor what they wrote on a card with "Request changes"; in a long conversation it lost their
   first message, and one very long message took all the others with it. A phone number or a rule given there was called invented.
+- Fix (Studio): a page of an agent that you come back to after 15 seconds or more reads once where the agent stands, so a Start or a Stop made on
+  another device shows without a reload. A page that is open and at rest still asks for nothing.
+- Fix (Studio): a Start again, a Stop or a Go live pressed in one tab is said at once in the agent's other open tabs, and the live card follows
+  the header (it could say "Version 1 is live" for minutes under a header that said "Stopped"). While an agent stops, the header and the cards
+  change together and "Start again" waits until the stop is done. The Tests page says once, not twice, that a self-test is starting.
 - Fix (Studio): "Start again" and "Stop" put their line into the open conversation without a reload. A turn that runs while the page is
   still opening its live stream reads "Working", not "Activity paused", and no "0s" is shown. A request that was not met says "What was
   checked and not met". The test report shows a loading line until the tested version is known, and "Start improving" waits while a

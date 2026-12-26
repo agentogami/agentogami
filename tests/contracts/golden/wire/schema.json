@@ -8557,6 +8557,11 @@
       "additionalProperties": false,
       "description": "The test before of the SAME version, beside the one shown. For reading only: the gates compare versions.",
       "properties": {
+        "added": {
+          "default": 0,
+          "title": "Added",
+          "type": "integer"
+        },
         "changed": {
           "items": {
             "$ref": "#/$defs/QualityAgain"
@@ -8575,8 +8580,28 @@
           ],
           "title": "Completed At"
         },
+        "could_not_run": {
+          "default": 0,
+          "title": "Could Not Run",
+          "type": "integer"
+        },
+        "dropped": {
+          "default": 0,
+          "title": "Dropped",
+          "type": "integer"
+        },
         "graded": {
           "title": "Graded",
+          "type": "integer"
+        },
+        "newly_graded": {
+          "default": 0,
+          "title": "Newly Graded",
+          "type": "integer"
+        },
+        "no_grade": {
+          "default": 0,
+          "title": "No Grade",
           "type": "integer"
         },
         "totals": {
@@ -8745,6 +8770,18 @@
         },
         "cost": {
           "$ref": "#/$defs/QualityCost"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Number"
         },
         "totals": {
           "$ref": "#/$defs/QualityTotals"
@@ -10151,12 +10188,14 @@
     },
     "RunningWork": {
       "additionalProperties": false,
-      "description": "Work of this agent that the engine recorded as admitted and not ended: an improvement round (a run of the improvement task) or\nthe committed build's self-test, with when its run started (None when that run cannot be read).",
+      "description": "Work of this agent that the engine recorded as admitted and not ended, with when its run started (None when that run cannot be read):\nan improvement round (`improvement`, a run of the improvement task), the committed build's self-test (`self_test`), or what the\nplatform does by itself on that task: it looks into what failed in a self-test (`diagnosis`) or writes test questions from the\nclient's words (`test_questions`). The kind comes from the engine's own claim (`improvement_task.active_work`), never from a text.",
       "properties": {
         "kind": {
           "enum": [
             "improvement",
-            "self_test"
+            "self_test",
+            "diagnosis",
+            "test_questions"
           ],
           "title": "Kind",
           "type": "string"

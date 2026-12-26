@@ -117,7 +117,7 @@ async def diagnose(improvement, products, actor, workspace_id, evaluation_id) ->
         payload = {'evaluation_id': evaluation_id, 'refused': 'this build has no improvement task, so nothing paid for it'}
     else:
         try:
-            critique = await improvement.critique(actor, workspace_id, task, evaluation_id)
+            critique = await improvement.critique(actor, workspace_id, task, evaluation_id, diagnosis=True)
             payload = {'evaluation_id': evaluation_id, 'diagnosis': compact(critique)}
         except REFUSALS as refusal:   # the cap or the allowance cannot hold it, no credits, an unusable reply: said in words
             payload = {'evaluation_id': evaluation_id, 'refused': refusal_text(refusal)[:300]}

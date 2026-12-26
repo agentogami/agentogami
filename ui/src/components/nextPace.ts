@@ -21,6 +21,9 @@ export function nextInterval(next: AgentNext | undefined): number | false {
 // NET-NEW (presentation only): how long the page goes on asking after a self-test was last seen due or running. The platform's next step comes by
 // itself some seconds later and nothing in between says so: the test that was due starts, or the Brain's turn on the result does.
 const AFTER_TEST_MS = 30_000;
+// NET-NEW (presentation only): a page the person comes back to reads once if its last answer is older than this: an agent at rest has no pace,
+// so what was changed on another device shows then, and going back and forth between two tabs asks nothing.
+export const RETURN_MS = 15_000;
 const lastTest = new WeakMap<object, number>();
 
 /** `nextInterval` for one page's read (`read`: its cache entry, told every answer), and the moment after a self-test. */
