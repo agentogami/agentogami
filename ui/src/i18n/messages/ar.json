@@ -222,6 +222,8 @@
   "buildcard.checks": "جُرّب قبل إضافته",
   "buildcard.checks.tried": "جُرّب: {fact}",
   "buildcard.checks.rows": "{rows} صفوف",
+  "buildcard.checks.someRows": "أعادت {found} من أصل {tries} تجارب صفوفًا",
+  "buildcard.checks.noRows": "عمل ولم يجد أي صفوف",
   "buildcard.checks.answered": "ردّ",
   "buildcard.checks.answeredError": "ردّ بخطأ (HTTP {status})",
   "buildcard.checks.tests": "نجحت اختباراته",

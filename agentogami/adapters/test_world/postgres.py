@@ -6,6 +6,7 @@ No defaults, executable definitions, extensions or triggers are reproduced.
 from dataclasses import dataclass
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from functools import lru_cache
 import json
 import math
 import os
@@ -241,7 +242,46 @@ class WorldQueryRefused(ValueError):
         super().__init__('unsupported_world_query')
 
 
-_NOT_HELD_STATES = ('42P01', '42703')   # undefined_table, undefined_column
+# undefined_table, undefined_column, and a column the test data holds as another type than the client's (undefined_function,
+# ambiguous_function, datatype_mismatch): the client's own database ran this SQL when the query was tried.
+_NOT_HELD_STATES = ('42P01', '42703', '42883', '42725', '42804')
+
+# The date and number functions a saved query may call in a test world, each by its own name and sent as written. This SQL runs on the
+# platform's database, so the list is closed: built-in, only computing from their arguments (the clock, for `age` of one date), nothing
+# volatile, set-returning or reading a file, a setting, the catalog or the network; tests/adapters/test_test_world_dates.py asks PostgreSQL.
+WORLD_FUNCTIONS = frozenset('date date_trunc date_part to_char to_date to_timestamp age make_date'.split())
+_FORMATTED = frozenset(('to_char', 'to_date', 'to_timestamp'))   # their format is a fixed text or a parameter, never text a query builds
+_WORD_PLACES = frozenset((('Extract', 'this'), ('Interval', 'unit'), ('Kwarg', 'this')))   # year in extract(year FROM ...), days => 3
+_SYSTEM_COLUMNS = frozenset(('xmin', 'xmax', 'cmin', 'cmax', 'ctid', 'tableoid'))
+
+
+@lru_cache(maxsize=1)
+def world_dialect():
+    """sqlglot's PostgreSQL, which keeps each of `WORLD_FUNCTIONS` as the query wrote it: its own reading of them drops a third argument
+    (the time zone of date_trunc) and rewrites formats, so the test would answer another question than the agent's."""
+    from sqlglot.dialects.postgres import Postgres
+
+    class WorldPostgres(Postgres):
+        class Parser(Postgres.Parser):
+            FUNCTIONS = {name: build for name, build in Postgres.Parser.FUNCTIONS.items() if name.lower() not in WORLD_FUNCTIONS}
+            FUNCTION_PARSERS = {name: read for name, read in Postgres.Parser.FUNCTION_PARSERS.items()
+                                if name.lower() not in WORLD_FUNCTIONS}
+    return WorldPostgres
+
+
+def _in_its_place(node, exp):
+    """Whether a node of an allowed class that could carry more than its class says stands where it may."""
+    if isinstance(node, exp.Anonymous):   # a call by name: a listed one, unquoted (a schema before it is a `Dot`, refused)
+        return (type(node.this) is str and node.this.lower() in WORLD_FUNCTIONS
+                and (node.this.lower() not in _FORMATTED or all(isinstance(part, (exp.Literal, exp.Placeholder))
+                                                                for part in node.expressions[1:])))
+    if isinstance(node, exp.Var):
+        return ((type(node.parent).__name__, node.arg_key) in _WORD_PLACES and re.fullmatch('[A-Za-z]{1,20}', node.name) is not None)
+    if isinstance(node, exp.Interval):
+        return isinstance(node.this, exp.Literal)
+    if isinstance(node, exp.Kwarg):
+        return isinstance(node.parent, exp.MakeInterval)
+    return not (isinstance(node, exp.Column) and node.name.lower() in _SYSTEM_COLUMNS)
 
 
 def world_query(sql, *, source_schema, tables, world_schema):
@@ -257,20 +297,23 @@ def world_query(sql, *, source_schema, tables, world_schema):
         'Having Order Ordered Limit Offset Distinct Star Subquery Paren Union Intersect Except '
         'And Or Not EQ NEQ GT GTE LT LTE Is Null Boolean Literal Placeholder Add Sub Mul Div '
         'Mod Neg Between In Case If Count Sum Avg Min Max Coalesce Lower Upper Length Abs Round '
-        'Cast DataType DataTypeParam Tuple Like ILike Escape').split())
+        'Cast DataType DataTypeParam Tuple Like ILike Escape '
+        'Anonymous AtTimeZone CurrentDate CurrentTimestamp Extract Interval MakeInterval Kwarg Var '
+        'Nullif Greatest Least Floor Ceil Trim Filter').split())
     try:
         if type(sql) is not str or len(sql) > 65_536 or not re.fullmatch(r'quality_[0-9a-f]{32}', world_schema):
             raise ValueError
-        statements = parse(sql, read='postgres', error_level=ErrorLevel.RAISE)
+        statements = parse(sql, read=world_dialect(), error_level=ErrorLevel.RAISE)
         if len(statements) != 1 or not isinstance(statements[0], (exp.Select, exp.Union, exp.Intersect, exp.Except)):
             raise ValueError
         tree = statements[0]
         for node in tree.walk():
-            if type(node).__name__ not in allowed or (isinstance(node, exp.With) and node.args.get('recursive')):
+            if type(node).__name__ not in allowed or (
+                    isinstance(node, exp.With) and node.args.get('recursive')) or not _in_its_place(node, exp):
                 raise ValueError
             if isinstance(node, exp.DataType) and node.this.name not in {
                     'TEXT', 'VARCHAR', 'CHAR', 'SMALLINT', 'INT', 'BIGINT', 'DECIMAL', 'FLOAT',
-                    'DOUBLE', 'BOOLEAN', 'UUID', 'DATE', 'TIMESTAMP', 'TIMESTAMPTZ', 'JSON', 'JSONB'}:
+                    'DOUBLE', 'BOOLEAN', 'UUID', 'DATE', 'TIME', 'TIMESTAMP', 'TIMESTAMPTZ', 'INTERVAL', 'JSON', 'JSONB'}:
                 raise ValueError
         held = True   # whether every relation the SQL names is one of the world's tables
         def name(identifier):

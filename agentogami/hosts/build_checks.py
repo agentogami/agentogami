@@ -76,23 +76,27 @@ def _tested_tools(store, wid) -> frozenset:
     return frozenset(staged_modules(store, wid))
 
 
-def _fact(receipt: dict) -> dict:
+def _fact(receipt: dict, tries=()) -> dict:
+    """What a passing try showed. A query is tried with several values, one of them often with nothing to find: its rows are those of the
+    newest try that returned some, with how many of its `tries` (row counts, the newest last) did, so a query that works never reads "0 rows"."""
     facts = receipt.get('facts') or {}
     if receipt['kind'] == 'named_query':
-        return {'rows': facts['row_count']} if type(facts.get('row_count')) is int else {}
+        found = [rows for rows in tries if rows]
+        counted = {'tries': len(tries), 'with_rows': len(found)} if len(tries) > 1 else {}
+        return {'rows': found[-1] if found else 0, **counted} if tries else {}
     if receipt['kind'] == 'connector_read':
         return {'status': facts['status']} if type(facts.get('status')) is int else {}
     return {'tests': 'passed'}
 
 
-def _item(kind, name, *, operation=None, title=None, receipt=None, last=None, reason=None, try_with=None, tool=None):
+def _item(kind, name, *, operation=None, title=None, receipt=None, last=None, reason=None, try_with=None, tool=None, tries=()):
     item = {'kind': kind, 'name': name, **({'operation': operation} if operation is not None else {}),
             **({'title': title} if title else {}),
             **({'tool': tool} if tool is not None else {})}
     if receipt is not None:
         state = 'tried' if receipt['outcome'] == 'passed' else 'cannot_run_here'
         return {**item, 'state': state, 'receipt': receipt['id'],
-                **({'fact': _fact(receipt)} if state == 'tried' else {'reason': receipt['reason'] or 'not_run_here'})}
+                **({'fact': _fact(receipt, tries)} if state == 'tried' else {'reason': receipt['reason'] or 'not_run_here'})}
     if reason is not None:
         return {**item, 'state': 'cannot_run_here', 'reason': reason}
     return {**item, 'state': 'untried', 'try': try_with,
@@ -111,12 +115,14 @@ def draft_checks(store, wid, manifest: dict, client_root) -> tuple[list[dict], i
     if not (manifest.get('kept_queries') or modules or EMAIL_CAPABILITY in (spec.get('capabilities') or {})):
         return [], 0   # nothing to check: no receipt is read
     receipts, folded = trial_receipts.read_receipts(store, wid)
-    passing, latest = {}, {}
+    passing, latest, returned = {}, {}, {}   # returned: the row count of each try that read rows, the newest last
     for receipt in receipts:   # oldest first: the newest of each wins
         key = (receipt['kind'], receipt['content_hash'])
         latest[key] = receipt
         if receipt['outcome'] in _COUNTS:
             passing[key] = receipt
+        if receipt['outcome'] == 'passed' and type(receipt['facts'].get('row_count')) is int:
+            returned.setdefault(key, []).append(receipt['facts']['row_count'])
 
     def check(kind, subject):
         return passing.get((kind, subject)), latest.get((kind, subject))
@@ -128,8 +134,9 @@ def draft_checks(store, wid, manifest: dict, client_root) -> tuple[list[dict], i
             # when it staged it, and each statement is checked when the agent sends it
             items.append(_item('free_sql', record['name'], reason=FREE_SQL_CHECKED))
             continue
-        found, last = check('named_query', trial_receipts.named_query_hash(query_args(record)))
-        items.append(_item('named_query', record['name'], receipt=found, last=last,
+        subject = trial_receipts.named_query_hash(query_args(record))
+        found, last = check('named_query', subject)
+        items.append(_item('named_query', record['name'], receipt=found, last=last, tries=returned.get(('named_query', subject), ()),
                            try_with='try_named_query with its proposed arguments unchanged, plus one example per parameter'))
     tested = None
     for module in modules:

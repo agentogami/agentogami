@@ -214,6 +214,8 @@
   "buildcard.checks": "Comprobaciones realizadas antes de incluirlo",
   "buildcard.checks.tried": "probado: {fact}",
   "buildcard.checks.rows": "{rows} filas",
+  "buildcard.checks.someRows": "{found} de {tries} pruebas devolvieron filas",
+  "buildcard.checks.noRows": "se ejecutó y no encontró filas",
   "buildcard.checks.answered": "respondió",
   "buildcard.checks.answeredError": "respondió con un error (HTTP {status})",
   "buildcard.checks.tests": "sus pruebas se superaron correctamente",

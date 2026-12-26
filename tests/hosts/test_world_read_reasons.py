@@ -25,9 +25,10 @@ SINCE = asked("SELECT o.id FROM shop.orders o WHERE CAST(%(start)s AS TIMESTAMP)
     (BY_STATUS, {'status': 'returned'}, None, None),   # a value the test data has no row for is an answer, not a failure
     (asked('SELECT h.opens FROM shop.hours h WHERE h.store = %(store)s', store=str), {'store': 'North'}, 'data_not_held', None),
     (asked('SELECT o.discount FROM shop.orders o WHERE o.status = %(status)s'), {'status': 'pending'}, 'data_not_held', None),
-    (asked("SELECT to_char(o.total, '999') AS total FROM shop.orders o WHERE o.status = %(status)s"), {'status': 'pending'}, 'read_not_supported', None),
+    (asked("SELECT o.id FROM shop.orders o WHERE o.status = %(status)s AND o.status > now()"), {'status': 'pending'}, 'data_not_held', None),
+    (asked("SELECT repeat(o.status, 2) AS total FROM shop.orders o WHERE o.status = %(status)s"), {'status': 'pending'}, 'read_not_supported', None),
     (SINCE, {'start': '12:00'}, 'sql_statement_failed', '22007'),   # a time without its date, by the database's own code, as on the real one
-], ids=['no-row-of-that-value', 'no-such-table', 'no-such-column', 'sql-the-test-cannot-run', 'time-without-a-date'])
+], ids=['no-row-of-that-value', 'no-such-table', 'no-such-column', 'held-as-another-type', 'sql-the-test-cannot-run', 'time-without-a-date'])
 def test_a_lookup_that_fails_in_the_test_says_why(api_db, tmp_path, monkeypatch, owned_world_resources, query, arguments, error, state):
     read = _read_in_the_world(api_db, tmp_path, monkeypatch, query, arguments=arguments)
     assert (read['ok'], read['error'], read.get('sqlstate'), read['rows']) == (error is None, error, state, [])

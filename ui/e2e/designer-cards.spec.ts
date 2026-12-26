@@ -1846,6 +1846,8 @@ test(' the build card shows each query, connector operation and tool as tried or
   await page.setViewportSize({ width: 390, height: 900 });
   const items = [
     { kind: 'named_query', name: 'order_totals', state: 'tried', fact: { rows: 12 } },
+    { kind: 'named_query', name: 'find_order', state: 'tried', fact: { rows: 4, tries: 3, with_rows: 2 } },
+    { kind: 'named_query', name: 'late_orders', state: 'tried', fact: { rows: 0 } },
     { kind: 'named_query', name: 'all_plans', state: 'cannot_run_here', reason: 'shared_database' },
     { kind: 'connector', name: 'shop_api', title: 'Corner Shop', operation: 'get_order', state: 'tried', fact: { status: 200 } },
     { kind: 'connector', name: 'shop_api', operation: 'create_order', state: 'cannot_run_here', reason: 'changes_data' },
@@ -1857,6 +1859,8 @@ test(' the build card shows each query, connector operation and tool as tried or
   const checks = page.getByLabel('Approval request').getByLabel('Tried before it is added');
   await expect(checks.getByRole('listitem')).toHaveText([
     'order totals: tried: 12 rows',
+    'find order: tried: 2 of 3 tries returned rows',   // never only the last try's "0 rows"
+    'late orders: tried: it ran and found no rows',
     'all plans: checked, cannot run here (shared database: rows are read after you review the query)',
     'Corner Shop · Read one order: tried: it answered',
     'shop api · create order: checked, cannot run here (it changes data, so it is never tried for real)',

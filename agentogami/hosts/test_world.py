@@ -603,7 +603,7 @@ def world_gap(query, schema, fixture):
     except ValueError:
         pass
     else:   # the tables are there: so must be every column the query names
-        held = {table['name'].lower(): {column['name'].lower() for column in table['columns']}
+        held = {table['name'].lower(): {column['name'].lower(): column['type'] for column in table['columns']}
                 for table in payload['schema']['schemas'][0]['tables']}
         try:
             return _unheld_column(query['sql'], held)
@@ -628,11 +628,41 @@ def world_gap(query, schema, fixture):
         'it uses SQL the world cannot run (a function or syntax outside the plain SELECT set)'
 
 
+_TIME_TYPES = frozenset(('DATE', 'TIME', 'TIMESTAMP', 'TIMESTAMPTZ', 'INTERVAL'))
+_OF_A_TIME = frozenset(('date', 'date_trunc', 'date_part', 'age', 'to_char'))   # what each takes is never plain text
+
+
+def _is_time(node, exp):
+    """Whether an expression is a date, a time or a span of time by what it is written with (`now() - interval '30 days'`)."""
+    if isinstance(node, (exp.Paren, exp.Add, exp.Sub, exp.Mul, exp.Neg)):
+        return any(_is_time(part, exp) for part in (node.this, node.args.get('expression')) if part is not None)
+    if isinstance(node, exp.Cast):
+        return getattr(node.to.this, 'name', None) in _TIME_TYPES
+    return (isinstance(node, (exp.CurrentDate, exp.CurrentTimestamp, exp.Interval, exp.MakeInterval, exp.AtTimeZone))
+            or isinstance(node, exp.Anonymous) and node.name.lower() in ('date', 'date_trunc', 'to_date', 'to_timestamp', 'age', 'make_date'))
+
+
+def _read_as_time(column, exp):
+    """Whether the query reads `column` as a date or a time: a date function takes it, it is cast to one, or it is compared with one."""
+    node = column
+    while isinstance(node.parent, exp.Paren):
+        node = node.parent
+    parent = node.parent
+    if isinstance(parent, exp.Anonymous):
+        return parent.name.lower() in _OF_A_TIME
+    if isinstance(parent, (exp.Extract, exp.AtTimeZone)) or isinstance(parent, exp.Cast) and _is_time(parent, exp):
+        return True
+    return (isinstance(parent, (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between, exp.Add, exp.Sub))
+            and any(_is_time(part, exp) for part in parent.args.values() if isinstance(part, exp.Expression) and part is not node))
+
+
 def _unheld_column(sql, held):
-    """A sentence naming the first column of `sql` that its table in the world (`held`: {table: {columns}}) lacks, else None.
+    """A sentence naming the first column of `sql` that its table in the world (`held`: {table: {column: type}}) lacks, or that it holds
+    as plain text while the query reads a date or a time from it (the world invents a column's type from its name), else None.
     Only a column that can be placed is judged: one with its table or alias, or any column of a query over one table."""
     from sqlglot import ErrorLevel, exp, parse_one
-    tree = parse_one(sql, read='postgres', error_level=ErrorLevel.RAISE)
+    from agentogami.adapters.test_world.postgres import world_dialect
+    tree = parse_one(sql, read=world_dialect(), error_level=ErrorLevel.RAISE)
     names = {}
     for source in tree.find_all(exp.Table):
         names[source.name.lower()] = source.name.lower()
@@ -644,8 +674,13 @@ def _unheld_column(sql, held):
             continue
         table = (names.get(column.table.lower()) if column.table else
                  next(iter(names.values())) if len(set(names.values())) == 1 and column.name.lower() not in aliases else None)
-        if table is not None and column.name.lower() not in held.get(table, set()):
+        if table is None:
+            continue
+        kind = held.get(table, {}).get(column.name.lower())
+        if kind is None:
             return f'the world\'s {table} holds no column {column.name}'
+        if kind == 'text' and _read_as_time(column, exp):
+            return f'the world\'s {table} holds no date in its column {column.name}'
     return None
 
 

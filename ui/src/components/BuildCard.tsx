@@ -177,7 +177,8 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
   const checkLine = (item: BuildCheck) => {
     if (item.state === 'untried') return t('buildcard.checks.untried');
     if (item.state === 'cannot_run_here') return t('buildcard.checks.cannotRun', { reason: t(REASONS[item.reason ?? ''] ?? 'buildcard.checks.reason.other') });
-    if (item.rows !== null) return t('buildcard.checks.tried', { fact: t('buildcard.checks.rows', { rows: item.rows }) });
+    if (item.rows !== null) return t('buildcard.checks.tried', { fact: item.rows === 0 ? t('buildcard.checks.noRows')
+      : item.tries ? t('buildcard.checks.someRows', { found: item.tries.withRows, tries: item.tries.all }) : t('buildcard.checks.rows', { rows: item.rows }) });
     if (item.status !== null) return t('buildcard.checks.tried', { fact: item.status >= 200 && item.status < 300 ? t('buildcard.checks.answered')
       : t('buildcard.checks.answeredError', { status: item.status }) });
     return t('buildcard.checks.tried', { fact: t('buildcard.checks.tests') });
