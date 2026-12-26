@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Pause, Play, Square } from 'lucide-react';
 import { api, ApiFixError, retryTransportOnce } from '../api/client';
@@ -7,8 +7,8 @@ import { useText } from '../i18n';
 import { Badge, Button, Dialog } from './ui/primitives';
 import './BackgroundTasks.css';
 
-/** NET-NEW: how often the list is read again while it is on screen (a hidden tab does not poll). A task starts or ends on its own,
- * so the list cannot rest on what the person last clicked; ten seconds is a quiet read for one small answer. */
+/** NET-NEW: how often the list is read again while there is something to follow (a hidden tab does not poll). A task starts or ends on
+ * its own, so the list cannot rest on what the person last clicked; ten seconds is a quiet read for one small answer. */
 const POLL_MS = 10_000;
 
 type Say = ReturnType<typeof useText>;
@@ -23,12 +23,19 @@ type Say = ReturnType<typeof useText>;
  * Resume is offered only when the host says it can work (`can_resume`: the task's allowance is not used up, the rule Resume itself
  * applies). A paused task whose time or allowance ran out can only be stopped, and when two or more are, one "Stop all that ran
  * out" asks once and stops them one after the other, each with the revision this list showed; a refusal is said in the usual words. */
-export function BackgroundTasks({ authRevision, simpleTalk = false, built = true }: {
+export function BackgroundTasks({ authRevision, simpleTalk = false, built = true, going = '' }: {
   authRevision: number; simpleTalk?: boolean; built?: boolean;
+  /** what runs on the page now (a turn, a self-test), '' when nothing does: a task begins and ends with these */
+  going?: string;
 }) {
   const t = useText();
+  // Asked again on the interval while a task is listed, or while something runs that may start one for a token that may change tasks (and
+  // until a first answer is in). An empty list with nothing running, or one this token may not change, is left alone.
   const list = useQuery({ queryKey: ['background-tasks', authRevision], queryFn: ({ signal }) => api.backgroundTasks(signal),
-    refetchInterval: POLL_MS, retry: retryTransportOnce });
+    refetchInterval: ({ state: { data } }) => !data || (data.tasks?.length ?? 0) > 0 || (data.can_control && going !== '') ? POLL_MS : false,
+    retry: retryTransportOnce });
+  const refetch = list.refetch, was = useRef(going);
+  useEffect(() => { if (was.current !== going) { was.current = going; void refetch(); } }, [going, refetch]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState<BackgroundTask | null>(null);

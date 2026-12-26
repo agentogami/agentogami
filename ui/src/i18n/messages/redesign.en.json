@@ -50,6 +50,8 @@
   "strip.fact.builtN": "version {n} is built",
   "strip.fact.testing": "testing {done} of {total}",
   "strip.fact.testChecking": "checking the answers",
+  "strip.fact.testAsking": "asking the questions",
+  "strip.fact.testCheckingCount": "checking the answers: {done} of {total} checked",
   "strip.fact.testingBare": "being tested",
   "strip.fact.notTested": "not tested yet",
   "strip.fact.testStarting": "the self-test is starting",

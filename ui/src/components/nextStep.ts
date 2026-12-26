@@ -123,6 +123,17 @@ export function stateOf(f: StateFacts): StateWord {
   return f.built ? 'built' : 'draft';
 }
 
+/** A running self-test in words that say what its numbers count. `done` is the questions that have their result (an answer a grader reads
+ * counts once it was graded) and `checking` that every question was asked (the host's `self_test`), so while none is done the questions
+ * are being asked, and once all were asked the count is the answers checked. */
+function testingWords(t: NonNullable<StripFacts['built']>['test']): Words {
+  if (t.done === null || t.total === null) return { key: 'strip.fact.testingBare' };
+  const vars = { done: t.done, total: t.total };
+  if (t.done >= t.total) return { key: 'strip.fact.testChecking' };
+  if (t.checking) return { key: 'strip.fact.testCheckingCount', vars };
+  return t.done === 0 ? { key: 'strip.fact.testAsking' } : { key: 'strip.fact.testing', vars };
+}
+
 /** What exists, in at most two short facts (never the designer's words). The header's Go live menu says the built version's with it. */
 export function existsOf(f: StripFacts): Words[] {
   const out: Words[] = [];
@@ -138,9 +149,7 @@ export function existsOf(f: StripFacts): Words[] {
     // the test the build card promised is about to start by itself: never "not tested yet" beside it
     else if (t.state === 'none' && !f.working) out.push({ key: t.due ? 'strip.fact.testStarting' : 'strip.fact.notTested' });
     else if (t.state === 'none' && (t.done === null || t.total === null)) { /* the designer is at work, no test is known */ }
-    // every question was asked: the answers that did not pass are asked and checked again for some minutes, and a full count would stand still
-    else if ((t.state === 'running' || t.state === 'none') && t.total !== null && (t.done === t.total || t.checking)) out.push({ key: 'strip.fact.testChecking' });
-    else if (t.state === 'running' || t.state === 'none') out.push(t.done !== null && t.total !== null ? { key: 'strip.fact.testing', vars: { done: t.done, total: t.total } } : { key: 'strip.fact.testingBare' });
+    else if (t.state === 'running' || t.state === 'none') out.push(testingWords(t));
     // a test none of whose questions ran, or a version the test world cannot build: not tested, never "0 of N" or "being tested"
     // a test that graded nothing says why (testWords.ts); an older host's not_run without a reason reads as before, "could not run"
     else if (t.state === 'not_run') out.push(t.of !== null ? ungradedWords(t.ungraded ?? 'could_not_run', t.of, 'fact') : { key: 'strip.fact.notTestable' });
@@ -158,6 +167,8 @@ export function existsOf(f: StripFacts): Words[] {
     const stop = t.state === 'passed' || t.state === 'issues' || t.state === 'not_run' ? stopWords(t.stop) : null;
     if (stop && !f.built.improving) out.push(stop);
   }
+  // a live agent's line says nothing of its past tests, but a self-test that runs on it now is said while it runs
+  else if (f.built && (f.built.test.state === 'running' || (f.built.test.done !== null && f.built.test.total !== null))) out.push(testingWords(f.built.test));
   if (live) {
     const n = f.live?.status === 'live' ? f.live.version : f.live?.stillServing ?? null;
     out.unshift(n !== null && n !== undefined ? { key: 'strip.fact.liveN', vars: { n } } : { key: 'strip.fact.live' });

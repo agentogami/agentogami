@@ -50,6 +50,8 @@
   "strip.fact.builtN": "se ha creado la versión {n}",
   "strip.fact.testing": "probando {done} de {total}",
   "strip.fact.testChecking": "revisando las respuestas",
+  "strip.fact.testAsking": "haciendo las preguntas",
+  "strip.fact.testCheckingCount": "revisando las respuestas: {done} de {total} revisadas",
   "strip.fact.testingBare": "en pruebas",
   "strip.fact.notTested": "todavía sin probar",
   "strip.fact.testStarting": "la autoprueba está empezando",

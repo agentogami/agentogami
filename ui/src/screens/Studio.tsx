@@ -28,6 +28,7 @@ import { useAttemptStore } from '../store/liveAttempt';
 import { useTurnStore } from '../store/turnFacts';
 import { foldableSteps } from '../components/runFold';
 import { SelfTestProgress } from '../components/SelfTestProgress';
+import { useHeaderTest } from '../hooks/useHeaderTest';
 import { SelfTestNotice } from '../components/SelfTestNotice';
 import { BackgroundTasks } from '../components/BackgroundTasks';
 import { StreamingMarkdown } from '../components/ui/StreamingMarkdown';
@@ -209,6 +210,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // It is kept with its run: the status of the turn that just left the screen says nothing of the one that took its place.
   const [turnRead, setTurnRead] = useState({ runId: '', status: '' });
   const turnStatus = turnRead.runId === runId ? turnRead.status : '';
+  const selfTest = useHeaderTest(workspaceId);
   // A turn nobody started in this page (the platform's own after a self-test) is announced by nothing but the conversation's newest run. Once
   // the turn on screen has ended, that newer one takes its place, so it is followed live and the conversation is read when it ends. The
   // address stays as it is. A turn this page has already had on screen is not taken again: Back to an earlier turn stays there.
@@ -776,7 +778,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
         <div ref={endRef} />
       </div>
       {/* the person's background tasks, each with Pause or Resume and Stop; nothing is drawn when there are none. */}
-      <BackgroundTasks authRevision={authRevision} simpleTalk={Boolean(agentPage) && !advanced} built={built} />
+      <BackgroundTasks authRevision={authRevision} simpleTalk={Boolean(agentPage) && !advanced} built={built}
+        going={[runId && terminalRun !== runId ? runId : '', selfTest.open ? 'self-test' : ''].join(' ').trim()} />
       <AttachmentComposer compact state={attachments} disabled={sending || workStarting || !historyReady || !modeReady}
         extra={knowledgeIndex !== null ? knowledgeExtra : null} />
       {knowledgeNote && <p role="alert" className="attach-knowledge-note">{knowledgeNote}</p>}

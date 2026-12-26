@@ -215,7 +215,7 @@ test('a self-test the platform is about to start is said to be starting, never "
   assert.deepEqual(facts({ state: 'passed', passed: 3, of: 3, due: true }), ['strip.fact.builtN', 'strip.fact.tests'], 'a finished test keeps its result');
   assert.deepEqual(facts({ state: 'running', done: 20, total: 21 }), ['strip.fact.builtN', 'strip.fact.testing']);
   assert.deepEqual(facts({ state: 'running', done: 21, total: 21 }), ['strip.fact.builtN', 'strip.fact.testChecking']);
-  assert.deepEqual(facts({ state: 'running', done: 10, total: 14, checking: true }), ['strip.fact.builtN', 'strip.fact.testChecking'], 'every question was asked, four answers wait: named, though the count is not full');
+  assert.deepEqual(facts({ state: 'running', done: 10, total: 14, checking: true }), ['strip.fact.builtN', 'strip.fact.testCheckingCount'], 'every question was asked, four answers wait: named with its count');
 });
 
 test('a live agent stopped at its day limit says so before anything else of the live agent, and offers words for the designer', () => {
@@ -521,4 +521,26 @@ test('an agent the person stops is "stopping" until it is stopped: never a finis
   const step = nextStep({ ...facts, trouble: null });
   assert.deepEqual([step.row, step.state, step.happening.key, step.action], [10, 'stopping', 'strip.stopping', null]);
   assert.deepEqual(goLiveHeader(facts), { kind: 'stopping' });
+});
+
+// Walk of 2026-12-25: the header went from "testing 0 of 10" to "checking the answers" and never showed 1 to 9. `done` counts the questions
+// that have their result, and it rose while the answers were being checked (`checking`: every question was asked).
+test('a running self-test says what its numbers count in each phase', () => {
+  const words = test => nextStep({ ...base, built: built({ test: { ...test0, state: 'running', ...test } }) }).exists.at(-1);
+  assert.deepEqual(words({ done: 0, total: 10 }), { key: 'strip.fact.testAsking' });
+  assert.deepEqual(words({ done: 2, total: 10 }), { key: 'strip.fact.testing', vars: { done: 2, total: 10 } });
+  for (const done of [0, 4, 9]) assert.deepEqual(words({ done, total: 10, checking: true }), { key: 'strip.fact.testCheckingCount', vars: { done, total: 10 } });
+  assert.deepEqual(words({ done: 10, total: 10, checking: true }), { key: 'strip.fact.testChecking' });
+});
+
+// Walk of 2026-12-25: on a live agent the header said nothing of a self-test for its whole run.
+test('a live agent says the self-test that runs on it, and nothing else of its line changes', () => {
+  const step = test => nextStep({ ...base, built: built({ clicked: true, canGoLive: false, test }), live: serving(), conversations: 1 });
+  const quiet = step({ ...test0, state: 'passed', passed: 18, of: 20 });
+  assert.deepEqual(quiet.exists, [{ key: 'strip.fact.liveN', vars: { n: 1 } }]);
+  const testing = step({ ...test0, state: 'running', done: 4, total: 10, checking: true });
+  assert.deepEqual(testing.exists, [{ key: 'strip.fact.liveN', vars: { n: 1 } }, { key: 'strip.fact.testCheckingCount', vars: { done: 4, total: 10 } }]);
+  assert.deepEqual([testing.row, testing.state, testing.happening, testing.action], [quiet.row, quiet.state, quiet.happening, quiet.action]);
+  assert.deepEqual(step({ ...test0, state: 'running' }).exists.map(item => item.key), ['strip.fact.liveN', 'strip.fact.testingBare']);
+  assert.deepEqual(step({ ...test0, state: 'running', done: 0, total: 10 }).exists.map(item => item.key), ['strip.fact.liveN', 'strip.fact.testAsking']);
 });

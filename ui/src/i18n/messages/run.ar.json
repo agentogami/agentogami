@@ -191,6 +191,8 @@
   "run.step.resultPreview": "معاينة النتيجة",
   "selftest.running": "جارٍ اختبار وكيلك: {done} من {total} حالة",
   "selftest.checking": "جارٍ اختبار وكيلك: طُرحت كل الأسئلة. يجري الآن التحقق من الإجابات.",
+  "selftest.asking": "جارٍ اختبار وكيلك: تُطرح الأسئلة الآن.",
+  "selftest.checkingCount": "جارٍ اختبار وكيلك: طُرحت كل الأسئلة. التحقق من الإجابات: {done} من {total}.",
   "selftest.runningName": "جارٍ اختبار وكيلك",
   "run.time.s": "{n} ث",
   "run.time.ms": "{m} د {s} ث",

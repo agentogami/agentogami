@@ -27,8 +27,10 @@ export function SelfTestProgress({ workspaceId, finished = [] }: { workspaceId: 
   if (!run || quality.data?.self_test || (run.evaluation_id && finished.includes(run.evaluation_id))) return null;
   return <div className="run-activity selftest-progress" data-mode="working">
     <p className="run-activity-now"><span className="run-now-mark" aria-hidden="true" />
-      {/* every question was asked, and answers wait for the checker: the count would stand still for minutes, so the phase is named */}
-      <span>{run.done === run.total || run.checking ? t('selftest.checking') : t('selftest.running', { done: run.done, total: run.total })}</span></p>
+      {/* what the numbers count in each phase, as the header's line says it (nextStep.ts `testingWords`): `done` is the questions that
+          have their result, `checking` that every question was asked */}
+      <span>{run.done >= run.total ? t('selftest.checking') : run.checking ? t('selftest.checkingCount', { done: run.done, total: run.total })
+        : run.done === 0 ? t('selftest.asking') : t('selftest.running', { done: run.done, total: run.total })}</span></p>
     <progress className="selftest-bar" aria-label={t('selftest.runningName')} value={run.done} max={run.total} />
   </div>;
 }

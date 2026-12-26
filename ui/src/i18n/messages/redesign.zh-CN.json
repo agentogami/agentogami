@@ -47,6 +47,8 @@
   "strip.fact.builtN": "已构建版本 {n}",
   "strip.fact.testing": "测试中，{done} / {total}",
   "strip.fact.testChecking": "正在检查回答",
+  "strip.fact.testAsking": "正在提问",
+  "strip.fact.testCheckingCount": "正在检查回答：已检查 {done} / {total}",
   "strip.fact.testingBare": "测试中",
   "strip.fact.notTested": "尚未测试",
   "strip.fact.testStarting": "自测即将开始",
