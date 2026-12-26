@@ -60,6 +60,25 @@ async def upgrade(engine: AsyncEngine, *, contract: bool = False) -> None:
         await connection.run_sync(_upgrade, config, contract)
 
 
+async def pending_kinds(engine: AsyncEngine) -> list[str | None]:
+    """The kind each waiting migration declares, oldest first; None for one that declares none. Changes nothing."""
+    async with engine.connect() as connection:
+        return await connection.run_sync(_pending_kinds)
+
+
+def _pending_kinds(connection: Connection) -> list[str | None]:
+    return [kind for _, kind in _pending(connection, ScriptDirectory.from_config(alembic_config()))]
+
+
+def _pending(connection: Connection, scripts: ScriptDirectory) -> list[tuple]:
+    current = MigrationContext.configure(connection).get_current_revision()
+    try:
+        pending = list(reversed(list(scripts.iterate_revisions("head", current))))
+    except ResolutionError:
+        raise CommandError("database migration history is incompatible; check its revision") from None
+    return [(r, getattr(r.module, "migration_kind", _LEGACY_KINDS.get(r.revision))) for r in pending]
+
+
 def _upgrade(connection: Connection, config: Config, contract: bool = False) -> None:
     config.attributes["connection"] = connection
     scripts = ScriptDirectory.from_config(config)
@@ -81,17 +100,12 @@ def _upgrade(connection: Connection, config: Config, contract: bool = False) -> 
 
 
 def _apply(connection: Connection, config: Config, scripts: ScriptDirectory, *, contract: bool) -> None:
-    current = MigrationContext.configure(connection).get_current_revision()
+    pending = _pending(connection, scripts)
     if not contract:
         connection.rollback()  # inspection must not encompass Alembic's transactions
-    try:
-        pending = list(reversed(list(scripts.iterate_revisions("head", current))))
-    except ResolutionError:
-        raise CommandError("database migration history is incompatible; check its revision") from None
-    kinds = [getattr(r.module, "migration_kind", _LEGACY_KINDS.get(r.revision)) for r in pending]
-    if any(kind not in {"expand", "contract"} for kind in kinds):
+    if any(kind not in {"expand", "contract"} for _, kind in pending):
         raise MigrationRefused("every migration must declare expand or contract")
-    for revision, kind in zip(pending, kinds):
+    for revision, kind in pending:
         if kind == "contract":
             if not contract:
                 break  # never cross a contract boundary to reach a later expand

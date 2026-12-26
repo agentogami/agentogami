@@ -61,7 +61,8 @@ def test_go_live_serves_an_internal_code_sandbox_agent_with_a_sidecar_that_holds
     assert users == sorted([SERVICE, 'aklive-aaaaaaaaaaaa-app'])
     app = compose['services']['aklive-aaaaaaaaaaaa-app']
     assert app['environment'] == {'AGENTOGAMI_CODE_SANDBOX_SOCKET': '/run/agentogami-sandbox/sandbox.sock',
-                                  'AGENTOGAMI_MCP_ALLOW_PRIVATE_NETWORK': '0'}   # item C: Go live forces the flag off
+                                  'AGENTOGAMI_MCP_ALLOW_PRIVATE_NETWORK': '0',   # item C: Go live forces the flag off
+                                  'AGENTOGAMI_OTHER_VERSION_WAIT_S': '10'}      # golive_switch.py: another version's questions wait
     assert app['depends_on'][SERVICE] == {'condition': 'service_healthy'}
     assert 'sandbox-socket' not in json.dumps(compose['services']['migrate'])
     assert compose['volumes']['sandbox-socket'] == {}

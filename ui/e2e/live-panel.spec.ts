@@ -265,16 +265,16 @@ for (const [state, english, farsi] of STATES) {
 }
 
 // Issue #80 gap 3: "Refresh knowledge" on an agent that is live on the current build (the host's `can_refresh`): a confirmation that
-// says the link is briefly unavailable, then the same Start request the panel already sends; honest running, done and reverted states.
+// says the link keeps answering (or, on a server with no room for two copies, for how long it may not), then the same Start request the panel already sends; honest running, done and reverted states.
 const FRESH = { can_refresh: true, refresh: null, can_start: false };
 for (const language of ['en', 'fa'] as const) {
   for (const theme of ['light', 'dark'] as const) {
     test(`gap 3: Refresh knowledge asks first, sends one Start, shows running, done and then a reverted failure (${language}, ${theme})`, async ({ page }, info) => {
       const fa = language === 'fa';
-      const word = fa ? { open: 'تازه‌سازی دانش', title: 'دانش دستیار تازه‌سازی شود؟', sure: 'حدود ۲۰ ثانیه', confirm: 'همین حالا تازه‌سازی شود', cancel: 'انصراف',
+      const word = fa ? { open: 'تازه‌سازی دانش', title: 'دانش دستیار تازه‌سازی شود؟', sure: 'همچنان پاسخ می‌دهد', confirm: 'همین حالا تازه‌سازی شود', cancel: 'انصراف',
         running: 'دانش در حال تازه‌سازی است.', done: 'دانش تازه‌سازی شد.', reverted: 'تازه‌سازی انجام نشد. دستیار شما نسخه‌ای را ارائه می‌دهد',
         mixed: 'بعضی سندهایش تازه‌سازی‌شده و بعضی قبلی باشند', again: 'تازه‌سازی را دوباره امتحان کنید', removed: 'سندی که حذف کرده‌اید', minutes: 'چند دقیقه' }
-        : { open: 'Refresh knowledge', title: 'Refresh the agent’s knowledge?', sure: 'about 20 seconds', confirm: 'Refresh now', cancel: 'Cancel',
+        : { open: 'Refresh knowledge', title: 'Refresh the agent’s knowledge?', sure: 'keeps answering while the agent reloads', confirm: 'Refresh now', cancel: 'Cancel',
         running: 'Refreshing knowledge.', done: 'Knowledge refreshed.', reverted: 'The refresh did not work. Your agent is serving the version it served before, with its earlier knowledge',
         mixed: 'some of its documents may be the refreshed ones and some the earlier ones', again: 'Try the refresh again', removed: 'A document you removed stays in the agent', minutes: 'several minutes' };
       await page.setViewportSize({ width: 390, height: 844 });
@@ -292,7 +292,7 @@ for (const language of ['en', 'fa'] as const) {
       const dialog = page.getByRole('dialog', { name: word.title });
       await expect(dialog).toContainText(word.sure);
       await expect(dialog).toContainText(word.removed);       // a removed document stays until a new version goes live
-      await expect(dialog).toContainText(word.minutes);       // and the whole refresh is minutes, not 20 seconds
+      await expect(dialog).toContainText(word.minutes);       // and the whole refresh is minutes, also where the link stops for one at most
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll').toBe(true);
       await page.screenshot({ path: info.outputPath(`refresh-confirm-${language}-${theme}.png`), fullPage: true });
       await dialog.getByRole('button', { name: word.cancel }).click();

@@ -156,6 +156,10 @@ request into a spool the two containers share, and the deployer carries it out:
   press **Start** on each live agent.
 - A live agent keeps running when you stop the stack, and comes back after a reboot (its containers have `restart: unless-stopped`).
   **Stop** in Studio removes its containers and keeps its data.
+- When a live agent moves to another version, the live version keeps answering until the new one is up and checked, then visitors go to
+  the new one and the old one stays up to two minutes more to finish its answers. That needs memory for a second copy of the agent's
+  app for that time. Where the server does not have it, or an update changes the agent's database in a way the older version cannot
+  run on, the new version replaces the old one and the agent does not answer for about half a minute; the deployer's log says why.
 
 **What the Docker socket means.** The deployer mounts the Docker socket (`/var/run/docker.sock`, or `DOCKER_SOCKET`). Whoever controls
 that socket controls this host as root. That is why only the deployer has it: the app, which runs the brain and reads every

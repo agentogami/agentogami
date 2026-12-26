@@ -121,7 +121,7 @@ class Vault:
 
 def deployer_with(tmp_path, *, docker=None, vault=None, reach=REACH, logs=None, **over):
     holder = []
-    deployer = Deployer(config_of(tmp_path, reach=reach, **over), docker=docker or Docker(), port_free=lambda port: True,
+    deployer = Deployer(config_of(tmp_path, reach=reach, **over), docker=docker or Docker(), port_free=lambda port: True, memory_available=lambda: None,
                         http=vault or Vault(holder), log=(logs.append if logs is not None else (lambda line: None)),
                         routes_file=routes_file_of(tmp_path))
     if vault is not None:
