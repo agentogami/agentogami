@@ -159,3 +159,4 @@ jobs:
             !build/**/*-vite-cache
             !build/**/vite-cache
             !build/*-dist
+            !.tmp-*-vite-cache
