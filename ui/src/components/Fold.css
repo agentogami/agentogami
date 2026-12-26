@@ -5,7 +5,7 @@
 .fold > summary::-webkit-details-marker { display: none; }
 .fold > summary::before { content: ""; width: .4rem; height: .4rem; border-inline-end: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
   transform: rotate(-45deg); transition: transform var(--dur-fast) var(--ease-out-quart); }
-[dir="rtl"] .fold > summary::before { transform: rotate(45deg); }
+.fold:dir(rtl) > summary::before { transform: rotate(45deg); }
 .fold[open] > summary::before { transform: rotate(45deg); }
 .fold > summary:hover { color: var(--foreground); }
 .fold > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

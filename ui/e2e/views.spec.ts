@@ -198,6 +198,8 @@ test('T05.27 both views show the same agent, where it stands, tools and approval
   const read = async () => {
     await page.goto(`/workspaces/${wid}/agent/tools`);
     await expect(page.getByRole('heading', { name: 'Tools', exact: true }).first()).toBeVisible();
+    // the heading stands before the proposed tool's own read answers: read the page once the tool is on it
+    await expect(page.locator('.agent-tab-content').getByText('Proposed tool: refund_lookup')).toBeVisible();
     const tools = await page.locator('.agent-tab-content').innerText();
     await page.goto('/inbox');
     await expect(page.getByRole('list', { name: 'Requests' }).getByText('Publish the new test set', { exact: true })).toBeVisible();
@@ -592,6 +594,54 @@ test('T05.27 Activity shows live steps during a run, and after a reload the save
     await expect(page.getByRole('button', { name: /Copy ID of the step/ })).toHaveCount(4);
     expect(writes).toEqual([]);
   } finally { await events.close(); }
+});
+
+// A step that read an instruction file showed all of it, so what the Brain did next was pages (of scrolling) away.
+test('a long input or result of a step shows its first lines, and a fold opens the rest', async ({ page }) => {
+  await shell(page);
+  const file = Array.from({ length: 60 }, (_, line) => line % 7 === 3 ? '' : `Rule ${line + 1}: ask before anything is sent to a customer.`).join('\n');
+  const persian = 'پیش از فرستادن هر پیام، از مشتری بپرسید. '.repeat(60) + 'Refund policy.';
+  const query = JSON.stringify({ text: 'refund and exchange '.repeat(80) });
+  const few = 'one\ntwo\nthree\nfour\nfive\nsix\nseven';
+  const step = (id: string, over: Partial<ActivityStep>): ActivityStep => ({ run_id: 'run-saved-1', tool_call_id: id, tool: 'read_file', state: 'completed', input: '{}', result: 'ok', duration: 1, ...over });
+  await page.route('**/brain/activity', route => route.fulfill({ json: { steps: [step('a', { tool: 'invoke_skill', result: file }), step('b', { input: query, result: persian }), step('c', { result: few })], steps_hidden: 0 } }));
+  await page.goto(`/workspaces/${wid}/agent/advanced/activity`);
+  const steps = page.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  await expect(steps).toHaveCount(3);
+  const text = (index: number, name: string) => steps.nth(index).getByLabel(name, { exact: true });
+  for (const [index, kind, whole] of [[0, 'Result', file], [1, 'Input', query], [1, 'Result', persian]] as const) {
+    const first = text(index, `${kind} preview`), rest = text(index, `${kind}, the rest`);
+    await expect(first).toBeVisible();
+    await expect(rest).toBeHidden();
+    const shown = await first.evaluate(node => node.textContent!);
+    expect(shown.length).toBeGreaterThan(100);
+    expect(shown.length).toBeLessThanOrEqual(400);
+    expect(shown.split('\n').length).toBeLessThanOrEqual(6);
+    expect(shown + await rest.evaluate(node => node.textContent!), 'nothing is left out').toBe(whole);
+  }
+  // the fold opens by keyboard, and the step keeps its Copy ID
+  const fold = steps.nth(0).getByText('Show the rest', { exact: true });
+  await fold.focus();
+  await page.keyboard.press('Enter');
+  await expect(text(0, 'Result, the rest')).toBeVisible();
+  await expect(steps.nth(0).getByRole('button', { name: /Copy ID of the step/ })).toBeVisible();
+  // both parts of a right-to-left text run right to left, also where the rest would begin with a Latin word; data stays left to right
+  await steps.nth(1).getByText('Show the rest', { exact: true }).last().click();
+  for (const name of ['Result preview', 'Result, the rest']) await expect(text(1, name)).toHaveCSS('direction', 'rtl');
+  await expect(text(1, 'Input preview')).toHaveCSS('direction', 'ltr');
+  // a few lines are shown whole
+  await expect(steps.nth(2).getByText('Show the rest')).toHaveCount(0);
+  await expect(text(2, 'Result preview')).toHaveText(few);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/activity.png` });
+  // on a Persian page this list stays left to right, and a closed fold's arrow points to its words, not down as an open one's
+  await page.evaluate(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  const arrow = () => fold.evaluate(node => { const { a, b } = new DOMMatrix(getComputedStyle(node.closest('summary')!, '::before').transform); return Math.round(Math.atan2(b, a) * 180 / Math.PI); });
+  await expect.poll(arrow).toBe(-45);
+  await fold.click();
+  await expect.poll(arrow).toBe(45);
 });
 
 test('T05.54 the Advanced Quality half lists every question with its source and evidence; Simple does not', async ({ page }) => {

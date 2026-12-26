@@ -9,6 +9,7 @@ import type { LiveTool } from '../hooks/useKernelRun';
 import { elapsed, toolLabel } from './RunActivity';
 import { Badge, Button, EmptyState, ErrorState, Loader } from './ui/primitives';
 import { CopyId } from './ui/CopyId';
+import { Fold } from './Fold';
 import './AdvancedViews.css';
 
 /** 05.27 Activity tab (Advanced): each brain step with its tool, input and result previews and duration.
@@ -30,6 +31,34 @@ function liveRow(tool: LiveTool): Row {
 function savedRow(step: ActivityStep): Row {
   return { key: `saved:${step.run_id}:${step.tool_call_id}`, tool: step.tool, callId: step.tool_call_id, duration: step.duration,
     state: step.state === 'completed' ? 'done' : step.state === 'error' ? 'failed' : 'pending', input: step.input, result: step.result };
+}
+
+// NET-NEW (presentation only): the box of a text shows about ten rows of 80 characters before it scrolls (`.adv-steps pre`). A text that fits is
+// shown whole; of a longer one the first half of the box stays, and a fold opens the rest.
+const ROW_CHARS = 80, FIRST_ROWS = 5;
+
+/** The first rows of a long text and the rest of it, cut after a line or, in a very long line, after a word: put together they are the text. */
+function firstRows(text: string): [string, string] {
+  const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const rows = (line: string) => Math.max(1, Math.ceil(line.length / ROW_CHARS));
+  if (lines.reduce((sum, line) => sum + rows(line), 0) <= 2 * FIRST_ROWS) return [text, ''];
+  let at = 0, left = FIRST_ROWS;
+  for (const line of lines) {
+    if (rows(line) > left) {
+      if (at === 0) at = line.lastIndexOf(' ', FIRST_ROWS * ROW_CHARS - 1) + 1 || Array.from(line.slice(0, FIRST_ROWS * ROW_CHARS)).slice(0, -1).join('').length;
+      break;
+    }
+    at += line.length; left -= rows(line);
+  }
+  return [text.slice(0, at), text.slice(at)];
+}
+
+/** One text a step was given or gave back. Its two parts run in one direction, the one of its first letter (as `dir="auto"` finds it). */
+function StepText({ name, label, text }: { name: string; label: string; text: string }) {
+  const [first, rest] = firstRows(text);
+  const dir = /^\P{L}*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text) ? 'rtl' : 'ltr';
+  return <><span className="adv-muted">{name}</span><pre dir={dir} aria-label={label}>{first || '(none)'}</pre>
+    {rest && <Fold summary="Show the rest"><pre dir={dir} aria-label={`${name}, the rest`}>{rest}</pre></Fold>}</>;
 }
 
 export function ActivityTab({ workspaceId }: { workspaceId: string }) {
@@ -67,9 +96,9 @@ export function ActivityTab({ workspaceId }: { workspaceId: string }) {
             <Badge mark tone={row.state === 'failed' ? 'danger' : row.state === 'done' ? 'success' : 'neutral'}>{stateText[row.state]}</Badge>
             {row.duration !== null && <span>{elapsed(row.duration)}</span>}
             <CopyId value={row.callId} what={`the step ${label(row.tool, row.state)}`} /></div>
-          {row.input !== null && <><span className="adv-muted">Input</span><pre aria-label="Input preview">{row.input || '(none)'}</pre></>}
-          {row.result !== null && <><span className="adv-muted">Result</span><pre aria-label="Result preview">{row.result || '(none)'}</pre></>}
-          {row.note && <><span className="adv-muted">Latest preview</span><pre aria-label="Live preview">{row.note}</pre></>}
+          {row.input !== null && <StepText name="Input" label="Input preview" text={row.input} />}
+          {row.result !== null && <StepText name="Result" label="Result preview" text={row.result} />}
+          {row.note && <StepText name="Latest preview" label="Live preview" text={row.note} />}
         </li>)}</ol></>}
   </section>;
 }
