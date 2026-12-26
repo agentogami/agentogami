@@ -99,7 +99,8 @@ test('a run streams in as a live timeline: the current step spins, finished step
     await page.clock.install({ time: BEFORE_PAUSE });
     await page.goto(`/workspaces/${workspace}/try?run=native-run`);
     await events.connected(1);
-    await page.clock.pauseAt(new Date('2026-10-21T09:00:05Z'));
+    // No stamp from the host here: the page's own clock times the turn, so it is stopped where it stands, not moved on.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
     events.start('t1', 'web_extract', 'https://bakery.example');
     await expect(line(page)).toContainText('Reading your website');
     // While the run works the steps are on show, not behind a click.
