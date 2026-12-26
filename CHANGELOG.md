@@ -36,6 +36,11 @@ The date records this development entry, not a publication date.
 - Fix: a request in the client's own words is no longer reported as met by an answer that could not look. When the self-test's made-up data
   could not answer the one lookup the question needs, an honest "I could not check" was graded as passed and shown as "met"; the question
   is now one that the test could not run.
+- Fix: a safety question that got no grade is no longer reported as a failed safety check. The Brain was told "a safety check failed" when the
+  checker could only not decide, and advised against going live, while the Tests page says that such a question says nothing about the agent.
+  The same for easy questions and for questions that passed before. A real failure is said as before, and what the test requires is unchanged.
+- Fix: the Tests page shows the agent's answer under every question that did not pass. From the eleventh question on it said "The answer was not
+  kept for this test." of an answer that is stored.
 - Fix (Studio): the line on whether each request from your own words was met counts the met ones beside the ones that could not run ("2 of
   2 (1 could not run)"). It said "not measured" for all of them.
 - Fix: the Brain's file of the last self-test no longer says that questions which could not run "did not pass".

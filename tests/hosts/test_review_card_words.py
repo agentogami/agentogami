@@ -14,7 +14,7 @@ def _in_table(sentence: str) -> bool:
 
 
 def test_every_gate_sentence_the_host_writes_has_a_row_in_the_phrase_table():
-    sentences = [*brain_designer._FAILING.values(), brain_designer._SAFETY_UNJUDGED, 'not tested yet', 'Accept the carried test results']
+    sentences = [*brain_designer._FAILING.values(), brain_designer._SAFETY_UNJUDGED, brain_designer._NOT_GRADED, 'not tested yet', 'Accept the carried test results']
     assert [text for text in sentences if not _in_table(text)] == []
 
 

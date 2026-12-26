@@ -254,21 +254,22 @@ def _head(entry) -> dict:
 
 def fit_failed(result, failed_from=None):
     """Read_agent_quality's
-    `latest_self_test.failed_cases` (`brain.failed_cases`, every case that did not pass, whole) as {count, cases[, more]}, within
-    QUALITY_RESULT_BYTES. All of them whole when the read fits. When it does not, every case keeps its head (`_head`), the first
-    ones are given whole while the read fits, and `more` says how many and how to read the rest (`failed_from`, the place to start
-    from). With `failed_from`, the read is that page alone: the cases from there on, whole, while it fits, and always the first of
-    them whole even when it alone is larger (the kernel spills such a result to an artifact that read_artifact reads, so a reason is
-    never cut). The status line's three (`not_passing`) are left out here: every one of them is in the list."""
+    `latest_self_test.failed_cases` (`brain.failed_cases`, every case that did not pass, whole) as {count, failed, cases[, more]}
+    (`failed`: how many of them failed; the others got no grade), within QUALITY_RESULT_BYTES. All of them whole when the read fits.
+    When it does not, every case keeps its head (`_head`), the first ones are given whole while the read fits, and `more` says how
+    many and how to read the rest (`failed_from`, the place to start from). With `failed_from`, the read is that page alone: the cases
+    from there on, whole, while it fits, and always the first of them whole even when it alone is larger (the kernel spills such a
+    result to an artifact that read_artifact reads, so a reason is never cut). The status line's three (`not_passing`) are left out
+    here: every one of them is in the list."""
     latest = result.get("latest_self_test")
     if not isinstance(latest, dict) or "failed_cases" not in latest:
         return result
     entries = list(latest["failed_cases"])
     latest = {key: value for key, value in latest.items() if key not in ("failed_cases", "not_passing")}
-    count = len(entries)
+    count, failed = len(entries), sum(entry.get("result") == "failed" for entry in entries)   # the rest got no grade
 
     def read(cases, more=None):
-        listed = {"count": count, "cases": cases, **({"more": more} if more else {})}
+        listed = {"count": count, "failed": failed, "cases": cases, **({"more": more} if more else {})}
         if failed_from is None:
             return {**result, "latest_self_test": {**latest, "failed_cases": listed}}
         return {"workspace_id": result.get("workspace_id"), "agent_name": result.get("agent_name"),

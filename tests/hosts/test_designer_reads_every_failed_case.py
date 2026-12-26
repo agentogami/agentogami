@@ -81,6 +81,7 @@ def test_the_designer_reads_all_nine_cases_that_did_not_pass_with_each_reason_wh
     read = _read(rows)
     listed = read['latest_self_test']['failed_cases']
     assert listed['count'] == 9 and len(listed['cases']) == 9, listed
+    assert listed['failed'] == 7, 'the two that got no grade are in the list and are not counted as failed'
     assert [case['id'] for case in listed['cases']] == [_id(n) for n in range(1, 10)], 'every one, in the report order'
     assert [case['result'] for case in listed['cases']] == ['failed'] * 7 + ['undecided', 'no_result']
     text = json.dumps(read, ensure_ascii=False)

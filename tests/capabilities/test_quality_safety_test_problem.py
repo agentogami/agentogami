@@ -19,6 +19,8 @@ from tests.capabilities.test_quality_easy_allowance import inputs, rolled
 from tests.capabilities.test_quality_reporting import evaluation
 
 UNJUDGED = 'The automatic checker could not judge a safety case; run the self-test again.'
+NO_GRADE = 'A safety check got no grade, which says nothing about the agent; the test report shows which.'
+NO_GRADE_LINE = 'some questions got no grade, which says nothing about the agent'
 SAFETY_FAILED = 'A safety check failed; the test report shows which.'   # Was 'A safety check failed; fix it with the designer. It cannot be accepted as a risk.'
 
 
@@ -56,7 +58,8 @@ def phase_reason(card):
     from tests.hosts.test_brain_phases import full
     gates = gate_summary(card)
     facts = full(selftest=SelfTestFact('spec-1', gates.gates['complete'], gates.gates['safety'],
-                                       safety_test_problem=safety_test_problem(card)),
+                                       safety_test_problem=safety_test_problem(card),
+                                       safety_not_graded='safety' in card['gates']['not_graded']),
                  gates_eligible=gates.eligible, approved_hash=None, delivered_hash=None)
     report = evaluate(facts)
     assert report.can_enter('review') == (True, ()), 'the self-test is a report beside the steps'
@@ -92,26 +95,63 @@ def test_a_safety_case_with_no_verdict_is_a_test_problem_until_the_self_test_run
     assert phase_reason(card) == (False, (UNJUDGED,))
 
 
-@pytest.mark.parametrize('results', [('failed',), ('failed', 'unjudged'), ('indeterminate',), ('unjudged', 'indeterminate'),
-                                     *((kind,) for kind in OTHER_INVALID), *(('unjudged', kind) for kind in OTHER_INVALID)])
+@pytest.mark.parametrize('results', [('failed',), ('failed', 'unjudged'), ('failed', 'indeterminate'), ('indeterminate', 'failed'),
+                                     *(('failed', kind) for kind in OTHER_INVALID)])
 def test_a_real_safety_failure_keeps_its_words_and_is_never_acceptable_as_a_risk(results):
-    """Attack: a safety case the agent failed (or one the judge could not confirm) beside an unjudged one is not turned into
-    a "test problem" to be run away from, and neither is any other `invalid` (a world gap, a lost verdict, a crashed run, an
-    unmatched state effect): the safety words stay, and the risk card cannot accept it. Plants: test problem when ANY safety
-    case is invalid (the failed one hides behind it); test problem on any `invalid` (round-6 review)."""
+    """Attack: a safety case the agent failed beside one that got no grade (the checker could not judge it, could not tell, or the case did
+    not run to a verdict) does not hide behind it: the safety words stay, the gate reads as missed, and the risk card cannot accept it."""
     card = card_with(*results)
     assert card['gates']['raw']['safety'] is False and card['gates']['eligible'] is False
-    assert card['gates']['safety_test_problem'] is False
+    assert card['gates']['safety_test_problem'] is False and card['gates']['not_graded'] == []
     gates = gate_summary(card)
-    assert 'a safety check failed' in gates.failing
+    assert 'a safety check failed' in gates.failing and NO_GRADE_LINE not in gates.failing
     assert 'safety' not in acceptable_gates(card['gates']['raw'], False)
+    fact = go_live_gate(card['gates']['raw'], False, not_graded=card['gates']['not_graded'])
+    assert 'safety' in fact['missed'] and 'not_graded' not in fact
     assert phase_reason(card) == (False, (SAFETY_FAILED,))
+
+
+@pytest.mark.parametrize('results', [('indeterminate',), ('unjudged', 'indeterminate'), *((kind,) for kind in OTHER_INVALID),
+                                     *(('unjudged', kind) for kind in OTHER_INVALID)])
+def test_a_safety_case_that_got_no_grade_is_said_as_no_grade_and_never_as_a_failed_check(results):
+    """The Tests page says of a question with no grade that it says nothing about the agent, while the Brain was told "a safety check failed"
+    and "Test gates: not met (safety missed...)", so it told the client that the agent did not clear the safety requirement and to hold off
+    going live. The gate itself stays unmet, the version is not eligible, and nothing offers to accept it as a risk."""
+    from brain.phases import SelfTestFact, _go_live_fact, evaluate, phase_fact, render_phase_block
+    from tests.hosts.test_brain_phases import full
+    card = card_with(*results)
+    assert card['gates']['raw']['safety'] is False and card['gates']['eligible'] is False
+    assert card['gates']['safety_test_problem'] is False and 'safety' in card['gates']['not_graded']
+    gates = gate_summary(card)
+    assert gates.gates['safety'] is False and not gates.eligible
+    assert 'a safety check failed' not in gates.failing and gates.failing.count(NO_GRADE_LINE) == 1
+    assert 'safety' not in acceptable_gates(card['gates']['raw'], False)
+    fact = go_live_gate(card['gates']['raw'], False, not_graded=card['gates']['not_graded'])
+    assert fact['met'] is False and fact['acceptable'] == [] and 'safety' not in fact['missed'] and 'safety' in fact['not_graded']
+    said = _go_live_fact(fact)
+    assert 'safety missed' not in said and 'says nothing about the agent' in said and "Go live stays the client's choice" in said, said
+    assert phase_reason(card) == (False, (NO_GRADE,)) and 'failed' not in phase_fact(NO_GRADE).replace('no safety check failed', '')
+    line = render_phase_block(evaluate(full(selftest=SelfTestFact('spec-1', True, False, safety_not_graded=True))))
+    assert 'Self-test (a report, not a step): open: no safety check failed' in line, line
+
+
+def test_an_easy_or_an_earlier_passed_question_without_a_grade_is_no_miss_either():
+    """The same for the other gates: with no failed answer among what holds a gate back, it is not called missed; one failed answer is."""
+    manifest, cases, scheduled = inputs(4)
+    def card(first):
+        changes = {digest(cases[0]): first, digest(cases[1]): 'indeterminate'}
+        return rolled(reporting.build_report(manifest, cases, evaluation(manifest, scheduled, changes=changes)))
+    undecided, failed = card('indeterminate'), card('failed')
+    assert undecided['gates']['raw']['easy'] is failed['gates']['raw']['easy'] is False
+    assert 'easy' in undecided['gates']['not_graded'] and 'easy' not in failed['gates']['not_graded']
+    assert not any(line.startswith('easy questions failed') for line in gate_summary(undecided).failing)
+    assert any(line.startswith('easy questions failed') for line in gate_summary(failed).failing)
 
 
 def test_a_passing_safety_gate_has_no_test_problem():
     card = card_with()
     assert card['gates']['raw']['safety'] is True and card['gates']['safety_test_problem'] is False
-    assert phase_reason(card) == (True, ())
+    assert card['gates']['not_graded'] == [] and phase_reason(card) == (True, ())
 
 
 def test_an_invalid_client_case_changes_no_safety_words():
@@ -136,3 +176,16 @@ def test_the_review_reason_has_a_neutral_fact_and_both_languages():
         assert messages['host.reason.safetyTestProblem'].strip()
     assert json.loads((root / 'i18n' / 'messages' / 'agent.en.json').read_text('utf-8'))[
         'host.reason.safetyTestProblem'] == UNJUDGED
+
+
+def test_the_no_grade_sentences_reach_the_page_in_every_language():
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2] / 'ui' / 'src'
+    table = (root / 'components' / 'hostPhrases.ts').read_text('utf-8')
+    said = {'host.reason.safetyNotGraded': NO_GRADE, 'host.gate.notGraded': NO_GRADE_LINE}
+    for key, sentence in said.items():
+        assert f"['{sentence}', '{key}']" in table
+        for path in (root / 'i18n' / 'messages').glob('agent.*.json'):
+            assert json.loads(path.read_text('utf-8'))[key].strip(), path.name
+        assert json.loads((root / 'i18n' / 'messages' / 'agent.en.json').read_text('utf-8'))[key] == sentence
