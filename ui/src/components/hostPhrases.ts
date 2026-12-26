@@ -116,6 +116,14 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['Go live requested; the agent is not serving yet', 'host.reason.goLiveRequested'],
   ['Go live requested; this server does not start agents yet', 'host.reason.goLiveRequestedOff'],
   ['You stopped the agent; it is built and can be started again', 'host.reason.stopped'],
+  // Why a version did not go live (agentogami/hosts/start_refusal.py and golive_deployer.py)
+  ["This version did not start.", 'host.golive.notStarted'],
+  ["The chat page did not start with this version.", 'host.golive.page'],
+  ["The agent could not be stopped.", 'host.golive.notStopped'],
+  ["The documents could not be read into the agent's knowledge.", 'host.golive.docs'],
+  ["Your documents could not be loaded right now. Try again later.", 'host.golive.docsLater'],
+  ["Loading your documents would go over this agent's spending limit. Ask the Brain to raise the limit, then try again.", 'host.golive.docsLimit'],
+  ["the server could not finish going live; try again", 'host.golive.server'],
   // The host's and the page's own fixed error sentences that reach a person as written (an upload refused, a read that did not
   // arrive, the browser's own "Failed to fetch"). Only error displays call `phrase` on them; nothing a client wrote is in this table.
   ['Failed to fetch', 'host.error.network'],

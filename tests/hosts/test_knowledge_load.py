@@ -375,3 +375,30 @@ def test_a_load_the_budget_refuses_sends_nothing(api_db, tmp_path):
     assert route.asked == [], 'the embedding route was never asked'
     assert run_async(stored(settings, settings.client_id))[0] == [], 'nothing was stored'
     assert run_async(recorded_attempts(settings)) == []
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize('answered,written', [(0, 0), (1, 1)], ids=['refused at the first request', 'refused after one source'])
+def test_a_failed_load_says_whose_refusal_it_was_and_whether_it_wrote_anything(api_db, tmp_path, monkeypatch, capsys, answered, written):
+    """The deployer loads the version that answers again only when the failed load may have changed its knowledge, so the load says so
+    itself: `written` counts a source before the store is asked to replace it."""
+    from agentogami.testing.db import run_async
+    root = project(tmp_path)
+    settings, environ = environment(api_db, tmp_path, root)
+    for name, value in environ.items():
+        monkeypatch.setenv(name, value)
+    asked = []
+
+    async def route(*_args, **_kwargs):
+        async def embed(texts, dimensions):
+            asked.append(len(texts))
+            if len(asked) > answered:
+                raise KnowledgeLoadError('the embedding route refused the request (HTTP 402)', code='route')
+            return [[1.0] + [0.0] * 1535 for _ in texts]
+        return embed
+    monkeypatch.setattr('agentogami.hosts.knowledge_load._openai_embed', route)
+    assert main(['knowledge', 'load', '--json']) == 2
+    out = capsys.readouterr()
+    assert json.loads(out.out) == {'error': 'the embedding route refused the request (HTTP 402)', 'code': 'route', 'written': written}
+    assert out.err.strip() == 'agentogami knowledge load: the embedding route refused the request (HTTP 402)'
+    assert len(run_async(stored(settings, settings.client_id))[1]) == written

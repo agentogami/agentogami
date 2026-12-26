@@ -326,3 +326,86 @@ def _fresh(owned):
     products, _, _, alice = owned
     wid = products.create(alice)
     return products.owned(alice, wid), wid, alice
+
+
+def test_a_version_that_did_not_go_live_leaves_the_one_that_answers_live_on_every_page(tmp_path, owned):
+    """Version 2 failed while version 1 went on answering, and Studio said "Nothing is live yet": the builds' version texts are hashes, no
+    page could read a number from them, and the pages took the newest request's status for the agent's."""
+    from agentogami.hosts.agent_next import live_of
+    from tests.hosts.test_golive_deployer import SPEC2
+    old, new = (ref.model_copy(update={'version': ref.spec_hash[:12]}) for ref in (SPEC, SPEC2))
+    products, store, wid, alice = owned
+    operator = alice.model_copy(update={'scopes': frozenset({'operator'})})      # who sees the server's own addresses, so a snippet here
+    golive = golive_of(tmp_path, products, operator, ref=new)
+    click(store, wid, alice, ref=old, key='d-v1')
+    record_receipt(store, wid, alice, old, PROVIDER)
+    event = click(store, wid, alice, ref=new, key='d-v2')['event_id']
+    kept = store.status
+    store.status = lambda workspace: {**kept(workspace), 'build_keys': {
+        'k1': {'version': 1, 'spec_ref': old.model_dump(mode='json')}, 'k2': {'version': 2, 'spec_ref': new.model_dump(mode='json')}}}
+    products.owned = lambda *_: store
+
+    def seen(status, revert=None):
+        found = serve_state(wid, spec=new, status=status, serving=False).model_copy(update={
+            'serving': old, 'request_id': request_id_for(wid, event), 'revert': revert,
+            'chat_url': 'http://127.0.0.1:18470/chat', 'api_url': 'http://127.0.0.1:18470', 'public_key': 'gl' + 'b' * 24,
+            'reason': 'This version did not start.' if status == 'failed' else None})
+        write_state(tmp_path / 'spool', found)
+        view = run(golive.view(operator, wid, write=False))
+        return found, view, live_of(view, 2)
+    for status, revert in (('starting', None), ('failed', 'restored'), ('failed', 'mixed')):
+        state, view, strip = seen(status, revert)
+        assert (view.still_serving.number, view.version.number) == (1, 2)
+        assert (strip.still_serving, strip.earlier_answers, strip.version) == (1, True, 2)
+        assert view.snippet, 'the widget on the client\'s website goes on answering'
+        assert view.documents_mixed is (revert == 'mixed')
+        assert view.reason in (None, 'This version did not start.') or status == 'starting', 'which version answers is a fact of its own'
+        assert state.answers, 'its conversations, cards, mail and counts are read as before'
+    assert not serve_state(wid, spec=new, status='failed', serving=False).answers
+    assert not serve_state(wid, spec=new, kind='stop', status='stopped', serving=False).answers
+
+
+def test_right_after_a_click_the_version_that_answers_is_the_live_one_not_the_one_clicked(tmp_path, owned):
+    """For some seconds, until the deployer takes the request up, its state is still about the version that serves."""
+    from agentogami.hosts.agent_next import live_of
+    from tests.hosts.test_golive_deployer import SPEC2
+    products, store, wid, alice = owned
+    golive = golive_of(tmp_path, products, alice, ref=SPEC2)
+    click(store, wid, alice, ref=SPEC, key='d-v1')
+    record_receipt(store, wid, alice, SPEC, PROVIDER)
+    write_state(tmp_path / 'spool', serve_state(wid, spec=SPEC))
+    click(store, wid, alice, ref=SPEC2, key='d-v2')
+    view = run(golive.view(alice, wid, write=False))
+    assert view.status in ('starting', 'waiting') and view.still_serving.spec_hash == SPEC.spec_hash and not view.again
+    assert live_of(view, 2).earlier_answers
+
+
+@pytest.mark.parametrize('refresh', [True, False])
+def test_the_live_version_started_again_is_live_all_the_while(tmp_path, owned, refresh):
+    """A Refresh read as "Going live · version 4 is built" although version 4 was live and went on answering."""
+    from agentogami.hosts.agent_next import live_of
+    from agentogami.hosts.golive import StartBody
+    products, store, wid, alice = owned
+    golive = golive_of(tmp_path, products, alice)
+    click(store, wid, alice)
+    record_receipt(store, wid, alice, SPEC, PROVIDER)
+    write_state(tmp_path / 'spool', serve_state(wid, spec=SPEC))
+    run(golive.start(alice, wid, StartBody(request_id='again', origins=[], refresh=refresh)))
+    rid = request_id_for(wid, golive.desired(store, wid, alice, SPEC)[1])
+
+    def seen(**state):
+        if state:
+            found = serve_state(wid, spec=SPEC, status=state.pop('status')).model_copy(update={'request_id': rid, 'serving': SPEC, **state})
+            write_state(tmp_path / 'spool', found)
+        view = run(golive.view(alice, wid, write=False))
+        return view, live_of(view, 1)
+    for state in ({}, {'status': 'starting'}, {'status': 'failed', 'revert': 'restored', 'reason': 'This version did not start.'}):
+        view, strip = seen(**state)
+        assert view.status != 'live' and view.again and view.still_serving is None, state
+        assert (strip.earlier_answers, strip.again) == (True, 'refresh' if refresh else 'start')
+    view, strip = seen(status='starting', replacing=True)
+    assert not view.again and not strip.earlier_answers, 'on a server without room for two it does not answer until the new copy does'
+    view, strip = seen(status='failed', revert='down', serving=None)
+    assert not view.again and not strip.earlier_answers, 'nothing serves'
+    view, strip = seen(status='live')
+    assert not view.again and strip.again is None

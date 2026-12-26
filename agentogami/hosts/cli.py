@@ -482,10 +482,13 @@ def _migrate(args: argparse.Namespace) -> int:
 
 
 def _knowledge_load(args: argparse.Namespace) -> int:
-    from agentogami.hosts.knowledge_load import load_knowledge, render_load
+    from agentogami.hosts.knowledge_load import load_knowledge, render_failure, render_load
+    begun: list[str] = []
     try:
-        results = load_knowledge(env=args.env, index=args.index, tenant=args.tenant, dry_run=args.dry_run)
+        results = load_knowledge(env=args.env, index=args.index, tenant=args.tenant, dry_run=args.dry_run, begun=begun)
     except InspectError as error:
+        if args.json:
+            print(render_failure(error, begun))
         print(f"agentogami knowledge load: {error.message}", file=sys.stderr)
         return EXIT_USAGE
     print(render_load(results, as_json=args.json, dry_run=args.dry_run))

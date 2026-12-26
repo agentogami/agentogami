@@ -355,6 +355,8 @@ test('a hand-off nobody took is listed under Live agents only, never as a decisi
     { workspace_id: wid, agent_name: 'Shop helper', state: { state: 'ok' }, approvals: [], missed: [missed] }] } }));
   await page.goto('/inbox');
   await expect(page.getByText('No approvals or questions pending', { exact: true })).toBeVisible();
+  // the view counts the agents that are live, not the requests in it: it said 0 beside agents that answered people
+  await expect(page.getByRole('navigation', { name: 'Inbox views' }).getByRole('button', { name: /^Live agents/ })).toContainText('1');
   // the empty state's one calm way on: the agents, where requests come from
   await expect(page.getByRole('link', { name: 'Go to your agents', exact: true })).toHaveAttribute('href', '/agents');
   await expect(page.getByRole('list', { name: 'Requests' }).getByRole('button', { name: /wholesale order/ })).toHaveCount(0);

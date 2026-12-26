@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { readReview } from '../api/designerFlowClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { versionNumber } from '../api/goLiveClient';
 import { homeClient } from '../api/homeClient';
 import { useNumber } from './hostPhrases';
 import { useLiveView } from './LivePanel';
@@ -42,14 +43,13 @@ export function useAgentStatus(workspaceId: string): AgentStatus {
   // the same fact Home shows: served on a stand-in model gateway (`local`) is a test, not live; and (review F2) an earlier
   // version the person put live that the server still serves while the committed build is on its way keeps the agent live.
   const servedNow = live?.status === 'live' && !live.local;
-  const still = !servedNow ? live?.still_serving ?? null : null;
+  const still = !servedNow ? (live?.again ? live.version : live?.still_serving) ?? null : null;
   const isLive = servedNow || still !== null;
-  const served = (servedNow ? live?.version : still)?.version.match(/^v?(\d+)$/)?.[1];
-  const liveNumber = !isLive ? null : servedNow && live?.current ? build.number : served ? Number(served) : null;
+  const liveNumber = !isLive ? null : versionNumber(servedNow ? live?.version : still) ?? (servedNow && live?.current ? build.number : null);
   const started = spec !== null || (card?.phases.length ?? 0) > 0;
   // Go live was clicked for this exact version (or the server is starting it): it is no longer only built, it is on its way.
   const goingLive = card?.deliver.clicked === true || live?.status === 'starting' || live?.status === 'waiting';
-  const newer = isLive ? !(servedNow && live?.current) : started;
+  const newer = isLive ? !((servedNow || live?.again) && live?.current) : started;
   const pending = !newer || !card || goingLive ? null
     : { number: build.number !== null && build.number !== liveNumber ? build.number : null,
       state: spec !== null ? builtState(card, designerWorking) : 'building' as const, working };

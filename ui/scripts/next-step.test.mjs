@@ -144,6 +144,36 @@ test('review F2: while version 1 still serves and version 2 starts, the agent is
   assert.deepEqual(step.exists[0], { key: 'strip.fact.liveN', vars: { n: 1 } });
 });
 
+test('while an earlier version answers, a version that is on its way or did not go live never reads as nothing being live', () => {
+  const clicked = built({ version: 5, clicked: true, canGoLive: false });
+  const failed = { ...base, built: clicked, live: serving({ status: 'failed', version: 5, canStart: true, stillServing: 4, earlier: true }) };
+  const step = nextStep(failed);
+  assert.equal(step.state, 'live');
+  assert.deepEqual(step.exists.slice(0, 2), [{ key: 'strip.fact.liveN', vars: { n: 4 } }, { key: 'strip.fact.builtN', vars: { n: 5 } }]);
+  assert.deepEqual(step.happening, { key: 'strip.switchFailedN', vars: { n: 5 } });
+  assert.equal(step.action.label.key, 'strip.do.tryAgain');
+  assert.deepEqual(goLiveHeader(failed), { kind: 'failed', version: 5, earlier: true });
+  assert.deepEqual(nextStep({ ...failed, live: { ...failed.live, status: 'starting' } }).happening, { key: 'strip.goingLiveN', vars: { n: 5 } });
+  // its number is not known: it is live all the same
+  const unnumbered = nextStep({ ...failed, live: { ...failed.live, stillServing: null } });
+  assert.deepEqual([unnumbered.state, unnumbered.exists[0].key], ['live', 'strip.fact.live']);
+  // a sixth version is built after the fifth did not go live: it is a newer version of a live agent, not a first Go live
+  assert.deepEqual(goLiveHeader({ ...failed, built: built({ version: 6 }) }), { kind: 'newer', version: 6, live: 4 });
+  assert.deepEqual(openCards({ ...failed, built: built({ version: 6 }) }), ['version']);
+});
+
+test('the live version started again reads as live, being refreshed or started, never as going live', () => {
+  const clicked = built({ version: 4, clicked: true, canGoLive: false });
+  const facts = (status, again) => ({ ...base, built: clicked, live: serving({ status, version: 4, canStart: status === 'failed', stillServing: 4, earlier: true, again }) });
+  for (const [status, again, key] of [['starting', 'refresh', 'strip.refreshing'], ['waiting', 'start', 'strip.restarting'],
+    ['failed', 'refresh', 'strip.refreshFailed'], ['failed', 'start', 'strip.restartFailed']]) {
+    const step = nextStep(facts(status, again));
+    assert.deepEqual([step.state, step.happening.key, step.exists[0]], ['live', key, { key: 'strip.fact.liveN', vars: { n: 4 } }]);
+    assert.equal(step.exists.some(item => item.key.startsWith('strip.fact.built')), false);
+    assert.equal(goLiveHeader(facts(status, again)).again, again);
+  }
+});
+
 test('a clicked version whose server stopped it offers Start again on the card', () => {
   const step = nextStep({ ...base, built: built({ clicked: true, canGoLive: false }), live: serving({ status: 'stopped', canStart: true }) });
   assert.equal(step.row, 10);
@@ -382,7 +412,7 @@ test('the header says Go live, Go live with version N, Live, or nothing to put l
   assert.deepEqual(goLiveHeader({ ...base, built: built({ version: 3 }), live: serving({ current: false, version: 2 }) }), { kind: 'newer', version: 3, live: 2 });
   assert.deepEqual(goLiveHeader({ ...base, built: built({ clicked: true, canGoLive: false }), live: serving() }), { kind: 'live', version: 1 });
   assert.deepEqual(goLiveHeader({ ...base, built: built({ clicked: true, canGoLive: false }), live: serving({ status: 'starting', version: null }) }), { kind: 'going' });
-  assert.deepEqual(goLiveHeader({ ...base, built: built({ clicked: true, canGoLive: false }), live: serving({ status: 'failed', canStart: true }) }), { kind: 'failed' });
+  assert.deepEqual(goLiveHeader({ ...base, built: built({ clicked: true, canGoLive: false }), live: serving({ status: 'failed', canStart: true }) }), { kind: 'failed', version: 1, earlier: false });
   assert.deepEqual(goLiveHeader({ ...base, built: built({ clicked: true, canGoLive: false }), live: serving({ status: 'stopped', canStart: true }) }), { kind: 'stopped' });
   assert.deepEqual(goLiveHeader({ ...base, built: built({ clicked: true, canGoLive: false }), liveOff: true }), { kind: 'requested' });
   assert.deepEqual(goLiveHeader({ ...base, built: built({ canGoLive: false, approvable: false }) }), { kind: 'blocked', version: 1 }, 'built, neither click open');

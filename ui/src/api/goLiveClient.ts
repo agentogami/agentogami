@@ -5,6 +5,8 @@ import { ApiFixError, getApiAuthRevision, requestJson, requestWithAuth } from '.
 import { notifyBlueprintChanged } from './blueprintClient';
 import { newAttempt, whileStopping } from '../store/liveAttempt';
 
+/** `number`: the version number the person knows it by; `version` is the build's own text (a hash). Absent from an older host. */
+export type LiveVersion = { name: string; version: string; spec_hash: string; number?: number | null };
 export type PublicChat = 'ready' | 'off' | 'restart_needed' | 'internal';
 export type LiveStatus = 'off' | 'not_live' | 'waiting' | 'starting' | 'live' | 'failed' | 'stopping' | 'stopped';
 /**  (section 5 of the model-route spec): where the serving version's model calls go. `gateway`: the platform's own test service (no
@@ -31,7 +33,7 @@ export type LiveView = {
   step: string | null;
   reason: string | null;
   deployer_running: boolean;
-  version: { name: string; version: string; spec_hash: string } | null;
+  version: LiveVersion | null;
   current: boolean;
   audience: 'customer' | 'internal' | null;
   chat_url: string | null;
@@ -78,7 +80,15 @@ export type LiveView = {
   /** The model chosen in Models & Providers is not the one the live version runs: it applies at the next Refresh. Absent: not said. */
   model_change_pending?: boolean;
   /**  review F2: an earlier version the person put live that the server still serves while `version` is not live yet. */
-  still_serving?: { name: string; version: string; spec_hash: string } | null;
+  still_serving?: LiveVersion | null;
+  /** With `still_serving` after a version that did not go live: the documents the earlier version answers from may be partly that
+   * version's. Absent: a host that predates it. */
+  documents_mixed?: boolean;
+  /** While a newer version starts: the live one does not answer until it does (the server has no room for two). Absent: not known. */
+  replacing?: boolean;
+  /** The live version is being started again (Refresh, Start again), or that did not work, and it answers all the while: `status` is about
+   * the start. Absent: a host that predates it. */
+  again?: boolean;
   /** the model route (absent or null: nothing is claimed, as from a host or deployer that predates it). */
   route?: RouteView | null;
   /**  (B): why the newest Go live's first chat failed, when its run named a fixed reason (`provider_auth`: the AI provider refused
@@ -138,8 +148,23 @@ export function validLive(value: unknown): value is LiveView {
     && (v.failure_reason === undefined || v.failure_reason === null || FAILURE_REASONS.includes(v.failure_reason as string))
     && text(v.refusal_code ?? null) && text(v.stopped_at ?? null)
     && text(v.refusal_cause ?? null)
+    && (v.documents_mixed === undefined || typeof v.documents_mixed === 'boolean') && (v.replacing === undefined || typeof v.replacing === 'boolean')
     && (v.still_serving === null || v.still_serving === undefined
       || (typeof v.still_serving === 'object' && typeof (v.still_serving as Record<string, unknown>).version === 'string'));
+}
+
+/** The version that answers now: the live one, or an earlier one while a newer version is on its way or did not go live (`status` is
+ * about the newer one). Null: nothing does, or only a stand-in model. */
+export function answeringVersion(view: LiveView | undefined | null): LiveVersion | null {
+  if (!view) return null;
+  return view.status === 'live' ? view.local ? null : view.version : view.again ? view.version : view.still_serving ?? null;
+}
+/** Whether the agent answers: live, being refreshed, or an earlier version does. */
+export const answers = (view: LiveView | undefined | null): boolean => Boolean(view && (view.status === 'live' || view.refresh || view.still_serving || view.again));
+/** The version number a person knows a version by; an older host gives it only in the version's own text. */
+export function versionNumber(version: LiveVersion | null | undefined): number | null {
+  const own = version?.version.match(/^v?(\d+)$/)?.[1];
+  return version?.number ?? (own ? Number(own) : null);
 }
 
 const base = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}/designer/live`;

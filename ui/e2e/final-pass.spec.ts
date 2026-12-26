@@ -517,3 +517,93 @@ test('a signed-in Home still asks for the agent list, the inbox and the conversa
   const asked = await homeReads(page, true);
   await expect.poll(() => asked.filter(path => path === '/api/home' || path === '/api/inbox' || path === '/api/home/transcript').length).toBeGreaterThanOrEqual(3);
 });
+
+/** Version 5 was put live while version 4 answered. The versions' own texts are hashes, as the host writes them: every page names the version
+ * by the number the live view gives, and says that version 4 answers, whatever became of version 5. */
+const OLD = { name: 'orders', version: '9f2c51d07a3b', spec_hash: '9'.repeat(64), number: 4 };
+const NEW = { name: 'orders', version: '0a7be1c2d3e4', spec_hash: review().spec.spec_hash, number: 5 };
+const switching = (over: Record<string, unknown> = {}) => live({ status: 'failed', reason: 'This version did not start.', version: NEW, still_serving: OLD, can_start: true, can_stop: true,
+  chat_url: 'http://127.0.0.1:18470/chat', api_url: 'http://127.0.0.1:18470', public_key: 'gl0123456789abcdef012345', public_chat: 'ready', public_link: 'on',
+  snippet: '<script src="http://127.0.0.1:18470/widget.js" async></script>', ...over });
+async function switchPage(page: Page, path: string, view: unknown, language: 'en' | 'fa') {
+  if (language === 'fa') await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await agentHost(page, { live: view, current: { resolved: { v: 5, enabled_cards: [], auto_enabled: [] }, version: 5 },
+    review: review({ approval: { approved: true, rejected: false, event_id: 'ev' }, current_phase: 'deliver', deliver: { clicked: true, event_id: 'ed', available: false, reasons: [] } }) });
+  await page.goto(`/workspaces/${wid}/agent/${path}`);
+}
+const SAID = {
+  en: { answers: 'Version 4 is live and answering.', failed: 'Putting version 5 live did not work', reason: 'This version did not start.', again: 'Try again', header: 'Try version 5 again',
+    live: 'version 4 is live', kept: 'Version 4 keeps answering until then.', going: 'Version 5 is going live, usually about a minute',
+    mixed: "The documents it answers from may be partly the new version's. Try again.", later: 'Your documents could not be loaded right now. Try again later.' },
+  fa: { answers: 'نسخهٔ ۴ فعال است و پاسخ می‌دهد.', failed: 'فعال کردن نسخهٔ ۵ انجام نشد', reason: 'این نسخه شروع به کار نکرد.', again: 'دوباره امتحان کنید', header: 'تلاش دوباره برای نسخهٔ ۵',
+    live: 'نسخهٔ ۴ فعال است', kept: 'تا آن زمان نسخهٔ ۴ پاسخ می‌دهد.', going: 'نسخهٔ ۵ در حال فعال شدن است، معمولاً حدود یک دقیقه',
+    mixed: 'شاید بخشی از سندهایی که از آن‌ها پاسخ می‌دهد مال نسخهٔ جدید باشد. دوباره تلاش کنید.', later: 'سندهای شما اکنون بارگذاری نشدند. بعداً دوباره تلاش کنید.' },
+} as const;
+const NOTHING_LIVE = /Nothing is live|Could not start|It could not start|Going live failed|Not set up yet|container|exited/;
+for (const language of ['en', 'fa'] as const) {
+  const said = SAID[language];
+  test(`a version that did not go live: every page says the version before it answers (${language})`, async ({ page }) => {
+    await switchPage(page, 'design', switching(), language);
+    const strip = page.locator('.status-strip-line');
+    await expect(strip).toContainText(said.failed, { timeout: 15_000 });
+    await expect(strip).toContainText(said.live);
+    const card = page.locator('section.talk-card[data-state="failed"]').first();
+    for (const text of [said.failed, said.answers, said.reason]) await expect(card).toContainText(text);
+    await expect(card.getByRole('button', { name: said.again })).toBeVisible();
+    await page.getByRole('button', { name: said.header }).click();
+    const menu = page.locator('.golive-pop');
+    for (const text of [said.answers, said.failed, said.reason]) await expect(menu).toContainText(text);
+    await expect(menu.locator('[aria-disabled="true"]')).toHaveCount(0);   // its chat page, widget, API and MCP work
+    expect(await page.locator('body').innerText()).not.toMatch(NOTHING_LIVE);
+    await page.goto(`/workspaces/${wid}/agent/use`);
+    for (const id of ['chat', 'widget']) await expect(page.locator(`#use-card-${id}`)).toHaveAttribute('data-state', 'on', { timeout: 15_000 });
+    await expect(page.locator('#use-card-chat')).toContainText(said.answers);
+    await page.goto(`/workspaces/${wid}/agent/settings`);
+    await expect(page.locator('.ops-stack')).toContainText(said.answers, { timeout: 15_000 });
+    await expect(page.locator('.ops-stack')).toContainText(said.failed);
+    await page.goto(`/workspaces/${wid}/agent/advanced/build`);
+    await expect(page.locator('.agent-summary')).toContainText(said.answers, { timeout: 15_000 });
+    expect(await page.locator('body').innerText()).not.toMatch(NOTHING_LIVE);
+  });
+  test(`a version on its way: the live one keeps answering, and mixed documents are said (${language})`, async ({ page }) => {
+    await switchPage(page, 'design', switching({ status: 'starting', step: 'loading knowledge', reason: null, can_start: false }), language);
+    await expect(page.locator('.status-strip-line')).toContainText(said.going, { timeout: 15_000 });
+    await expect(page.locator('.status-strip-line')).toContainText(said.live);
+    await expect(page.locator('section.talk-card[data-state="starting"]').first()).toContainText(said.kept);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await switchPage(page, 'design', switching({ documents_mixed: true, reason: 'Your documents could not be loaded right now. Try again later.' }), language);
+    const card = page.locator('section.talk-card[data-state="failed"]').first();
+    for (const text of [said.answers, said.mixed, said.later]) await expect(card).toContainText(text);
+  });
+}
+
+test('a version that takes the live one\'s place is not said to leave it answering', async ({ page }) => {
+  await switchPage(page, 'design', switching({ status: 'starting', step: 'starting the agent', reason: null, can_start: false, replacing: true }), 'en');
+  await expect(page.locator('section.talk-card[data-state="starting"]').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('keeps answering')).toHaveCount(0);
+});
+
+for (const language of ['en', 'fa'] as const) {
+  const said = { en: { live: 'version 4 is live', refreshing: 'Your agent is being refreshed, usually about a minute', failed: 'The refresh did not work', answers: SAID.en.answers },
+    fa: { live: SAID.fa.live, refreshing: 'دستیار شما در حال تازه‌سازی است، معمولاً حدود یک دقیقه', failed: 'تازه‌سازی انجام نشد', answers: SAID.fa.answers } }[language];
+  test(`a refresh of the live version reads as a refresh, and the agent as live (${language})`, async ({ page }) => {
+    await switchPage(page, 'design', switching({ status: 'starting', step: 'loading knowledge', reason: null, can_start: false, version: { ...NEW, number: 4 }, still_serving: null, again: true, refresh: 'running' }), language);
+    const strip = page.locator('.status-strip-line');
+    await expect(strip).toContainText(said.refreshing, { timeout: 15_000 });
+    await expect(strip).toContainText(said.live);
+    const card = page.locator('section.talk-card[data-state="starting"]').first();
+    for (const text of [said.refreshing, said.answers]) await expect(card).toContainText(text);
+    expect(await page.locator('body').innerText()).not.toMatch(/going live|در حال فعال شدن/i);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await switchPage(page, 'design', switching({ version: { ...NEW, number: 4 }, still_serving: null, again: true, refresh: 'reverted' }), language);
+    await expect(strip).toContainText(said.failed, { timeout: 15_000 });
+    const failed = page.locator('section.talk-card[data-state="failed"]').first();
+    for (const text of [said.failed, said.answers]) await expect(failed).toContainText(text);
+  });
+}
+
+test('in the seconds before the live view is read again, the version that still answers is named, not the one clicked', async ({ page }) => {
+  await switchPage(page, 'design', switching({ status: 'live', reason: null, can_start: false, version: OLD, still_serving: null, current: true }), 'en');
+  await expect(page.locator('section.talk-card[data-state="live"]').first()).toContainText('Version 4 is live', { timeout: 15_000 });
+  await expect(page.getByText('Version 5 is live')).toHaveCount(0);
+});

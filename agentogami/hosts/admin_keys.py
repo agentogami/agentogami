@@ -256,7 +256,7 @@ def _live_agents(request: Request) -> int | None:
             state = read_reply(ServeState, raw) if raw else None
         except (Invalid, ValueError, TypeError):
             continue
-        count += state is not None and state.status == "live"
+        count += state is not None and state.answers
     return count
 
 

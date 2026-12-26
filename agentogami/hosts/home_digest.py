@@ -72,7 +72,7 @@ def home_digest_router(kernel, products, authenticator, service, live, *, billin
 
     async def is_live(workspace_id: str) -> bool:
         state = await asyncio.to_thread(live.golive.state_of, workspace_id)
-        return state is not None and state.kind == "serve" and state.status == "live"
+        return state is not None and state.answers
 
     def percent(numbers: LiveNumbers) -> int | None:
         if numbers.solved is None or numbers.conversations < SHARE_FROM:

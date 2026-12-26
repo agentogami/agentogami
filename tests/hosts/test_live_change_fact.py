@@ -161,7 +161,7 @@ def test_a_start_the_platform_could_not_finish_is_the_platforms_with_its_time_an
     line = said(live, owned)
     assert line.startswith(f'{SAYS}v2 is not live; v1 is still live. '), line
     pressed = 'the client pressed Go live for v2 at 2026-03-04 09:40 (the platform could not start it, 2026-03-04 09:43'
-    assert f'{pressed}: ' in line and 'knowledge could not be loaded' in line, line
+    assert f'{pressed}: ' in line and 'documents could not be read' in line, line
     found = live_changes(store, wid, alice, live)
     assert f'{pressed})' in live_changes_fact(found, refused=True), 'the refusal line beside it says why already'
 
@@ -183,7 +183,7 @@ def test_a_stop_the_platform_could_not_carry_out_and_a_refresh_of_a_live_agent_d
     served(tmp_path, live, owned, docker=NoDown())
     line = said(live, owned)
     assert line.startswith(f'{SAYS}v1 could not be stopped by the platform. '), line
-    assert 'the client pressed Stop for v1 at 2026-03-04 09:20 (the platform could not stop it, 2026-03-04 09:21: the agent could not be stopped' in line
+    assert 'the client pressed Stop for v1 at 2026-03-04 09:20 (the platform could not stop it, 2026-03-04 09:21: The agent could not be stopped' in line
 
 
 def test_no_claim_no_forged_event_and_no_other_person_makes_a_change(tmp_path, owned, clock, live):  # noqa: F811
@@ -225,3 +225,33 @@ def test_a_going_back_and_an_unknown_version_number_read_plainly(tmp_path, owned
     record_spec_decision(store, wid, alice, V1, decision='confirm', request_id='golive-restore:r1', subject=SERVING_SUBJECT)
     assert said(None, owned) == (f'{SAYS}All changes: the client pressed Go live for the agent at 2026-03-04 09:00; '
                                  'the client went back to v1 at 2026-03-04 09:05.')
+
+
+def test_what_did_not_go_through_stays_in_the_history_and_in_the_conversation(tmp_path, owned, clock, live):  # noqa: F811
+    """The conversation listed the presses and never that one had failed, and the Brain lost the failure with the next press: the
+    deployer's state is about the newest request only."""
+    products, store, wid, alice = owned
+    clock(15)
+    run(live.start(alice, wid, StartBody(request_id='r1', origins=[], refresh=True)))
+    clock(16)
+    assert served(tmp_path, live, owned, docker=NthDocker({('knowledge', 1): 1})).again
+    live.committed = [V2, 'customer']
+    clock(40)
+    click(store, wid, alice, V2, key='d2')
+    run(live.after_deliver(alice, wid))
+    clock(43)
+    served(tmp_path, live, owned, docker=NthDocker({('knowledge', 1): 1}))
+    clock(50)
+    run(live.start(alice, wid, StartBody(request_id='a2', origins=[])))
+    clock(51)
+    served(tmp_path, live, owned)
+    line = said(live, owned)
+    assert line.startswith(f'{SAYS}v2 is live. '), line
+    assert 'the client pressed Refresh for v1 at 2026-03-04 09:15 (the platform could not start it, 2026-03-04 09:16: ' in line, line
+    assert 'the client pressed Go live for v2 at 2026-03-04 09:40 (the platform could not start it, 2026-03-04 09:43: ' in line, line
+    assert 'the client pressed Start again for v2 at 2026-03-04 09:50 (live from 2026-03-04 09:51)' in line, line
+    shown = sorted(ledger_records(store, wid, alice, live), key=lambda item: item['at'])
+    assert [(item['record'], item['version'], item.get('serving')) for item in shown] == [
+        ('go_live', 1, None), ('refresh', 1, None), ('refresh_failed', 1, 1), ('go_live', 2, None), ('live_failed', 2, 1), ('start', 2, None)]
+    assert len({item['id'] for item in shown}) == 6
+    assert not any(item['record'].endswith('_failed') for item in ledger_records(store, wid, alice)), 'a server that serves no agents knows of none'

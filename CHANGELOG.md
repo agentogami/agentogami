@@ -6,6 +6,14 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: when a version could not be put live and the version before it goes on answering, every page of Studio says so in the same words:
+  which version is live and answers, which one did not go live, and to try again. The pages had said that nothing was live, or named the
+  new version as live for a moment. The reason is a plain sentence; container names and exit codes stay in the deployer's log, which also
+  names the step that failed. A Refresh and Start again of a live version read as that, never as "Going live".
+- The Talk to Brain conversation has a line for a click on Go live, Refresh, Start again or Stop that did not go through, and the Brain
+  keeps knowing of it after the next click.
+- Fix: a knowledge load that failed before it wrote anything leaves the version that answers as it is, with no second load.
+- Fix: the chat page reads an answer again for some seconds when its connection is cut, instead of saying that it did not work.
 - Fix: the self-test's database runs saved queries with the ordinary date and month functions (a sum per month, the last 30 days). It had
   refused them as SQL it cannot run. The list stays closed: only built-in functions that compute from their arguments.
 - Fix: the build card says how many tries of a saved query returned rows. It had shown only the last try, so a query that works read

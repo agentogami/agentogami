@@ -31,6 +31,10 @@ const FOLLOW_SLACK = 80;
 const LOG_LIMIT = 40;
 const POLL_MS = 1500;
 const POLL_TRIES = 120;
+/** How many reads in a row may find nobody at the door (a server error, a lost connection) before the answer counts as lost: about
+ * fifteen seconds, longer than the agent's page or app takes to be replaced. The run itself goes on meanwhile. */
+const UNREACHED_TRIES = 10;
+const unreached = (reason: unknown) => reason instanceof ChatError && (reason.kind === 'connection' || (reason.kind === 'unavailable' && /^5\d\d$/.test(reason.message)));
 
 /** The sources worth showing from a host answer or a stored log: well-formed ones only, at most eight. */
 function readSources(value: unknown): Source[] {
@@ -235,8 +239,14 @@ export function ChatView({ api, config, variant, onClose, team }: {
         if ((reason as Error)?.name === 'AbortError') return;
         // The stream is a preview: the saved result is the truth, so read it instead.
       }
+      let missed = 0;
       for (let tries = 0; !finished && tries < POLL_TRIES && !stop.signal.aborted; tries++) {
-        finished = settle(await api.result(runId, stop.signal));
+        try {
+          finished = settle(await api.result(runId, stop.signal));
+          missed = 0;
+        } catch (reason) {
+          if (!unreached(reason) || ++missed >= UNREACHED_TRIES) throw reason;
+        }
         if (!finished) await new Promise(resolve => setTimeout(resolve, POLL_MS));
       }
       // a run that still waits for the team has not failed: it stays waiting (a reload follows it again), so a visitor who left

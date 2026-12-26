@@ -45,7 +45,7 @@ from agentogami.contracts import GuardViolation, NotFound, Principal, PrincipalK
 from agentogami.hosts import golive_routes
 from agentogami.kernel.events.registry import ShownFailureReason
 from agentogami.hosts.golive_credentials import CredentialRefused
-from agentogami.hosts.golive_spool import (DEPLOYER_FILE, DONE, ByokServe, GroupNotHeld, MAX_ORIGINS, REQUESTS, STATE, ServeRequest, ServeState,
+from agentogami.hosts.golive_spool import (DEPLOYER_FILE, DONE, ByokServe, GroupNotHeld, failure_name, MAX_ORIGINS, REQUESTS, STATE, ServeRequest, ServeState,
                                          atomic_write, deployer_alive, read_json, read_reply, request_id_for, utc_now)
 from agentogami.hosts.product_routes import ProductBody, read_body
 from agentogami.hosts.widget_uploads import DESIGN_UPLOADS, TEAM_UPLOAD_WORDS, UPLOAD_WORDS
@@ -85,6 +85,12 @@ class VersionView(_View):
     name: str
     version: str
     spec_hash: str
+    number: int | None = None      # the version number the person knows it by (`live_fact.version_of`); `version` is the build's own text
+
+
+def _version_view(status, ref) -> VersionView | None:
+    from agentogami.hosts.live_fact import version_of
+    return None if ref is None else VersionView(name=ref.name, version=ref.version, spec_hash=ref.spec_hash, number=version_of(status, ref))
 
 
 class RouteNote(_View):
@@ -178,6 +184,14 @@ class LiveView(_View):
     # review F2: while `version` (the committed build) is on its way and not live, an earlier version the person put live that
     # the deployer still serves (live_fact.earlier_live): the header and Home say live with it. None otherwise.
     still_serving: VersionView | None = None
+    # With `still_serving` after a version that did not go live: the documents of that version may be partly loaded, and the earlier
+    # version answers from the same ones, because its own could not be loaded again (`ServeState.revert` `mixed`).
+    documents_mixed: bool = False
+    # While a newer version starts: it takes the place of the live one, which does not answer until then (`ServeState.replacing`)
+    replacing: bool = False
+    # The version that is live is being started again (a Refresh, Start again), or that did not work, and it answers all the while: `status` is
+    # about the start, never about the agent
+    again: bool = False
     # The model route of the version serving (from the deployer's `state/<workspace>.route.json`), or, before anything
     # serves, whether a Go live would be refused for want of a route. None: nothing is claimed (an older deployer wrote no record).
     route: RouteView | None = None
@@ -400,6 +414,20 @@ class GoLive:
         """(`_refusal`'s words, when its marker was written if it says) of a refused request, else None. Blocking."""
         reason = self._refusal(rid)
         return None if reason is None else (reason, (read_json(self._paths(rid)[2]) or {}).get('at'))
+
+    def failure_at(self, rid, state=None) -> tuple[str, str | None, dict | None] | None:
+        """(why, when, the SpecRef of the version that answered then) of a request that did not go through: refused, or tried by the
+        deployer. `state` is the deployer's newest state, which says it for a deployer that keeps no such file yet. None: it did not fail.
+        Blocking."""
+        refused = self.refusal_at(rid)
+        if refused is not None:
+            return (*refused, None)
+        kept = read_json(self.root / REQUESTS / DONE / failure_name(rid))
+        if kept:
+            return str(kept.get('reason') or ''), kept.get('at'), kept.get('serving')
+        if state is not None and state.request_id == rid and state.status == 'failed':
+            return state.reason or '', state.updated_at, None if state.serving is None else state.serving.model_dump(mode='json')
+        return None
 
     def refusal_for(self, actor, wid, ref) -> str | None:
         """The refusal marker of the newest serve request for `ref` (a packaging or precheck refusal), or None. Blocking."""
@@ -953,30 +981,36 @@ class GoLive:
                 refresh = 'running'
             elif status == 'failed' and about is not None:    # only what the deployer says it did (`ServeState.revert`) is claimed
                 refresh = {'untouched': 'reverted', 'restored': 'reverted', 'mixed': 'mixed'}.get(about.revert)
-        if about is not None and about.status == 'failed' and about.serving is not None:
+        again = False
+        if same_build and state.answers and status in ('starting', 'waiting', 'failed'):
+            from agentogami.hosts.live_fact import live_fact
+            again = (await asyncio.to_thread(live_fact, store, wid, actor, ref, serving=state, served_here=True)).live
+        still = None
+        if status not in ('live', 'stopping') and ref is not None:
+            from agentogami.hosts.live_fact import earlier_live
+            still = await asyncio.to_thread(earlier_live, store, wid, actor, ref, state)
+        # Beside `still_serving` the page says itself which version answers; without it (the same build again) the reason does
+        if about is not None and about.status == 'failed' and about.serving is not None and still is None:
             reason = (reason or '') + (' The previous version is serving again, but its knowledge could not be reloaded, so it may hold some '
                                        'refreshed documents and some earlier ones.' if about.revert == 'mixed'
                                        else ' The previous version keeps serving.')
         local = bool(about and about.receipt and about.receipt.get('provider') == 'offline-smoke')
         snippet = None
-        if public.get('public_key') and public.get('chat_url') and (status == 'live' or refresh is not None):
+        if public.get('public_key') and public.get('chat_url') and (status == 'live' or refresh is not None or still is not None or again):
             base = public['chat_url'].rsplit('/chat', 1)[0]
             # Under a path the widget is told its address (`data-host`, ui/src/chat/widget.tsx); the script's origin alone is the
             # platform's, whose own /widget/ is not this agent's
             host = f' data-host="{base}"' if public.get('public_chat') == 'ready' else ''
             snippet = f'<script src="{base}/widget.js" data-key="{public["public_key"]}"{host} async></script>'
-        still = None
-        if status != 'live' and ref is not None:
-            from agentogami.hosts.live_fact import earlier_live
-            earlier = await asyncio.to_thread(earlier_live, store, wid, actor, ref, state)
-            if earlier is not None:
-                still = VersionView(name=earlier.name, version=earlier.version, spec_hash=earlier.spec_hash)
+        numbers = await asyncio.to_thread(store.status, wid) if still is not None or shown is not None else {}
         pending = status == 'live' and await self._model_change_pending(wid, state)
         stopped_at = (await asyncio.to_thread(self._stamp, store, wid, desired[1])
                       if status == 'stopped' and desired is not None and desired[0] == 'stop' else None)
-        return LiveView(still_serving=still, configured=True, stopped_at=stopped_at, status=status, step=step, reason=reason, deployer_running=alive,
+        return LiveView(still_serving=_version_view(numbers, still),
+            documents_mixed=still is not None and status == 'failed' and about is not None and about.revert == 'mixed',
+            replacing=status == 'starting' and about is not None and about.replacing, again=again, configured=True, stopped_at=stopped_at, status=status, step=step, reason=reason, deployer_running=alive,
             model_change_pending=pending,
-            version=None if shown is None else VersionView(name=shown.name, version=shown.version, spec_hash=shown.spec_hash),
+            version=_version_view(numbers, shown),
             current=shown is not None and shown == ref, **{key: value for key, value in public.items() if value is not None},
             snippet=snippet, local=local,
             knowledge_chunks=None if about is None or about.knowledge is None else about.knowledge.chunks,

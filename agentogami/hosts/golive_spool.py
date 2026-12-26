@@ -248,12 +248,28 @@ class ServeState(_Doc):
     # A neutral code for a failure the client is told about in its own words (Studio words it by code): `capacity`, the server has no
     # room for another live agent right now (its operator reads the reason in the deployer's log). None for every other failure.
     reason_code: Literal['capacity'] | None = None
+    # The `provider` of the receipt of the version now serving, kept in the agent's record: a state about a newer version carries no
+    # receipt of the one that answers. None: an agent served by an earlier deployer.
+    serving_provider: Annotated[str, StringConstraints(max_length=200)] | None = None
+    # While a newer version starts: it takes the place of the one in `serving`, which does not answer meanwhile (the server has no room
+    # for two, or two cannot run together). False: the version in `serving` goes on answering.
+    replacing: bool = False
     updated_at: Annotated[str, StringConstraints(max_length=64)]
 
     model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True)
 
+    @property
+    def answers(self) -> bool:
+        """Whether an agent answers now. `status` is about the newest request: while a newer version starts, and after it failed, the
+        version in `serving` goes on answering."""
+        return self.kind == 'serve' and (self.status == 'live' or (self.serving is not None and not self.replacing))
+
     def dump(self) -> dict:
         found = self.model_dump(mode='json', by_alias=True)
+        if found.get('serving_provider') is None:
+            found.pop('serving_provider', None)     # The rule of `revert` below
+        if not found.get('replacing'):
+            found.pop('replacing', None)            # The same rule
         if found.get('revert') is None:
             # an app older than `revert` forbids unknown fields and would read no state at all (every agent refused during a deploy): the key
             # is written only when the deployer has something to say, which only a failed serve does
@@ -291,6 +307,12 @@ def erase_answer_name(request_id: str, by: str) -> str:
     if not ERASE.fullmatch(request_id) or by not in ERASERS:
         raise ValueError('not an erase request or not an eraser')
     return f'{request_id}.{by}.json'
+
+
+def failure_name(request_id: str) -> str:
+    """The file in `requests/done/` that keeps why one request did not go through. The state is about the newest request only, so an
+    earlier failure would otherwise be forgotten with the next click."""
+    return f'{request_id}.failed'
 
 
 def files_of(folder: Path, prefix: str, workspace_id: str) -> list[Path]:

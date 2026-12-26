@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Copy, ExternalLink, GitCompareArrows, Rocket } from 'lucide-react';
 import { testOf } from '../../api/designerFlowClient';
-import type { LiveView } from '../../api/goLiveClient';
+import { answeringVersion, versionNumber, type LiveView } from '../../api/goLiveClient';
 import { readImprovementHistory } from '../../api/improvementClient';
 import { CraneMark } from '@agentogami/brand';
 import { useAuth } from '../../hooks/useAuth';
@@ -14,6 +14,7 @@ import { useHostText, useNumber } from '../hostPhrases';
 import { liveRefusal, LiveRefusalNote, routeLine, routeRefusedStart } from '../LivePanel';
 import { keptNote } from '../liveErrorLine';
 import { LiveReason } from '../LiveReason';
+import { SwitchNote, switchingTo } from '../SwitchNote';
 import { PublicLinkSwitch, TeamChatAccess } from '../LiveAccess';
 import { useDesignerWorking } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
@@ -64,7 +65,7 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
   // one that has not started yet, and the first read would count as "just went live" on every load.
   const [revealed, setRevealed] = useState(false);
   const wasGoing = useRef(false);
-  const liveNow = serving && live.data?.current === true;
+  const liveNow = serving && live.data?.status === 'live' && live.data.current === true;
   const liveRead = live.data !== undefined;
   useEffect(() => {
     if (card?.deliver.clicked && liveRead && !liveNow) wasGoing.current = true;
@@ -74,8 +75,8 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
 
   if (!card || !spec) return null;
   const n = build.number;
-  const servedNumber = Number(live.data?.version?.version.match(/^v?(\d+)$/)?.[1] ?? NaN);
-  const base = improved && Number.isFinite(servedNumber) ? servedNumber : null;
+  const servedNumber = versionNumber(answeringVersion(live.data));
+  const base = improved ? servedNumber : null;
 
   function keep(value: boolean) {
     setKept(value);
@@ -115,7 +116,7 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
     if (liveNow) return <section className="talk-card talk-card--done" aria-label="Go live" data-state="live" data-reveal={revealed || undefined}
       data-card={needsRestart ? 'golive' : undefined}>
       <p className="talk-card-line"><span className="take-flight"><span className="live-dot" aria-hidden="true" />
-        {revealed && <TakeFlight />}</span><strong>{version('card.golive.liveN', 'card.golive.liveBare', n)}</strong>
+        {revealed && <TakeFlight />}</span><strong>{version('card.golive.liveN', 'card.golive.liveBare', servedNumber ?? n)}</strong>
         {live.data?.chat_url && <><a href={live.data.chat_url} target="_blank" rel="noopener noreferrer" className="talk-card-link">{t('card.golive.chatPage')}
           <ExternalLink aria-hidden="true" strokeWidth={1.75} /></a>
           <Button variant="quiet" onClick={() => { void navigator.clipboard?.writeText(live.data!.chat_url!).then(() => setCopied(true), () => undefined); }}>
@@ -138,6 +139,10 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
     const coded = liveRefusal(view);     // a plan or capacity refusal: worded by its code, with its next step
     const refusedStart = view ? routeRefusedStart(view) || (view.status === 'failed' && coded !== null) : false;
     const failed = view?.status === 'failed' && !refusedStart;
+    // another version answers: this one did not go live, whatever the reason was
+    const kept = view?.status === 'failed' && Boolean(view.still_serving || view.again);
+    // the live version itself, started again: never "going live", it is live
+    const refresh = Boolean(view?.refresh);
     const startable = Boolean(view?.can_start && (view.status === 'failed' || view.status === 'stopped'));
     // stopped after it went live (the owner's Stop): one sentence and Start again, never "going live" with a "Stopped" tag
     const stopped = view?.status === 'stopped' && !refusedStart;
@@ -153,16 +158,19 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
     </section>;
     return <section className="talk-card" aria-label="Go live" data-state={view?.status ?? 'requested'} data-card={startable ? 'golive' : undefined}>
       <header><IconTile icon={Rocket} /><div><h3>{view?.status === 'stopping' ? version('card.golive.stoppingN', 'strip.stopping', n)
+        : view?.again ? t(kept ? refresh ? 'strip.refreshFailed' : 'strip.restartFailed' : refresh ? 'strip.refreshing' : 'strip.restarting')
+        : kept ? version('strip.switchFailedN', 'strip.switchFailed', switchingTo(view!, n))
         : version('card.golive.goingN', 'card.golive.goingBare', n)}</h3>
-        <p role="status" className="talk-card-meta"><Badge mark tone={refusedStart ? 'warning' : failed ? 'danger' : 'neutral'}>
+        {kept ? <SwitchNote view={view} built={n} className="talk-card-meta" /> : <p role="status" className="talk-card-meta"><Badge mark tone={refusedStart ? 'warning' : failed ? 'danger' : 'neutral'}>
           {refusedStart ? t('live.status.refused') : view ? t(`live.status.${view.status}` as MessageKey) : t('review.goLiveRequested')}</Badge>
-          {view?.step && view.status === 'starting' ? <> <span dir="auto" className="bidi-auto">{view.step}</span></> : null}</p></div></header>
+          {view?.step && view.status === 'starting' ? <> <span dir="auto" className="bidi-auto">{view.step}</span></> : null}</p>}</div></header>
+      {!kept && <SwitchNote view={view} built={n} className="talk-card-meta" />}
       {view && (view.status === 'starting' || view.status === 'waiting') && <p className="talk-card-meta">{t('card.golive.usually')}</p>}
       {coded && view ? <LiveRefusalNote workspaceId={workspaceId} view={view} />
         : refusedStart ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
         : view?.reason && <LiveReason view={view} role={failed ? 'alert' : undefined} />}
       {startable && view && (slot.full ? <LiveSlotNote slot={slot} />
-        : <div className="talk-card-actions"><Button variant={primary} disabled={busy} onClick={() => void action.restart(view)}>{t('live.start')}</Button></div>)}
+        : <div className="talk-card-actions"><Button variant={primary} disabled={busy} onClick={() => void action.restart(view)}>{t(kept ? 'card.golive.retry' : 'live.start')}</Button></div>)}
       {askUntested}
       {errorLine}
     </section>;

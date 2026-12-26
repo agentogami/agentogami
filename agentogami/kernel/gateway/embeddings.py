@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from contextlib import contextmanager
 from contextvars import ContextVar
 from types import SimpleNamespace
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import uuid4
 
 import httpx
@@ -39,7 +39,12 @@ from agentogami.kernel.state import SqlUnitOfWorkFactory
 
 
 class EmbeddingRefused(RuntimeError):
-    """Bounded error: provider bodies, input text and credentials stay private."""
+    """Bounded error: provider bodies, input text and credentials stay private. `code` says whose it is, where that is known: `route`
+    (the provider account refused, or could not be reached) or `budget` (the agent's own spending limit)."""
+
+    def __init__(self, message: str, *, code: Literal["route", "budget"] | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -464,7 +469,7 @@ class OperatorEmbedder:
                 try:
                     attempt_id = await self._ledger.admit(bound, model=self._model_name)
                 except LimitReached as stop:
-                    raise EmbeddingRefused(f"the budget refuses the embedding request ({stop.reason.value})") from None
+                    raise EmbeddingRefused(f"the budget refuses the embedding request ({stop.reason.value})", code="budget") from None
                 gclient = _gemini_client(self._api_key, self._base_url, self._http_client)
                 try:
                     response = await gclient.aio.models.embed_content(
@@ -488,7 +493,7 @@ class OperatorEmbedder:
                 break
             wait = None if not isinstance(typed, Transient) else _retry_wait(typed, tries, self._waited_s, _INGEST_RETRIES)
             if wait is None:
-                raise EmbeddingRefused(failure) from None
+                raise EmbeddingRefused(failure, code="route") from None
             self._waited_s += wait
             await _sleep(wait)
         raw_embeddings = response.embeddings or []
@@ -513,7 +518,7 @@ class OperatorEmbedder:
                 try:
                     attempt_id = await self._ledger.admit(bound, model=self._model_name)
                 except LimitReached as stop:
-                    raise EmbeddingRefused(f"the budget refuses the embedding request ({stop.reason.value})") from None
+                    raise EmbeddingRefused(f"the budget refuses the embedding request ({stop.reason.value})", code="budget") from None
                 try:
                     response = await self._client.embeddings.create(
                         model=self._model_name, input=list(texts), encoding_format="float",
@@ -528,12 +533,12 @@ class OperatorEmbedder:
                                else "the embedding route could not be reached")
                     typed = classify(error, self._model_name)
                 except APIError:
-                    raise EmbeddingRefused("the embedding route could not be reached") from None
+                    raise EmbeddingRefused("the embedding route could not be reached", code="route") from None
             if failure is None:
                 break
             wait = None if not isinstance(typed, Transient) else _retry_wait(typed, tries, self._waited_s, _INGEST_RETRIES)
             if wait is None:
-                raise EmbeddingRefused(failure) from None
+                raise EmbeddingRefused(failure, code="route") from None
             self._waited_s += wait
             await _sleep(wait)
         tokens, total = getattr(response.usage, "prompt_tokens", None), getattr(response.usage, "total_tokens", None)

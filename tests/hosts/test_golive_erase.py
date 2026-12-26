@@ -43,9 +43,12 @@ def test_the_deployer_takes_the_agent_down_with_its_volumes_and_removes_everythi
     deployer.tick()
     assert state(deployer).status == 'stopped' and (deployer.config.home / WID).is_dir(), "a stop keeps the agent's data"
     spool = deployer.config.spool
+    failed = spool / 'requests' / 'done' / f'{mine}.failed'      # why a request did not go through is kept beside it, and goes with it
+    failed.write_text('{}')
     rid = erase_request(spool)
     calls = len(deployer.docker.calls)
     assert rid in deployer.tick()
+    assert not failed.exists()
 
     down = [call for call in deployer.docker.calls[calls:] if call[:1] == ['compose']]
     assert down and all(call[1:3] == ['-p', f'aklive-{WID}'] and call[5:] == ['down', '-v', '--remove-orphans'] for call in down)

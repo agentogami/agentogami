@@ -433,8 +433,8 @@ _LIVE_NOW = {'live': 'is live', 'local': 'runs as a local test only', 'starting'
              'requested': 'is not live', 'failed': 'is not live', 'none': 'is not live', 'stopped': 'is stopped',
              'stop_failed': 'could not be stopped by the platform'}
 _LIVE_CHANGE = {'go_live': 'pressed Go live for {}', 'switch': 'switched to {}', 'stop': 'pressed Stop for {}', 'start': 'pressed Start again for {}',
-                'restore': 'went back to {}'}
-_LIVE_CLICK = {'go_live': 'Go live', 'switch': 'switch of version', 'stop': 'Stop', 'start': 'Start again', 'restore': 'going back'}
+                'refresh': 'pressed Refresh for {}', 'restore': 'went back to {}'}
+_LIVE_CLICK = {'go_live': 'Go live', 'switch': 'switch of version', 'stop': 'Stop', 'start': 'Start again', 'refresh': 'Refresh', 'restore': 'going back'}
 
 
 def live_changes_fact(found, *, refused=False) -> str:

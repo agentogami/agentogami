@@ -145,6 +145,37 @@ for (const [failure, sentence] of [['unavailable', 'This assistant cannot answer
   });
 }
 
+for (const [name, broken] of [['a server error', 502], ['no connection', 0]] as const) {
+  test(`an answer whose stream was cut while the agent was being replaced is read again and shown (${name})`, async ({ page }) => {
+    await serve(page, PLATFORM, `/agents/${SLUG}/`);
+    let reads = 0;
+    await page.route('**/widget/v1/runs/run_fixture/events', route => route.fulfill({ status: 502, body: '' }));
+    await page.route('**/widget/v1/runs/run_fixture', route => {
+      reads += 1;
+      if (reads > 2) return route.fallback();
+      return broken ? route.fulfill({ status: broken, body: '' }) : route.abort('connectionrefused');
+    });
+    await page.goto(`${PLATFORM}/agents/${SLUG}/chat`);
+    await page.getByRole('textbox').fill('Do you bake on Sundays?');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByRole('log')).toContainText('Fresh bread every morning.', { timeout: 15_000 });
+    await expect(page.locator('body')).not.toContainText('cannot answer right now');
+    expect(reads).toBe(3);
+  });
+}
+
+test('an answer the agent refuses to give out is not asked for again and again', async ({ page }) => {
+  await serve(page, PLATFORM, `/agents/${SLUG}/`);
+  let reads = 0;
+  await page.route('**/widget/v1/runs/run_fixture/events', route => route.fulfill({ status: 404, body: '' }));
+  await page.route('**/widget/v1/runs/run_fixture', route => { reads += 1; return route.fulfill({ status: 404, body: '' }); });
+  await page.goto(`${PLATFORM}/agents/${SLUG}/chat`);
+  await page.getByRole('textbox').fill('Do you bake on Sundays?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByRole('log')).toContainText('That did not work', { timeout: 15_000 });
+  expect(reads).toBe(1);
+});
+
 for (const title of ['Bakery Customer Assistant', 'Bakery Customer Assistant for the Old Town and the Riverside Market Stalls on Weekends']) {
   test(`on a phone the chat page's header keeps the agent's name to one or two lines once a conversation started (${title.length} letters)`, async ({ page }) => {
     // QA walk 2026-12-14: beside "New conversation" the name wrapped to three lines at 390 px

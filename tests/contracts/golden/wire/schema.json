@@ -6213,6 +6213,22 @@
       "additionalProperties": false,
       "description": "The live view's facts: what the server does with the agent (a stand-in model gateway is a test, not live), whether it serves the\ncommitted build, the version it is about, whether the person can start it, and an earlier version it still serves.",
       "properties": {
+        "again": {
+          "anyOf": [
+            {
+              "enum": [
+                "refresh",
+                "start"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Again"
+        },
         "can_start": {
           "default": false,
           "title": "Can Start",
@@ -6233,6 +6249,11 @@
         "current": {
           "default": false,
           "title": "Current",
+          "type": "boolean"
+        },
+        "earlier_answers": {
+          "default": false,
+          "title": "Earlier Answers",
           "type": "boolean"
         },
         "status": {

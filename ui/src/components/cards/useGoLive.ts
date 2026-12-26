@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiFixError, getApiAuthRevision, subscribe } from '../../api/client';
 import { readAgain } from '../../api/readAgain';
 import { clickDeliver, decideSpec, readReview, type ReviewCard } from '../../api/designerFlowClient';
-import { startLive, type LiveView } from '../../api/goLiveClient';
+import { answeringVersion, startLive, type LiveView } from '../../api/goLiveClient';
 import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
 import { useAfterBuildDecision } from '../../hooks/afterBuildDecision';
 import { useText } from '../../i18n';
@@ -43,9 +43,9 @@ export function useGoLive(workspaceId: string, { follow = false, enabled = true 
   const card = review.data;
   const spec = card?.spec ?? null;
   const live = useLiveView(workspaceId, spec !== null);
-  const serving = live.data?.status === 'live' && !live.data.local;
+  const serving = live.data?.status === 'live' ? !live.data.local : answeringVersion(live.data) !== null;
   /** A newer version than the live one, ready for its click. */
-  const improved = Boolean(card && spec && serving && live.data?.current === false && !card.deliver.clicked && (card.deliver.available || card.can_approve));
+  const improved = Boolean(card && spec && serving && !(live.data?.status === 'live' && live.data.current) && !card.deliver.clicked && (card.deliver.available || card.can_approve));
   // a customer agent whose link the person has not switched yet: going live turns the link on, and the click is the consent to the sentence shown
   const linkNotice = !improved && live.data?.configured && live.data.audience !== 'internal' ? live.data.public_link_notice ?? null : null;
   const [busy, setBusy] = useState(false);

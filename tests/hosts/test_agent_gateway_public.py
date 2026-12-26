@@ -717,6 +717,7 @@ def test_round2_c_an_ipv6_visitor_is_one_bucket_per_48_and_a_full_table_lets_vis
     ("live, an empty provider", 404), ("live, no provider", 404), ("live, a local provider", 404), ("live, a real provider", 200),
     ("starting, no receipt seen", 503), ("failed, no receipt seen", 503), ("starting, the served version's real receipt seen", 200),
     ("starting, the served version's stand-in receipt seen", 404), ("starting, ANOTHER version's real receipt seen", 503),
+    ("failed, the state names a real provider", 200), ("failed, the state names a local provider", 404), ("failed, the state names an empty provider", 404),
 ])
 def test_round2_d_a_stand_in_is_never_published_and_an_unproven_one_is_unavailable(state_db, tmp_path, case, expected):
     from developer_harness import SPEC
@@ -732,6 +733,9 @@ def test_round2_d_a_stand_in_is_never_published_and_an_unproven_one_is_unavailab
     async def body(gw):
         if case.startswith("live"):
             write_state(gw.spool, live.model_copy(update={"receipt": receipt[case.split(", ")[1].removeprefix("an ").removeprefix("a ")]}))
+        elif "the state names" in case:       # the platform restarted since: it has seen no receipt
+            name = {"real": "openrouter", "local": "offline-smoke", "empty": ""}[case.split()[-2]]
+            write_state(gw.spool, starting("failed").model_copy(update={"serving_provider": name}))
         elif "seen" in case and "no receipt" not in case:
             seen = live.model_copy(update={"receipt": {"provider": "offline-smoke" if "stand-in" in case else "openrouter"}})
             if "ANOTHER" in case:

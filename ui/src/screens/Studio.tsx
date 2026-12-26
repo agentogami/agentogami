@@ -232,7 +232,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // A turn asked in another tab of this browser is told by that tab. One asked on another device is in `/next`, which is read when the person
   // comes back to the page: a turn it names that the conversation read here does not know has the conversation read again, once.
   useEffect(() => onTurnElsewhere(workspaceId, () => void readAgain(cache, ['designer-history', authRevision, workspaceId])), [cache, authRevision, workspaceId]);
-  const latestThere = useAgentNext(workspaceId).data?.run?.run_id ?? '';
+  const next = useAgentNext(workspaceId).data;
+  const latestThere = next?.run?.run_id ?? '';
   const askedFor = useRef('');
   useEffect(() => {
     if (!latestThere || !history.data || latestThere === newest || askedFor.current === latestThere || hadOnScreen.current.has(latestThere)) return;
@@ -249,7 +250,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const startAt = useAttemptStore(state => state.answered[workspaceId]);
   const stopAt = useAttemptStore(state => state.stopping[workspaceId]);
   const recordMoment = blueprint.data ? `${blueprint.data.steps.filter(step => step.key === 'test' || step.key === 'live')
-    .map(step => `${step.key}:${step.state}`).join(',')}|${[deliveredAt, startAt, stopAt].map(at => Number.isFinite(at) ? at : '').join('|')}` : null;
+    .map(step => `${step.key}:${step.state}`).join(',')}|${[deliveredAt, startAt, stopAt].map(at => Number.isFinite(at) ? at : '').join('|')}|${next?.live?.status === 'failed'}` : null;   // and one of them that did not go through has its own line
   const seenMoment = useRef(recordMoment);
   useEffect(() => {
     if (recordMoment === null || seenMoment.current === recordMoment) return;

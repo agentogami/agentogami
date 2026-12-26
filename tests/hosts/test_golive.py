@@ -363,7 +363,7 @@ def test_a_failed_go_live_says_why_and_that_the_previous_version_keeps_serving(t
     run(golive.after_deliver(alice, wid))
     serve_with_deployer(tmp_path, docker=NthDocker({('knowledge', 1): 1}))     # the new load fails once; the previous version's reload works
     failed = run(golive.view(alice, wid))
-    assert failed.status == 'failed' and 'knowledge could not be loaded' in failed.reason
+    assert failed.status == 'failed' and 'documents could not be read' in failed.reason
     assert failed.reason.endswith('The previous version keeps serving.') and failed.can_start
     assert receipt_state(store, wid, alice, SPEC2) is None
     state = ServeState.model_validate(json.loads((tmp_path / 'spool' / 'state' / f'{wid}.json').read_text()))

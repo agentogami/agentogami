@@ -257,9 +257,9 @@ class LiveItems:
     async def read(self, principal: Principal, workspace_id: str, op: str, *, session_id: str | None = None,
                    query: ReadQuery | None = None, run_id: str | None = None):
         """(the workspace's live state, a state to tell the person, the deployer's answer): the second is None when there is an
-        answer. Only a workspace whose Go live state is `live` is asked about at all."""
+        answer. Only a workspace whose agent answers is asked about at all."""
         state = await asyncio.to_thread(self.golive.state_of, workspace_id)
-        if state is None or state.kind != "serve" or state.status != "live":
+        if state is None or not state.answers:
             return None, UNAVAILABLE["not_live"], None
         try:
             request = ReadRequest(request_id=read_request_id(), client_id=principal.client_id, workspace_id=workspace_id, op=op,
