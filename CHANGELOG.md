@@ -8,6 +8,9 @@ The date records this development entry, not a publication date.
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
 - Fix: the self-test's database runs saved queries with the ordinary date and month functions (a sum per month, the last 30 days). It had
   refused them as SQL it cannot run. The list stays closed: only built-in functions that compute from their arguments.
+- Fix: a model provider that asks for a long wait, or that does not start to answer, no longer holds up a conversation while the next
+  model of the agent's chain is ready: the next one is asked at once. A visitor had waited two and three minutes for the first provider
+  while the second was healthy. With no other model to ask, the wait is taken as before.
 - Fix: the build card says how many tries of a saved query returned rows. It had shown only the last try, so a query that works read
   "tried: 0 rows" when the Brain had also tried a value with nothing to find.
 - Fix: a lookup that fails in a self-test says why, in the report, to the checker and to the Brain: the test data holds no such table or
