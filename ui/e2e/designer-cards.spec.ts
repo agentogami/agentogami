@@ -713,6 +713,32 @@ test('P78 review card: the setting column is at least as wide as its longest wor
   }
 });
 
+// A toggle that widens its own column can end its own reason: the wider column needs no Show more, the column narrows, the button
+// is back, and the table flickers for ever. Whether it does depends on the fonts, so what is checked is the cause.
+test('P78 review card: the Show more toggle takes no part in how wide the columns are', async ({ page }) => {
+  await host(page, card({ evidence: p78Evidence }));
+  await page.goto('/e2e/designer-cards.html?card=review');
+  await openTechnical(page);
+  const region = page.getByRole('region', { name: 'Review your agent' });
+  await expect(region.locator('table tbody tr')).toHaveCount(3);
+  for (const width of [900, 800, 700, 640]) {
+    const columns = await region.evaluate(async (el, maxWidth) => {
+      const painted = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const read = () => [...el.querySelectorAll('table tbody tr:first-child td')].map(cell => Math.round(cell.getBoundingClientRect().width));
+      (el as HTMLElement).style.maxWidth = `${maxWidth}px`;
+      await painted();
+      const toggles = [...el.querySelectorAll<HTMLElement>('.spec-clamp-toggle')];
+      const drawn = read();
+      toggles.forEach(toggle => { toggle.style.display = 'none'; });
+      const without = read();
+      toggles.forEach(toggle => { toggle.style.display = ''; });
+      return { toggles: toggles.length, drawn, without };
+    }, width);
+    expect(columns.toggles, `a toggle is drawn at ${width}`).toBeGreaterThan(0);
+    expect(columns.drawn, `the columns at ${width} are the same with and without it`).toEqual(columns.without);
+  }
+});
+
 test('P78 review card: a value longer than four lines is clamped with Show more and Show less, which work from the keyboard', async ({ page }) => {
   await host(page, card({ evidence: p78Evidence }));
   await page.goto('/e2e/designer-cards.html?card=review');
