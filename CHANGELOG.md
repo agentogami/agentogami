@@ -6,6 +6,9 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: a client's sentence whose test question leaves with a build card gets a new question in the self-test of that build. The sentence
+  counted as tested for good, so nothing tested it any more. It is read once more, unless another question tests it or the client took
+  its question out by hand.
 - Fix: where the Brain is told only part of its agent's history of going live, it is also told where the client sees all of it: the Talk to
   Brain conversation shows a line for every change. The Brain had sent a client to a page that holds none of them.
 - Fix: the Brain is told whether the changes it reads about its agent (Go live, Stop, Start again) are all there were. With more, the

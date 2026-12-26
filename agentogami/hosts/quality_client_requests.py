@@ -82,10 +82,27 @@ def unanswerable_quotes(events, taken_out=frozenset()) -> list[str]:
     record tests, that the writer has read again (`again`), or whose question the client took out on its own card (`taken_out`, ids)."""
     recorded = [case for payload in events for case in payload.get('cases') or () if case.get('quote')]
     settled = {case['quote'] for case in recorded if writer.case_blank(case) is None}
-    settled |= {quote for payload in events if 'cases' in payload and writer.DROPPED_MANY not in (payload.get('dropped') or ())
-                for quote in payload.get('again') or ()}   # one that found no room still has no test
+    settled |= _read_again(events)
     return list(dict.fromkeys(case['quote'] for case in recorded if writer.case_blank(case) and case['quote'] not in settled
                               and digest(case) not in taken_out))
+
+
+def retired_quotes(events, messages, retired, taken_out=frozenset()) -> list[str]:
+    """The client's sentences whose every question a build's card retired (`retired`: ids of recorded cases no longer in force), oldest
+    first: nothing tests them any more, so the writer reads each once more. Not one that another question of its sentence still tests, that
+    the writer has read again (`again`), or a question of which the client took out on its own card (`taken_out`, ids)."""
+    recorded = [(case['quote'], digest(case), writer.case_blank(case)) for payload in events for case in payload.get('cases') or ()
+                if case.get('quote')]
+    settled = {quote for quote, case_id, blank in recorded if case_id in taken_out or not blank and case_id not in retired}
+    settled |= _read_again(events)
+    return list(dict.fromkeys(quote for quote, case_id, _ in recorded if case_id in retired and not any(
+        quote == other or writer.same_sentence(messages, quote, other) for other in settled)))
+
+
+def _read_again(events) -> set[str]:
+    """The quotes the writer has read once more; one that found no room still has no test."""
+    return {quote for payload in events if 'cases' in payload and writer.DROPPED_MANY not in (payload.get('dropped') or ())
+            for quote in payload.get('again') or ()}
 
 
 def messages_read(events) -> int | None:
@@ -281,10 +298,17 @@ class ClientRequestWriter:
                 return None   # nothing new from the client since the last request: the cases it has stay
             read = 0
         new = messages[read:]   # Only the messages new since the writer last read the client's words
-        # A sentence whose question left a blank is read once more (`unanswerable_quotes`), after the new words and with cases of its
-        # own in the request, so what the client says now never loses its question to what they said before
-        again = unanswerable_quotes(events)
-        again = again and unanswerable_quotes(events, await self.taken_out(principal, workspace_id))
+        # A sentence whose question left a blank (`unanswerable_quotes`) or was retired by a build's card (`retired_quotes`) is read once
+        # more, after the new words and with cases of its own in the request, so what the client says now never loses its question to what
+        # they said before
+        recorded = [case for payload in events for case in payload.get('cases') or ()]
+        answerable = [case for case in recorded if writer.case_blank(case) is None]
+        live = await self.live(principal, workspace_id, answerable)
+        retired = {digest(case) for case in answerable} - {digest(case) for case in live}
+        again = unanswerable_quotes(events) + retired_quotes(events, messages, retired)
+        if again:
+            taken_out = await self.taken_out(principal, workspace_id)
+            again = unanswerable_quotes(events, taken_out) + retired_quotes(events, messages, retired, taken_out)
         again = [quote for quote in again if any(writer.says(text, quote) for text in messages[:read])][:writer.WRITER_CASES]
         reread = tuple(dict.fromkeys(text for text in messages[:read] if any(writer.says(text, quote) for quote in again)))
         asked = (*new, *reread)
@@ -292,21 +316,19 @@ class ClientRequestWriter:
         again = [quote for quote in again if any(writer.says(text, quote) for text in reread)]
         if not writer.quotable(asked):   # nothing new the client said could be quoted (a new document alone is not): no request
             return None
-        recorded = [case for payload in events for case in payload.get('cases') or ()]
-        answerable = [case for case in recorded if writer.case_blank(case) is None]
-        room = MAX_LIVE_CASES - len(await self.live(principal, workspace_id, answerable))
+        room = MAX_LIVE_CASES - len(live)
         timeout = min(WRITER_TIMEOUT_S, left - STAGING_MARGIN_S)
         if room <= 0 or timeout <= 0:
             return None
-        covered = [case['quote'] for case in answerable if case.get('quote')]
+        covered = [case['quote'] for case in answerable if case.get('quote') and case['quote'] not in again]
         # The workspace's first request may fill its room; a later one writes a few
         at_most = writer.FIRST_CASES if not recorded else writer.WRITER_CASES + len(again)
         brief = writer.brief_for(asked, documents, covered=covered, at_most=at_most)
         if any(payload.get('words_sha256') == brief.evidence_sha256 and writer.DROPPED_MANY not in (payload.get('dropped') or ())
-               for payload in events[-1:]):
+               and (payload.get('again') or []) == again for payload in events[-1:]):
             # The same unread words and documents as the last request are not asked again until the client says or gives
             # something new (the released rule's bound on a writer that misquotes every time); room the client freed since a
-            # request that ran out of it is something new
+            # request that ran out of it is something new, and so is a sentence to read again
             return None
         # Beside their words only values for the questions, so none is left blank; which words are new is decided without them
         examples = await self.example_values(principal, workspace_id)

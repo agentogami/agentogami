@@ -296,3 +296,53 @@ def test_an_old_question_of_the_client_with_a_blank_is_replaced_by_one_with_a_re
             assert (await _cases(kernel, wid, job.claim.request.set_version))[1:] == [asked]
             assert said in briefs[-1] and 'more polite' in briefs[-1], 'the old sentence and the new words, in one request'
     run_async(scenario())
+
+
+@pytest.mark.postgres
+def test_a_sentence_whose_question_the_build_card_retired_gets_a_new_one_in_the_set_of_that_build(brain_api_db, brain_client, tmp_path,
+                                                                                                monkeypatch):
+    """The Brain names a question that says nothing a person could look up; the client approves the card that lists it. On the code before,
+    their sentence counted as tested for good, so nothing tested it any more. The next build reads it no second time."""
+    from agentogami.capabilities.quality.models import digest
+    said, bad, asked = 'Some ask for an item by its short name and get nothing.', 'Can you find the item by its short name?', 'Do you have the TB two-oh-four?'
+    replies, briefs = [[{'for': 'assistant', 'quote': said, 'question': bad, 'criteria': []}],
+                       [{'for': 'assistant', 'quote': said, 'question': asked, 'criteria': []}]], []
+
+    async def ask(self, deps, child, model):
+        briefs.append(json.loads(child.brief.payload.split('\n')[1]))
+        return json.dumps({'cases': replies.pop(0) if replies else []})
+    monkeypatch.setattr(quality_critic_run.QualityCriticRunner, '_ask', ask)
+    settings, client, products, wid, shared, _ = _default_card(brain_api_db, tmp_path, brain_client)
+    script = _script(products, wid, shared, settings)[:-2]
+
+    async def publish(_):
+        async with shared['kernel'].host.engine.connect() as conn:
+            row = (await conn.execute(select(drafts).where(drafts.c.draft_key == draft_key(wid, 'set', 'self-test')))).mappings().one()
+        [shared['bad']] = [digest(case) for case in row['payload']['cases'] if case['input'] == bad]
+        return ToolCall('approve_quality_set', {'draft_id': 'self-test', 'expected_revision': 0, 'sha256': row['sha256']})
+    script[[getattr(call, 'name', '') for call in script].index('approve_quality_set')] = publish
+
+    async def retire(request):
+        call = await _changed(products, wid)(request)
+        return ToolCall(call.name, {**call.args, 'retire_tests': [shared['bad']]})
+    source = CensusTransport('anthropic', [Text('Noted.'), *script, retire, Text('Built.'),
+                                           _changed(products, wid, 'Third design.'), Text('Built again.')])
+
+    async def scenario():
+        async with _serve(settings, client, products, source) as (api, kernel):
+            shared['kernel'] = kernel
+            await _say(api, kernel, wid, 'job', said)
+            await _built(api, kernel, wid)
+            await _publish(api, kernel, wid)
+            card, approval_id = await _rebuild(api, kernel, wid, 'Be a little more polite, please.')
+            assert card['retires'] == [{'question': bad, 'quote': said}]
+            await _pass(kernel)
+            [job] = await _jobs(kernel, wid)
+            assert (await _cases(kernel, wid, job.claim.request.set_version))[1:] == [asked]
+            assert job.claim.approval_id == approval_id, 'the approval of that card covers the renewed set'
+            assert said in briefs[-1]['messages'] and briefs[-1]['already_covered'] == []
+            asked_so_far = len(briefs)
+            await _rebuild(api, kernel, wid, 'And a little shorter, please.', key='third')
+            await _pass(kernel)
+            assert all(said not in brief['messages'] for brief in briefs[asked_so_far:]), 'once, not at every build'
+    run_async(scenario())

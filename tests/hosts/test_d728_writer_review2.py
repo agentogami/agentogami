@@ -8,6 +8,7 @@ something new, as the released code did; and each request stays bounded by WRITE
 """
 import json
 
+from agentogami.capabilities.quality.models import digest
 from agentogami.hosts import quality_client_requests as host
 from agentogami.testing.db import run_async
 from tests.hosts.test_d638_client_request_writer import OPENING, QUESTION, SINGLE, Runner, Writer
@@ -76,7 +77,10 @@ def test_h5_requests_left_out_for_room_are_written_once_room_is_freed():
     assert quotes(ledger)[-1:] == [asked[0]]
     runner = Runner([reply(*map(item, asked))])
     retired = tuple(case['input'] for case in first['cases'][:3])
-    run_async(Writer(ledger, runner, task='task-3', messages=(OPENING, SINGLE, three), retired=retired).ensure('owner', 'ws'))
+    third = Writer(ledger, runner, task='task-3', messages=(OPENING, SINGLE, three), retired=retired)
+    third.gone = frozenset(digest(case) for event in ledger.events for case in event['payload'].get('cases') or ()
+                           if case['input'] in retired)   # taken out on the client's own card, which asks for no new question
+    run_async(third.ensure('owner', 'ws'))
     assert sent(runner) == [three] and set(asked) <= set(quotes(ledger))
 
 

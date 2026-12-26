@@ -219,6 +219,55 @@ def test_attack_a_question_the_client_took_out_is_not_written_again_for_its_blan
     assert run_async(rebuilt.ensure('owner', 'ws')) is None and silent.briefs == []
 
 
+OTHER = 'And do we ever need it in Spanish as well?'
+
+
+def _retired(ledger, *questions, **more):
+    """The writer at the next build, after the client's build card retired `questions`."""
+    rebuilt = Writer(ledger, more.pop('runner', None) or Runner([case_reply(question=OTHER)]), task='task-2', retired=questions, **more)
+    return rebuilt
+
+
+def test_a_sentence_whose_only_question_a_build_card_retired_is_read_once_more():
+    ledger = Ledger()
+    run_async(Writer(ledger, Runner([case_reply()])).ensure('owner', 'ws'))
+    rebuilt = _retired(ledger, QUESTION)
+    payload = run_async(rebuilt.ensure('owner', 'ws'))
+    sent = json.loads(rebuilt.runner_used.briefs[0].payload.split('\n')[1])
+    assert sent['messages'] == [SINGLE] and sent['already_covered'] == []
+    assert [case['input'] for case in payload['cases']] == [OTHER] and payload['again'] == [SINGLE] and payload['messages_read'] == 2
+    silent = Runner([])
+    assert run_async(Writer(ledger, silent, task='task-3', retired=(QUESTION, OTHER)).ensure('owner', 'ws')) is None
+    assert silent.briefs == [], 'once: also when the new question is retired in its turn, or the writer wrote none'
+
+
+def test_a_client_of_one_message_gets_the_new_question_too():
+    """The words are those of the last request, which alone is no reason to ask again."""
+    ledger = Ledger()
+    run_async(Writer(ledger, Runner([case_reply()]), messages=(SINGLE,)).ensure('owner', 'ws'))
+    payload = run_async(_retired(ledger, QUESTION, messages=(SINGLE,)).ensure('owner', 'ws'))
+    assert [case['input'] for case in payload['cases']] == [OTHER]
+
+
+def test_attack_a_sentence_that_still_has_a_live_question_is_not_written_again():
+    """The opening's one sentence names three jobs; the question of one is retired, that of another stands."""
+    ledger, silent = Ledger(), Runner([])
+    first, second = 'writes a personal first email for each person', 'sorts the replies into interested, objection and unsubscribe'
+    reply = json.loads(case_reply(first, QUESTION))['cases'] + json.loads(case_reply(second, 'Sort this reply: "Not now, thanks."'))['cases']
+    run_async(Writer(ledger, Runner([json.dumps({'cases': reply})])).ensure('owner', 'ws'))
+    assert len(ledger.events[0]['payload']['cases']) == 2
+    assert run_async(_retired(ledger, QUESTION, runner=silent).ensure('owner', 'ws')) is None and silent.briefs == []
+
+
+def test_attack_a_question_the_client_took_out_by_hand_is_not_written_again():
+    from agentogami.capabilities.quality.models import digest
+    ledger, silent = Ledger(), Runner([])
+    run_async(Writer(ledger, Runner([case_reply()])).ensure('owner', 'ws'))
+    rebuilt = _retired(ledger, QUESTION, runner=silent)
+    rebuilt.gone = frozenset(digest(case) for case in ledger.events[0]['payload']['cases'])
+    assert run_async(rebuilt.ensure('owner', 'ws')) is None and silent.briefs == []
+
+
 def test_the_writer_is_told_that_an_answer_the_client_calls_wrong_is_the_assistants_even_when_they_ask_for_a_repair():
     """"Customers are told there is 1 in stock, we have hundreds; please make it right" was read as a request to the builder alone."""
     assert 'an answer of the assistant they call wrong, also when they ask the builder to repair it' in writer.DESIGNER_RULE

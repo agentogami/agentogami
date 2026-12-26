@@ -187,6 +187,11 @@ def says(message, quote) -> bool:
     return any(quote in _flat(sentence) for sentence in _SENTENCES.split(str(message or '')))
 
 
+def same_sentence(messages, quote, other) -> bool:
+    """Whether one sentence of `messages` holds both quotes."""
+    return any(quote in part and other in part for text in messages for part in map(_flat, _SENTENCES.split(str(text or ''))))
+
+
 def quotable(messages, documents=()) -> bool:
     """Whether the client's messages hold any sentence a quote could come from (at least QUOTE_WORDS words): without one no case
     the writer returns can be kept, so no request is made. a document is the client's material, never a quoted request."""
