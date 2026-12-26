@@ -8,11 +8,13 @@ word of the Brain, and no event written past the host's route, makes a change in
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from pydantic_ai.messages import ModelRequest, UserPromptPart
 from test_brain_phases import full
 
 from agentogami.hosts.golive import StartBody, StopBody
 from agentogami.hosts.live_changes import LIVE_CHANGES_SHOWN, live_changes
 from agentogami.hosts.spec_approval import DELIVER_SUBJECT, SERVING_SUBJECT, record_spec_decision
+from agentogami.hosts.workspace_transcripts import _wire_transcript, ledger_records
 from brain.phases import evaluate, live_changes_fact, render_facts_block, render_phase_block
 from tests.hosts.test_golive import click, golive_of, owned, run, serve_with_deployer  # noqa: F401
 from tests.hosts.test_golive_deployer import SPEC, SPEC2, Docker, NthDocker
@@ -109,7 +111,20 @@ def test_a_longer_history_says_how_many_changes_there_were_and_where_the_unliste
     assert said(live, owned) == (
         f'{SAYS}v1 is stopped. 6 changes in all. First: {WENT}. Next, not listed here: 1 Stop, 1 Start again. Newest 3: the client pressed Stop for v1 at '
         '2026-03-04 09:05; the client pressed Start again for v1 at 2026-03-04 10:51 (live from 2026-03-04 10:52); the client pressed Stop '
-        'for v1 at 2026-03-04 10:53.')
+        'for v1 at 2026-03-04 10:53. The client sees every one, with its time, in the Talk to Brain conversation.')
+
+
+def test_the_conversation_shows_a_line_for_every_change_also_after_it_continued_in_a_fresh_one(tmp_path, owned, clock, live):  # noqa: F811
+    """What the fact above says of the page: the lines come from the whole ledger, not from the messages the conversation still holds."""
+    stop(tmp_path, live, owned, clock, 4)
+    start(tmp_path, live, owned, clock, 4)
+    stop(tmp_path, live, owned, clock, 5)
+    start(tmp_path, live, owned, clock, 111)
+    stop(tmp_path, live, owned, clock, 113)
+    fresh = [('run_b', 0, ModelRequest(parts=[UserPromptPart(content='And now?', timestamp=T0 + timedelta(hours=5))]))]
+    shown = _wire_transcript(fresh, records=ledger_records(owned[1], owned[2], owned[3]))
+    lines = [part['record'] for message in shown for part in message['parts'] if part['kind'] == 'record']
+    assert lines == ['go_live', 'stop', 'start', 'stop', 'start', 'stop']
 
 
 def test_a_go_live_stopped_before_the_agent_answered_does_not_borrow_the_later_starts_time(tmp_path, owned, clock):  # noqa: F811

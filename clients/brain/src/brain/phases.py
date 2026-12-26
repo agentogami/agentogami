@@ -464,7 +464,8 @@ def live_changes_fact(found, *, refused=False) -> str:
     if between:
         left_out = ', '.join(f'{count} {_LIVE_CLICK[record]}' for record, count in between.items())
         history = (f"{len(shown) + sum(between.values())} changes in all. First: {shown[0]}. Next, not listed here: {left_out}. "
-                   f"Newest {len(shown) - 1}: {'; '.join(shown[1:])}.")
+                   f"Newest {len(shown) - 1}: {'; '.join(shown[1:])}. The client sees every one, with its time, in the Talk to Brain "
+                   'conversation.')   # its record lines, one per click (hosts/workspace_transcripts.ledger_records)
     else:
         history = f"All changes: {'; '.join(shown)}."
     return "Live state, from the platform's records (times in UTC): " + now + history
