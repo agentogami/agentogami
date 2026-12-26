@@ -309,7 +309,7 @@ for (const language of LANGUAGES) test(`the side panel keeps the result of the t
   await page.route('**/api/workspaces/*/quality', async route => { const json = report; await new Promise(resolve => setTimeout(resolve, slow)); return route.fulfill({ json }); });
   await page.goto(`${agent}/design?sheet=tests`);
   const card = page.getByRole('region', { name: 'Test report', exact: true }), count = page.locator('.origami-tab-count');
-  const before = language === 'fa' ? 'یک خودآزمایی تازه در حال اجراست. این‌ها نتیجه‌های آزمایش قبلی است.' : 'A new self-test is running. These are the results of the test before it.';
+  const before = language === 'fa' ? 'یک خودآزمایی تازه در حال اجراست. این‌ها نتیجه‌های آزمایش قبلی است.' : 'A new self-test is running. These are the results of the previous test.';
   const [passed20, passed19] = language === 'fa' ? ['۲۰', '۱۹'] : ['20', '19'];
   await expect(card).toContainText(before, { timeout: 15_000 });
   await expect(card.locator('strong')).toHaveText(passed20);
@@ -373,7 +373,7 @@ test('the side panel shows a result from the start of a self-test to the result 
   host.review = running;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await card.getByRole('button', { name: 'Run the self-test again' }).click();
-  await expect.soft(card).toContainText('These are the results of the test before it', { timeout: 5000 });
+  await expect.soft(card).toContainText('These are the results of the previous test', { timeout: 5000 });
   await page.waitForTimeout(1000);
   host.header = running;
   await expect(strip(page)).toContainText('1 of 20', { timeout: 20_000 });
@@ -382,7 +382,7 @@ test('the side panel shows a result from the start of a self-test to the result 
   host.header = after;
   await expect(strip(page)).toContainText('19 of 20 tests passed', { timeout: 20_000 });
   await expect.soft(card.locator('strong')).toHaveText('19', { timeout: 1000 });
-  await expect.soft(card).not.toContainText('the test before it');
+  await expect.soft(card).not.toContainText('the previous test');
   await page.waitForTimeout(1500);
   host.report = testReport('ev-2', 19); host.review = after;
   await page.waitForTimeout(7000);
