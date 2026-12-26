@@ -43,13 +43,15 @@ for (const [name, path, view] of pages) {
     await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [viewStorageKey(token), view]);
     // Only /api reaches the host; the retired /v1 serving layer is not part of the walk.
     await page.route('**/v1/**', route => route.fulfill({ status: 410, json: { error: 'retired' } }));
-    await page.route(url => url.pathname.startsWith('/api/'), async route => {
+    // The request is passed on, not fetched whole: a page's event stream has no end to wait for.
+    await page.route(url => url.pathname.startsWith('/api/'), route => {
       const url = new URL(route.request().url());
-      const response = await route.fetch({ url: base + url.pathname + url.search });
-      if (response.status() >= 500) failed.push(`${response.status()} ${route.request().method()} ${url.pathname}`);
-      await route.fulfill({ response });
+      return route.continue({ url: base + url.pathname + url.search });
     });
-    try {
+    page.on('response', response => {
+      const path = new URL(response.url()).pathname;
+      if (path.startsWith('/api/') && response.status() >= 500) failed.push(`${response.status()} ${response.request().method()} ${path}`);
+    });
     for (const [width, size] of viewports) {
       await page.setViewportSize(size);
       for (const theme of themes) {
@@ -73,9 +75,5 @@ for (const [name, path, view] of pages) {
     }
     expect(errors).toEqual([]);
     expect(failed, `${name}: the host failed`).toEqual([]);
-    } finally {
-      // Event streams stay open by design; end their routed requests with the test.
-      await page.unrouteAll({ behavior: 'ignoreErrors' });
-    }
   });
 }

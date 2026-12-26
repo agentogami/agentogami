@@ -58,6 +58,13 @@ test('T05.30 canonical fresh Chat survives UI reload and exact lost-202 retry af
     expect(response.status()).toBe(200);
     return response.json();
   };
+  // A mode switch asks to stop a run the page has not yet read as ended. An answer's text can be on screen before that (it comes
+  // from the conversation or the stream), so wait for the composer to stop showing work: it follows the same fact the switch does.
+  const ended = async (answer: string) => {
+    await expect(page.getByText(answer, { exact: true })).toHaveCount(1);
+    await expect(page.locator('.studio-beam')).toBeVisible();
+    await expect(page.locator('.studio-beam')).not.toHaveAttribute('data-state', 'thinking');
+  };
   await page.goto(`/workspaces/${workspace}/studio`);
   await expect(page.getByText('Fresh native Chat answer.', { exact: true })).toHaveCount(1);
   await expect(chat).toHaveAttribute('aria-pressed', 'true');
@@ -65,6 +72,7 @@ test('T05.30 canonical fresh Chat survives UI reload and exact lost-202 retry af
   expect(await transcript()).toMatchObject({ session_id: session, latest_run_id: fresh });
   expect(admissions).toEqual([]);
 
+  await ended('Fresh native Chat answer.');
   await work.click();
   await expect(work).toHaveAttribute('aria-pressed', 'true');
   expect(await selection()).toMatchObject({ session_id: session, selected_mode: 'work' });
@@ -72,9 +80,7 @@ test('T05.30 canonical fresh Chat survives UI reload and exact lost-202 retry af
   await expect(work).toHaveAttribute('aria-pressed', 'true');
   expect(await transcript()).toMatchObject({ session_id: session, latest_run_id: fresh });
   expect(admissions).toEqual([]);
-  // A mode switch asks to stop a run the page has not yet seen settle; wait until it has (a race
-  // under load: the click arrived before the saved terminal run was observed).
-  await expect(page.getByText('Fresh native Chat answer.', { exact: true })).toHaveCount(1);
+  await ended('Fresh native Chat answer.');
   await chat.click();
   await expect(chat).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
@@ -99,6 +105,7 @@ test('T05.30 canonical fresh Chat survives UI reload and exact lost-202 retry af
   expect(retryRunId).toBe(firstRunId);
   await expect(page).toHaveURL(new RegExp(`run=${firstRunId}`));
 
+  await ended('Fresh selected Chat answered.');
   await work.click();
   await expect(work).toHaveAttribute('aria-pressed', 'true');
   expect(await selection()).toMatchObject({ session_id: session, selected_mode: 'work' });

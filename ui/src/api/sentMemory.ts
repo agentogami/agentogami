@@ -15,6 +15,24 @@ export function recallSent(runId: string): string {
   try { return sessionStorage.getItem(key(runId)) ?? ''; } catch { return ''; }
 }
 
+/** The Brain's turn this tab just started, said to the browser's other open tabs of the same agent, with the message: the host tells no page of
+ * a new turn, and its saved conversation has the message only from the turn's first step on. It goes from tab to tab and is written nowhere
+ * on the way; the tab that hears it keeps the message as `rememberSent` does. */
+type SentTurn = { workspaceId: string; runId: string; text: string };
+const turns = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('agentogami:sent');
+
+export function tellOtherTabs(turn: SentTurn): void { turns?.postMessage(turn); }
+
+export function onTurnElsewhere(workspaceId: string, heard: () => void): () => void {
+  const listener = ({ data }: MessageEvent<SentTurn>) => {
+    if (data.workspaceId !== workspaceId) return;
+    rememberSent(data.runId, data.text);
+    heard();
+  };
+  turns?.addEventListener('message', listener);
+  return () => turns?.removeEventListener('message', listener);
+}
+
 /**  (3): the Try message whose send has not been answered yet, kept per workspace in this tab until the host takes it, so a
  * reload in between sends exactly that again. The host answers a repeated request key with the same run, never a second one. Only
  * the person's own message, its request key and its attachment ids are kept, and a change of who is signed in forgets them

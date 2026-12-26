@@ -39,24 +39,28 @@ test('T05.10 native documents read edit save and reload through authenticated ap
     // RF-22: PROJECT.md is the first document; the needs file is the next one.
     await page.locator('.ops-doc-pick', { hasText: 'user-needs.md' }).click();
     await page.getByRole('button', { name: 'Source', exact: true }).click();
-    await expect(page.getByText(initial, { exact: true })).toBeVisible();
+    // the Source view itself: the page's header shows the recorded purpose in one line too
+    await expect(page.locator('pre.ops-pre')).toHaveText(initial);
     await page.getByRole('button', { name: 'edit — an edit is a requirement change', exact: true }).click();
     await page.getByRole('textbox', { name: 'Edit user-needs.md', exact: true }).fill(edited);
     const saved = page.waitForResponse(value => new URL(value.url()).pathname === path && value.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Save my edit', exact: true }).click();
     expect((await saved).ok()).toBe(true);
     await expect(page.getByText('Saved — this is a requirement change.', { exact: false })).toBeVisible();
-    await expect(page.getByText(edited, { exact: true })).toBeVisible();
+    await expect(page.locator('pre.ops-pre')).toHaveText(edited);
     await page.reload();
     // The Files tab opens on PROJECT.md again after a reload (RF-22): pick the needs file before its Source view.
     await page.locator('.ops-doc-pick', { hasText: 'user-needs.md' }).click();
     await page.getByRole('button', { name: 'Source', exact: true }).click();
-    await expect(page.getByText(edited, { exact: true })).toBeVisible();
+    await expect(page.locator('pre.ops-pre')).toHaveText(edited);
     const persisted = await request.get(`${base}${path}`, { headers });
     expect(persisted.ok()).toBe(true);
     expect(await persisted.json()).toEqual({ path: 'needs/user-needs.md', content: edited });
-    expect(files.length).toBeGreaterThanOrEqual(4); // Initial read, save, invalidation read, reload read.
-    expect(files.every(value => value.path === path), JSON.stringify(files.filter(value => value.path !== path))).toBe(true);
+    expect(files.filter(value => value.path === path).length).toBeGreaterThanOrEqual(4); // Initial read, save, invalidation read, reload read.
+    // The list reads each of the other documents too, to show only the ones that exist; nothing else is asked of the file routes.
+    const listed = ['design/system-prompt.md', 'decision-log.md', 'design/proposed-spec.json']
+      .map(name => `/api/workspaces/${encodeURIComponent(workspace)}/files/${name}`);
+    expect(files.filter(value => value.path !== path && !(value.method === 'GET' && listed.includes(value.path)))).toEqual([]);
     expect(files.filter(value => value.method === 'PUT')).toEqual([{ path, method: 'PUT', body: { content: edited } }]);
     expect(admissions).toEqual([]);
     await page.screenshot({ path: info.outputPath('native-document-after-reload.png'), fullPage: true });

@@ -182,7 +182,7 @@ export function notGradedReasons(lines: readonly string[], undecided: readonly s
   return { words: [...first, ...said], rest: [...verdicts, ...others.flatMap(item => item.own ? [] : [item.line])] };
 }
 
-/** Whether a case went ungraded only because its action waits for the client's confirmation: no new test can grade it. */
+/** Whether a case went ungraded only because its action waits for the client's confirmation: expected, and no fault of the agent. */
 export function waitsForYou(lines: readonly string[]): boolean { return lines.some(line => WAITS_FOR_YOU_LINE.test(line.trim())); }
 
 /** The checker's own reasons for a case it did not judge (capabilities/quality/grading.py NO_JUDGE_VERDICT, JUDGE_PROVIDER_FAULT,

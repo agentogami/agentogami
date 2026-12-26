@@ -300,10 +300,13 @@ class Session:
 
         def approved(kind):
             async def call(_):
-                payload = ({'cases': list(self.rung.cases), 'settings': judge_pin(self.client)} if kind == 'set'
-                           else sampled())
-                return ToolCall('approve_quality_' + kind, dict(workspace_id=wid, draft_id='ladder', payload=payload,
+                if kind == 'set':
+                    # by the sha256 the staging receipt gave, as that receipt says: a deployment adds its own question to the first set of
+                    # an agent for customers (quality/off_purpose.py), so the draft is not the payload staged above
+                    receipt = next(json.loads(text) for text in reversed(tool_results(self.designer)) if '"client_request_cases"' in text)
+                    return ToolCall('approve_quality_set', dict(workspace_id=wid, draft_id='ladder', sha256=receipt['sha256'],
                                                                 expected_revision=0))
+                return ToolCall('approve_quality_fixture', dict(workspace_id=wid, draft_id='ladder', payload=sampled(), expected_revision=0))
             return call
         script += [staged('set'), Text('Drafted.'), approved('set'), Text('Published.'),
                    ToolCall('get_sample_world', {}), Text('Test world read.'),

@@ -120,6 +120,70 @@ test('Settings after a Stop says the version is stopped, in English and in Persi
   await expect(page.getByRole('region', { name: 'Versions' })).not.toContainText('Version 1 · live');
 });
 
+/** Settings of an agent at version 2 with version 1 before it. `before` and `after` are the host's live view around the return: a return makes
+ * the older version current; what serves changes only when the agent is live and that version was live before (hosts/golive.py). */
+async function returnToFirst(page: Page, before: unknown, after: unknown, language: 'en' | 'fa' = 'en') {
+  let returned = false;
+  if (language === 'fa') await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await agentHost(page, {});
+  const at = (path: string) => (url: URL) => url.pathname === `/api/workspaces/${wid}/${path}`;
+  await page.route(at('designer/live'), route => route.fulfill({ json: returned ? after : before }));
+  await page.route(at('spec/current'), route => route.fulfill({ json: { version: returned ? 1 : 2, resolved: { v: 1, enabled_cards: [], auto_enabled: [] } } }));
+  await page.route(at('spec-diffs'), route => route.fulfill({ json: { diffs: ['v1-v2'] } }));
+  await page.route(at('spec-diffs/v1-v2'), route => route.fulfill({ json: { from: 1, to: 2, cards: { added: [], removed: [] }, dials: { changed: [] },
+    system_prompt_changed: true, evidence: {} } }));
+  await page.route(at('spec/rollback'), route => { returned = true; return route.fulfill({ json: { rolled_back_to: 1, agent_id: 'agent-new',
+    superseded_agent_id: null, not_restored: ['conversation', 'memory'], conversation: 'retained' } }); });
+  await page.goto(`/workspaces/${wid}/agent/settings`);
+  return page.locator('.ops-stack');
+}
+const second = { name: 'orders', version: 'v2', spec_hash: 'b'.repeat(64) }, first = { name: 'orders', version: 'v1', spec_hash: 'a'.repeat(64) };
+const RETURNS = [
+  { state: 'an agent that was never live', before: live({ status: 'not_live' }), after: live({ status: 'not_live', version: first }),
+    explain: 'Your agent is not live, and going back does not put it live.', says: 'It is not live. You decide when to put it live.', chip: 'Version 1 · built, not live yet' },
+  { state: 'a stopped agent', before: liveNow({ status: 'stopped', version: second, can_stop: false, can_start: true }),
+    after: liveNow({ status: 'stopped', version: second, current: false, can_stop: false, can_start: false }),
+    explain: 'Your agent is stopped, and going back does not start it.', says: 'Your agent stays stopped until you put this version live.', chip: 'Version 1 · built, not live yet' },
+  { state: 'a live agent, to a version that was live before', before: liveNow({ version: second }), after: live({ status: 'starting', version: first, still_serving: second, can_stop: true }),
+    explain: 'If version 1 has been live before, the server puts it live again in place of the live version. If not, the live version keeps answering until you put version 1 live.',
+    says: 'The server is putting it live now.', chip: 'Version 1 · built, not live yet' },
+  { state: 'a live agent, to a version that was never live', before: liveNow({ version: second }), after: liveNow({ version: second, current: false }),
+    explain: 'If version 1 has been live before, the server puts it live again in place of the live version. If not, the live version keeps answering until you put version 1 live.',
+    says: 'It is not live yet. The version that was live keeps answering until you put this one live.', chip: 'Version 1 · built, not live yet' },
+  { state: 'a live agent whose server was quick', before: liveNow({ version: second }), after: liveNow({ version: first }),
+    explain: 'If version 1 has been live before, the server puts it live again in place of the live version. If not, the live version keeps answering until you put version 1 live.',
+    says: 'It is live now.', chip: 'Version 1 · live' },
+];
+for (const item of RETURNS) test(`Settings, a return to an earlier version says what becomes of ${item.state}`, async ({ page }) => {
+  const versions = await returnToFirst(page, item.before, item.after);
+  await versions.getByRole('button', { name: 'Return to v1…', exact: true }).click();
+  await expect(versions).toContainText('This makes version 1 the current design again. Only the design goes back');
+  await expect(versions).toContainText(item.explain);
+  await expect(versions).not.toContainText('restarts the live agent');
+  await versions.getByRole('button', { name: 'Confirm: return to version 1', exact: true }).click();
+  await expect(versions).toContainText(`Version 1 is the current design again. ${item.says}`);
+  await expect(versions).toContainText(item.chip);
+  await expect(versions).not.toContainText('rebuilt and serving');
+});
+
+test('Settings, a return while the live state cannot be read claims nothing about it', async ({ page }) => {
+  const versions = await returnToFirst(page, liveNow({ version: second }), null);
+  await versions.getByRole('button', { name: 'Return to v1…', exact: true }).click();
+  await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/live`, route => route.fulfill({ status: 503, json: { error: 'Try again.' } }));
+  await versions.getByRole('button', { name: 'Confirm: return to version 1', exact: true }).click();
+  await expect(versions).toContainText('Version 1 is the current design again. Not yet re-verified');
+  await expect(versions).toContainText('The current designVersion 1Change the design');
+  await expect(versions).not.toContainText(/· live|not live|stopped/);
+});
+
+test('Settings in Persian: a return on a stopped agent says that it stays stopped', async ({ page }) => {
+  const versions = await returnToFirst(page, RETURNS[1].before, RETURNS[1].after, 'fa');
+  await versions.getByRole('button', { name: 'بازگشت به نسخهٔ ۱…', exact: true }).click();
+  await expect(versions).toContainText('دستیار شما متوقف است و بازگشت آن را راه نمی‌اندازد.');
+  await versions.getByRole('button', { name: 'تأیید: بازگشت به نسخهٔ ۱', exact: true }).click();
+  await expect(versions).toContainText('نسخهٔ ۱ دوباره طراحی کنونی است. دستیار شما متوقف می‌ماند تا وقتی این نسخه را فعال کنید.');
+});
+
 test('Settings in Persian says built, not live, before the first Go live', async ({ page }) => {
   await settingsOf(page, 'fa', live({ status: 'not_live' }));
   const versions = page.getByRole('region', { name: 'نسخه‌ها' });

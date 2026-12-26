@@ -56,7 +56,8 @@ for (const lang of ['en', 'fa'] as const) {
             source('3', unfinished, { state: 'unfinished' }), source('4', plain, null)], { available: true, credits: 117, charged: true });
           await page.goto(`/e2e/designer-cards.html?card=knowledge${words.q}`);
           await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);   // this fixture page has no theme-init script
-          expect(await page.evaluate(() => getComputedStyle(document.documentElement).direction)).toBe(direction);
+          // a language other than English is fetched before the first render, and the page takes its direction with it
+          await expect(page.locator('html')).toHaveCSS('direction', direction);
           // the cost is said before any file is chosen
           await expect(page.getByText(words.offer, { exact: true })).toBeVisible();
           // the summary is behind its own control, labelled, and shown as plain text: markup in it is text, not a tag

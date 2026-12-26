@@ -1056,6 +1056,23 @@ for (const lang of ['en', 'fa'] as const) {
   });
 }
 
+// "Technical details" and "How this was judged" looked like headings: nothing showed that they open.
+test('each foldable part of the page has a sign that it opens, and the sign turns when it is open', async ({ page }) => {
+  await fixture(page, () => ({ status: 200, json: view({ failures: [failure('Please delete task 12.', { technical: ['delete_one_task {"task_number": 12}'] })],
+    failures_hidden: 0, regressions: [], fixed: [] }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const folds = page.locator('details.quality-detail > summary');
+  await expect(folds).toHaveCount(2);
+  for (const fold of await folds.all()) {
+    const sign = () => fold.evaluate(element => { const style = getComputedStyle(element, '::before'); return { content: style.content, width: style.borderBottomWidth, turned: style.transform }; });
+    const closed = await sign();
+    expect(closed.content).toBe('""');
+    expect(parseFloat(closed.width)).toBeGreaterThan(0);
+    await fold.click();
+    await expect.poll(async () => (await sign()).turned).not.toBe(closed.turned);
+  }
+});
+
 test('a question not graded for another reason beside it keeps "Run the test again"', async ({ page }) => {
   await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: null, totals: totals(10, 12, 0, 2),
     failures: [waiting, failure('What is the refund window?', { result: 'indeterminate', why: ['scheduled case has no result'] })], failures_hidden: 0, regressions: [], fixed: [] }) }));
@@ -1365,7 +1382,7 @@ for (const lang of ['en', 'fa'] as const) {
     await page.route('**/api/workspaces/*/quality', route => route.fulfill({ json: view({ evaluation_id: evaluation }) }));
     await page.route(url => url.pathname.endsWith(`/${wid}/next`), route => route.fulfill({ json: nextOf(wid, { review: card(), version: 2 }) }));
     await page.goto(`/workspaces/${wid}/agent/quality`);
-    const line = page.getByText(lang === 'en' ? 'A new self-test is running. These are the results of the test before it.'
+    const line = page.getByText(lang === 'en' ? 'A new self-test is running. These are the results of the previous test.'
       : 'یک خودآزمایی تازه در حال اجراست. این‌ها نتیجه‌های آزمایش قبلی است.', { exact: true });
     await expect(line).toBeVisible();
     const report = page.getByRole('region', { name: 'Latest report card', exact: true });

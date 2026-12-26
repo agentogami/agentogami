@@ -6,8 +6,16 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: where the Brain is told only part of its agent's history of going live, it is also told where the client sees all of it: the Talk to
+  Brain conversation shows a line for every change. The Brain had sent a client to a page that holds none of them.
+- Fix: the Brain is told whether the changes it reads about its agent (Go live, Stop, Start again) are all there were. With more, the
+  line names the first one and counts those it leaves out; the Brain had told a longer history as one unbroken time live.
 - Fix: the Brain is told when its agent went live and was stopped, and by whom, from the platform's own records: the state now and the
   last three changes with their times. It knew only the state now, so after a Stop it took back a report that had been right.
+- Fix (Studio): a question asked in one browser tab shows in the agent's other open tabs at once, with the Brain's answer, and one asked on
+  another device shows when the person comes back to the page; it took a reload. The "Working" time counts from the turn's own start in
+  every tab. The Tests page keeps the last result, marked as the previous test's, until the new one is read.
+- Fix (Studio): a return to an earlier version says what becomes of the agent. The page claimed that the version is live again for every agent; now a stopped agent is said to stay stopped, an agent that is not live to stay so, and a live one to serve the returned version only when it was live before.
 - Fix (Studio): while an agent is tested, opened or stopped, the pages say less that is not so: no "0 of 10 checked" while answers are
   being checked and none is done; the Tests page reads the new result before it draws one after a self-test, and waits a moment before it
   offers "Start improving"; a click on "Run the self-test again" no longer says the Brain is working; the "Test" filter of User Chats says
@@ -15,8 +23,8 @@ The date records this development entry, not a publication date.
   are not drawn; and the task list is asked once per load, turn start and turn end. The side panel keeps the result of the test before,
   marked so, while a newer test runs; the "self-test has finished" notice goes once the Brain's report of that test is in the conversation;
   and User Chats asks nobody to choose a conversation when none is listed.
-- Fix (Studio): a finished self-test says what happened by its kind. Questions the test data holds nothing for are said as that, and that a
-  new test will not change it; a question without a grade may get one in a new test, unless its action waits for the person; only a test
+- Fix (Studio): a finished self-test says what happened by its kind. Questions the test data holds nothing for are said as that, and nothing is
+  promised of a new test; a question without a grade may get one in a new test, unless its action waits for the person; only a test
   that stopped early "could not finish". The Tests page no longer speaks of accepting a risk, which nothing asks for. The test report of a
   live version says that the version stays live. The reasons under a question that did not pass are the points it missed, in sentences.
 - Fix (Studio): the test report card stays from the press to the new result, no card says "being tested" once the header has the result,
@@ -384,3 +392,4 @@ when it stores a new value, so a mixed fleet can leave a re-stored credential ma
 - Fix (Studio): a message sent on the try-out page shows the names of the files attached to it, as the public chat page does. The public chat page no longer offers the paperclip to an anonymous visitor of an agent that takes documents only from signed-in visitors (the host's refusal is unchanged).
 - Fix (designer): its Go live facts say that a customer agent's chat page and chat box take a visitor's documents once the client chooses who may attach (Documents from visitors, off by default), and that a team chat takes its team's. Asked for a public agent whose visitors attach a file, it answered that it could not verify the chat takes one and proposed no build.
 - Studio and docs: three small paper-fold motions, each played once and never looped, and none under reduced motion. An approval card shows a small envelope beside its title whose flap folds shut and a seal lands on it (once for each approval). "How it answered" unfolds its steps one by one when you open it, in place of the old fade of the whole panel. The docs home shows paper cranes rising from an open book next to the title when the page opens, then a still picture. The brand guide (`packages/brand/ORIGAMI.md`) lists them.
+- Fix (Studio): when the read of where an agent stands fails, the line under its name is left out. It stayed in its loading state, and nothing ended it by itself.

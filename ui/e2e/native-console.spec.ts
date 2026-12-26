@@ -15,6 +15,18 @@ async function shell(page: Page) {
   await page.route(url => url.pathname === '/api/feedback/settings', route => route.fulfill({ json: { deployment: true, effective: true } }));
 }
 
+/** Another person takes over this browser. The account menu offers Sign out while someone is signed in, and Sign in only after it. */
+async function changeToken(page: Page, token: string) {
+  const menu = page.getByRole('button', { name: 'User menu', exact: true });
+  const account = page.locator('#user-settings');
+  await menu.click();
+  await account.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await menu.click();
+  await account.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByLabel('Token', { exact: true }).fill(token);
+  await page.getByRole('button', { name: 'Save token', exact: true }).click();
+}
+
 /** Real browser EventSource and real SSE bytes; JSON host responses are the
  * deterministic transport seam. No stubbed EventSource or custom SSE codec. */
 async function stream(page: Page) {
@@ -34,9 +46,9 @@ async function stream(page: Page) {
   return {
     connections,
     async connected(count: number) { await expect.poll(() => connections.length).toBe(count); },
-    emit(type: string, data: unknown, seq?: number) {
+    emit(type: string, data: unknown, seq?: number, at = Date.now()) {
       const body = seq === undefined ? data : { schema_version: 1, event_id: `event-${seq}`, seq,
-        type, run_id: 'native-run', payload: data };
+        ts: new Date(at).toISOString(), type, run_id: 'native-run', payload: data };
       connections.at(-1)!.response.write(`${seq === undefined ? '' : `id: ${seq}\n`}event: ${type}\ndata: ${JSON.stringify(body)}\n\n`);
     },
     drop() { connections.at(-1)!.response.end(); },
@@ -219,18 +231,18 @@ for (const scenario of ['approve', 'request_changes', 'auth_change', 'leave_run'
     await expect(composer).toHaveValue('My existing draft');
     if (scenario === 'auth_change' || scenario === 'leave_run') {
       if (scenario === 'auth_change') {
-        await page.getByRole('button', { name: 'User menu', exact: true }).click();
-        await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-        await page.getByLabel('Token', { exact: true }).fill('owner-b');
-        await page.getByRole('button', { name: 'Save token', exact: true }).click();
+        await changeToken(page, 'owner-b');
+        // the page signed out in between may have asked for the run with no token; the new person's own stream is the one that counts
+        await expect.poll(() => events.connections.at(-1)!.url.searchParams.get('access_token')).toBe('owner-b');
+        await expect.poll(() => events.connections[0].response.destroyed).toBe(true);
       } else {
         // Leaving the Agent page disposes this run context. Switching an agent
         // tab now deliberately preserves it (05.25).
         await page.getByRole('link', { name: 'Ask Brain', exact: true }).first().click();
         await expect(page).toHaveURL('/');
         await page.goBack();
+        await events.connected(2);
       }
-      await events.connected(2);
       await composer.fill('Draft in the current context');
       const oldResponse = page.waitForResponse('**/api/approvals/approval-held');
       releaseAck!();
@@ -373,12 +385,12 @@ test('live tool cards collapse, use friendly verbs, pause for approvals and clos
     // while the clock is paused. Tool DOM/server connection alone is too early.
     await page.clock.pauseAt(new Date('2026-10-15T00:01:00Z'));
     status = 'running';
-    events.emit('run.claimed', {}, 1);
+    events.emit('run.claimed', {}, 1, Date.parse('2026-10-15T00:01:00Z'));   // the time counts by the host's stamps
     await timerStarted(1);
     await page.clock.runFor(3000);
     await expect(page.getByLabel('Run activity')).toContainText('3s');
     status = 'waiting_approval';
-    events.emit('approval.requested', {}, 2);
+    events.emit('approval.requested', {}, 2, Date.parse('2026-10-15T00:01:03Z'));
     await settle('Waiting for approval');
     const paused = await page.getByLabel('Run activity').textContent();
     await page.clock.fastForward(5000);
@@ -399,7 +411,7 @@ test('live tool cards collapse, use friendly verbs, pause for approvals and clos
     events.emit('delta.gap', { dropped: 3 });
     await expect(page.getByLabel('Tool activity')).toContainText('Live update missed');
     status = 'running';
-    events.emit('approval.decided', {}, 3);
+    events.emit('approval.decided', {}, 3, Date.parse('2026-10-15T00:01:08Z'));
     await timerStarted(2);
     await expect(page.getByLabel('Run activity')).toContainText('Working');
     await page.clock.runFor(2000);
@@ -453,28 +465,31 @@ test('approval decision stays paused until authoritative resumed lifecycle reads
     await page.clock.install();
     await page.goto(`/workspaces/${workspace}/try?run=native-run`);
     await events.connected(1);
+    const now = () => page.evaluate(() => Date.now());
+    events.emit('run.admitted', {}, 1, await now());   // the time counts from the turn's first event, by the host's stamps
     const initialReads = reads.length;
     const activity = page.getByLabel('Run activity');
     await expect(activity).toContainText('Working');
     await page.clock.fastForward(2000);
     await expect(activity).toContainText('2s');
     status = 'waiting_approval';
-    events.emit('approval.requested', {}, 1);
+    events.emit('approval.requested', {}, 2, await now());
     await expect(activity).toContainText('Waiting for approval');
-    events.emit('approval.decided', {}, 2);
+    events.emit('approval.decided', {}, 3, await now());
     await expect.poll(() => reads.length).toBe(initialReads + 2);
     await page.clock.fastForward(5000);
     await expect(activity).toContainText('Waiting for approval');
     await expect(activity).toContainText('2s');
-    events.emit('run.resume_requested', {}, 3);
+    events.emit('run.resume_requested', {}, 4, await now());
     await expect.poll(() => reads.length).toBe(initialReads + 3);
     await expect(activity).toContainText('Waiting for approval');
     status = 'running';
-    events.emit('run.claimed', {}, 4);
+    events.emit('run.claimed', {}, 5, await now());
     await expect(activity).toContainText('Working');
     await page.clock.fastForward(1000);
-    await expect(activity).toContainText('3s');
-    events.emit('segment.started', {}, 5);
+    // only the wait for the person is left out, as in the finished turn's time: the five seconds the run took to go on after the answer count
+    await expect(activity).toContainText('8s');
+    events.emit('segment.started', {}, 6, await now());
     await expect.poll(() => reads.length).toBe(initialReads + 5);
     expect(reads.slice(initialReads)).toEqual(['waiting_approval', 'waiting_approval', 'waiting_approval', 'running', 'running']);
   } finally { await events.close(); }
@@ -513,6 +528,7 @@ test('a deferred old reconnect read cannot mark an explicitly reopened stream lo
     // remains usable after the old response completes, without a timer sleep.
     events.emit('delta', { kind: 'text', index: 0, text: 'Still receiving live updates' });
     await expect(page.getByText('Still receiving live updates', { exact: true })).toBeVisible();
+    events.emit('run.admitted', {}, 1, await page.evaluate(() => Date.now()));   // the time counts from the turn's first event
     await page.clock.fastForward(1000);
     await expect(activity).toContainText('Working');
     await expect(activity).toContainText('1s');
@@ -562,8 +578,10 @@ test('an unbound agent link and a refused workspace cannot start through legacy 
   expect(writes).toEqual([]);
   await page.route('**/api/workspaces/**/status', route => route.fulfill({ json: { name: 'Unbuilt agent' } }));
   await page.goto(`/workspaces/${workspace}/try`);
-  await expect(page.getByRole('heading', { name: 'Agent unavailable', exact: true })).toBeVisible();
+  // an agent that is not built yet is an invitation to build it, not an error; it still offers nothing to send
+  await expect(page.getByRole('heading', { name: 'Not built yet', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
+  expect(writes).toEqual([]);
 });
 
 test('a foreign-workspace run is refused before any generic result or stream subscription', async ({ page }) => {
@@ -663,10 +681,7 @@ test('changing principal closes the old stream and discards cached and late priv
     blockOld = true;
     events.emit('approval.requested', {}, 3);
     await expect.poll(() => oldReadWaiting).toBe(true);
-    await page.getByRole('button', { name: 'User menu', exact: true }).click();
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.getByLabel('Token', { exact: true }).fill('owner-b');
-    await page.getByRole('button', { name: 'Save token', exact: true }).click();
+    await changeToken(page, 'owner-b');
     await expect(page.getByRole('heading', { name: 'Agent unavailable', exact: true })).toBeVisible();
     await expect(page.getByText('Private A preview', { exact: true })).toHaveCount(0);
     await expect.poll(() => events.connections[0].response.destroyed).toBe(true);

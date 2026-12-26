@@ -150,7 +150,11 @@ for (const language of LANGUAGES) test(`a running turn whose live stream is not 
   const state = await journeyHost(page, 'live');
   state.live = { ...liveView({ status: 'stopped', can_start: true }), version: (stateOf('live').live as { version: unknown }).version };
   state.run = { ...state.run, status: 'running', output: null };
-  await page.route('**/api/runs/*/events*', () => { /* the stream is asked for and not answered yet */ });
+  let answer: () => void = () => {};   // the stream is asked for and not answered yet
+  const began = new Date(Date.now() - 65_000).toISOString();
+  await page.route('**/api/runs/*/events*', async route => { await new Promise<void>(resolve => { answer = resolve; });
+    return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
+      body: `id: 1\nevent: run.admitted\ndata: ${JSON.stringify({ run_id: state.runId, seq: 1, type: 'run.admitted', ts: began, payload: {} })}\n\n` }); });
   await page.goto(`${agent}/design`);
   const words = language === 'fa' ? { working: 'در حال کار', paused: 'فعالیت متوقف است', stop: 'توقف', zero: '۰ ثانیه' }
     : { working: 'Working', paused: 'Activity paused', stop: 'Stop', zero: '0s' };
@@ -159,10 +163,14 @@ for (const language of LANGUAGES) test(`a running turn whose live stream is not 
   await expect(row).not.toContainText(words.paused);
   await expect(row.locator('.run-now-time')).toHaveCount(0);
   await expect(strip(page)).not.toContainText(words.zero);
-  // the turn is real, so it can be stopped; and its time shows once there is one
+  // the turn is real, so it can be stopped; its time shows once the turn's own start is known, the same on both lines, never the page's own count
   await expect(page.getByRole('button', { name: words.stop, exact: true })).toBeVisible();
-  await expect(row.locator('.run-now-time')).toBeVisible({ timeout: 5000 });
-  await expect(row.locator('.run-now-time')).not.toContainText(words.zero);
+  await page.waitForTimeout(2500);
+  await expect(row.locator('.run-now-time')).toHaveCount(0);
+  answer();
+  const minute = language === 'fa' ? /۱ دقیقه/ : /1m \d+s/;
+  await expect(row.locator('.run-now-time')).toHaveText(minute, { timeout: 5000 });
+  await expect(strip(page)).toContainText(minute, { timeout: 5000 });
 });
 
 // The host starts a self-test from a short run of its own in the Brain's session. While the click's answer is on its way, that run is the
@@ -209,7 +217,7 @@ for (const language of LANGUAGES) test(`a click on "Run the self-test again" nev
 
 // The header says a test ended from one read and the report comes from another, asked after it: for a second or so the result of the test
 // before stood beside a header that had already moved on.
-for (const language of LANGUAGES) test(`the Tests page never shows the test before as the result of the one that just ended (${language})`, async ({ page }) => {
+for (const language of LANGUAGES) test(`the Tests page keeps the last result, marked as the previous test's, until the new one is read (${language})`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   if (language === 'fa') await persian(page);
   const state = await journeyHost(page, 'testing');
@@ -218,7 +226,8 @@ for (const language of LANGUAGES) test(`the Tests page never shows the test befo
   let quality = testReport('e1', 18);
   let held: Promise<void> | null = null, release: () => void = () => {};
   await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, async route => { if (held) await held; return route.fulfill({ json: quality }); });
-  const words = language === 'fa' ? { card: 'آخرین کارنامه', reading: 'در حال دریافت نتیجه‌های آزمایش شما' } : { card: 'Latest report card', reading: 'Getting your test results' };
+  const reading = language === 'fa' ? 'خودآزمایی تمام شد و نتیجه‌هایش در حال دریافت است. تا آن زمان، این‌ها نتیجه‌های آزمایش قبلی است.'
+    : 'The self-test has finished and its results are being read. Until then, these are the results of the previous test.';
   const report = page.getByRole('region', { name: 'Latest report card' });
   const header = page.locator('.status-strip-line');
   await page.goto(`${agent}/quality`);
@@ -229,11 +238,12 @@ for (const language of LANGUAGES) test(`the Tests page never shows the test befo
   quality = testReport('ev-2', 19);
   state.review = { ...state.review, self_test: null, test: { state: 'passed', passed: 19, of: 20 } };
   await expect(header).not.toContainText(language === 'fa' ? '۱۹ از ۲۰' : '19 of 20', { timeout: 10_000 });
-  await expect(report).toHaveCount(0, { timeout: 500 });
-  await expect(page.locator('.quality-tab').getByRole('status', { name: words.reading })).toBeVisible();
+  await expect(page.getByText(reading, { exact: true })).toBeVisible({ timeout: 500 });
+  await expect(report).toContainText(language === 'fa' ? '۱۸' : '18');
   await shot(page, `result-being-read-${language}`);
   release();
   await expect(report).toContainText(language === 'fa' ? '۱۹' : '19', { timeout: 10_000 });
+  await expect(page.getByText(reading, { exact: true })).toHaveCount(0);
 });
 
 // A test that was stopped or failed makes no new report: the page reads once more and then shows the one it has.
@@ -249,7 +259,7 @@ test('a test that ends without a new report leaves the last report on the page',
   state.review = { ...state.review, self_test: null, test: { state: 'passed', passed: 18, of: 20 } };
   await expect(page.locator('.status-strip-line')).not.toContainText('3 of 20', { timeout: 10_000 });
   await expect(report).toContainText('18', { timeout: 5000 });
-  await expect(page.locator('.quality-tab').getByRole('status', { name: 'Getting your test results' })).toHaveCount(0);
+  await expect(page.getByText('its results are being read')).toHaveCount(0, { timeout: 5000 });
 });
 
 // After a test with failed questions the platform looks into them by itself, and starts doing so a moment after the test is over. A read made
@@ -309,7 +319,7 @@ for (const language of LANGUAGES) test(`the side panel keeps the result of the t
   await page.route('**/api/workspaces/*/quality', async route => { const json = report; await new Promise(resolve => setTimeout(resolve, slow)); return route.fulfill({ json }); });
   await page.goto(`${agent}/design?sheet=tests`);
   const card = page.getByRole('region', { name: 'Test report', exact: true }), count = page.locator('.origami-tab-count');
-  const before = language === 'fa' ? 'یک خودآزمایی تازه در حال اجراست. این‌ها نتیجه‌های آزمایش قبلی است.' : 'A new self-test is running. These are the results of the test before it.';
+  const before = language === 'fa' ? 'یک خودآزمایی تازه در حال اجراست. این‌ها نتیجه‌های آزمایش قبلی است.' : 'A new self-test is running. These are the results of the previous test.';
   const [passed20, passed19] = language === 'fa' ? ['۲۰', '۱۹'] : ['20', '19'];
   await expect(card).toContainText(before, { timeout: 15_000 });
   await expect(card.locator('strong')).toHaveText(passed20);
@@ -373,7 +383,7 @@ test('the side panel shows a result from the start of a self-test to the result 
   host.review = running;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await card.getByRole('button', { name: 'Run the self-test again' }).click();
-  await expect.soft(card).toContainText('These are the results of the test before it', { timeout: 5000 });
+  await expect.soft(card).toContainText('These are the results of the previous test', { timeout: 5000 });
   await page.waitForTimeout(1000);
   host.header = running;
   await expect(strip(page)).toContainText('1 of 20', { timeout: 20_000 });
@@ -382,7 +392,7 @@ test('the side panel shows a result from the start of a self-test to the result 
   host.header = after;
   await expect(strip(page)).toContainText('19 of 20 tests passed', { timeout: 20_000 });
   await expect.soft(card.locator('strong')).toHaveText('19', { timeout: 1000 });
-  await expect.soft(card).not.toContainText('the test before it');
+  await expect.soft(card).not.toContainText('the previous test');
   await page.waitForTimeout(1500);
   host.report = testReport('ev-2', 19); host.review = after;
   await page.waitForTimeout(7000);
@@ -431,12 +441,15 @@ async function ended(page: Page, notGraded: string[], couldNotRun: string[], mor
   return card;
 }
 const unfinished = 'The test could not finish';
-const lasting = 'the test data holds nothing for them, and a new test will not change that';
+const noTestData = 'The ones that could not run say nothing against your agent: the test data held nothing for what they looked up.';
+// a new test may take another route and run them after all, so no sentence says what it will do
+const promise = 'will not change';
 const again = 'a new test may grade them';
 
-test('questions the test data holds nothing for: the test did finish, and a new one changes nothing', async ({ page }) => {
+test('questions the test data holds nothing for: the test did finish, and nothing is promised of a new one', async ({ page }) => {
   const card = await ended(page, ['the check could not tell'], [noData, noData]);
-  await expect(card).toContainText(lasting);
+  await expect(card).toContainText(noTestData);
+  await expect(card).not.toContainText(promise);
   await expect(card).toContainText(again);          // the one without a grade is said apart
   await expect(page.locator('body')).not.toContainText(unfinished);
   await page.goto(`${agent}/quality`);
@@ -452,7 +465,8 @@ test('questions without a grade in a test that ran to its end: a new test may gr
   await expect(page.locator('body')).not.toContainText(unfinished);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   const other = await ended(page, [waits], []);
-  await expect(other).toContainText('waits for your confirmation');
+  await expect(other).toContainText('waits for your confirmation; that is expected.');
+  await expect(other).not.toContainText(promise);
   await expect(other).not.toContainText(again);
   await expect(page.locator('body')).not.toContainText(unfinished);
 });

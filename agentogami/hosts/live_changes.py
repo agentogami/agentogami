@@ -4,6 +4,7 @@ The designer's other facts state only what is true now, so a sentence it said wh
 person had pressed Stop. Every part is a record of what ran: the person's verified clicks (`serving_decisions`), the receipts the
 platform recorded once it read the served agent back, the deployer's state and the refusal markers. Nothing a model wrote is read.
 """
+from collections import Counter
 from datetime import datetime, timezone
 
 from agentogami.contracts import SpecRef
@@ -47,10 +48,11 @@ def _receipts(store, wid, actor) -> list[tuple[str, datetime]]:
 
 
 def live_changes(store, wid, actor, golive) -> dict | None:
-    """{state, version, serving, changes} or None when the person never put the agent live. `state` is `live_fact`'s of the version the
-    newest click names (`stop_failed`: the platform could not carry out a Stop), None on a server that serves no agents; `serving` is
-    {version} of an earlier version that still serves meanwhile, else None. `changes` are the newest `LIVE_CHANGES_SHOWN` clicks, oldest first:
-    {record, version, at, live_at, failed, failed_at, why}, the times to the minute in UTC. Blocking."""
+    """{state, version, serving, changes, between} or None when the person never put the agent live. `state` is `live_fact`'s of the
+    version the newest click names (`stop_failed`: the platform could not carry out a Stop), None on a server that serves no agents;
+    `serving` is {version} of an earlier version that still serves meanwhile, else None. `changes` are the first click and the newest
+    `LIVE_CHANGES_SHOWN`, oldest first: {record, version, at, live_at, failed, failed_at, why}, the times to the minute in UTC.
+    `between` counts the clicks left out after the first, by record; empty when `changes` is the whole history. Blocking."""
     from agentogami.hosts.delivery_receipt import receipt_ref
     from agentogami.hosts.golive_spool import request_id_for
     from agentogami.hosts.live_fact import earlier_live, live_fact, serving_of
@@ -63,8 +65,9 @@ def live_changes(store, wid, actor, golive) -> dict | None:
     here = golive is not None and golive.configured
     state = serving_of(golive, wid)
     receipts, changes = _receipts(store, wid, actor), []
-    first = max(len(clicks) - LIVE_CHANGES_SHOWN, 0)
-    for index, click in enumerate(clicks[first:], first):
+    newest = max(len(clicks) - LIVE_CHANGES_SHOWN, 1)
+    for index in (0, *range(newest, len(clicks))):
+        click = clicks[index]
         ref, rid = SpecRef.model_validate(click['ref']), request_id_for(wid, click['event_id'])
         change = {'record': click['record'], 'version': click['version'], 'at': _minute(_time(click['at']))}
         refusal = golive.refusal_at(rid) if here else None
@@ -79,7 +82,8 @@ def live_changes(store, wid, actor, golive) -> dict | None:
             change['live_at'] = _minute(min((at for subject, at in receipts if subject == named and _time(click['at']) <= at
                                              and (until is None or at <= until)), default=None))
         changes.append(change)
-    found = {'state': None, 'version': clicks[-1]['version'], 'serving': None, 'changes': changes}
+    found = {'state': None, 'version': clicks[-1]['version'], 'serving': None, 'changes': changes,
+             'between': Counter(click['record'] for click in clicks[1:newest])}
     if here:
         now = live_fact(store, wid, actor, ref, serving=state, served_here=True).state
         stop = clicks[-1]['record'] == 'stop'
