@@ -37,8 +37,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const count = word => Number((new RegExp(`^ +(\\d+) ${word}\\b`, 'm').exec(run.stdout ?? '') ?? [0, 0])[1]);   // the summary lines only
     totals.passed += count('passed'); totals.failed += count('failed'); totals.skipped += count('skipped');
     if (run.status !== 0) failing.push(name);
-    if (summary) appendFileSync(summary, `| ${[shard ? `${name} (${shard})` : name, count('passed'), count('failed'), count('flaky'), count('skipped'),
-      ((Date.now() - started) / 60000).toFixed(1), run.status === 0 ? 'green' : 'red'].join(' | ')} |\n`);
+    const row = `| ${[shard ? `${name} (${shard})` : name, count('passed'), count('failed'), count('flaky'), count('skipped'),
+      ((Date.now() - started) / 60000).toFixed(1), run.status === 0 ? 'green' : 'red'].join(' | ')} |`;
+    console.log(row);   // the log has the table too: a job summary cannot be read through the API
+    if (summary) appendFileSync(summary, `${row}\n`);
   }
   console.log(`\nfixture specs: ${totals.passed} passed, ${totals.failed} failed, ${totals.skipped} skipped`);
   if (failing.length) { console.error(`failing configs: ${failing.join(', ')}`); process.exit(1); }

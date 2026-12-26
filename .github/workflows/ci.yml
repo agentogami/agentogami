@@ -168,7 +168,7 @@ jobs:
     name: fixtures (${{ matrix.leg }})
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.repository_visibility == 'public')
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -184,11 +184,11 @@ jobs:
           - leg: a-d
             configs: blueprint-tiles build-profile busy-stopping chat-sources chat-progress console credential-card credential-help designer-cards designer-checklist google-signin connect
           - leg: lanes
-            configs: e2e-b final-pass webhooks public-chat copy-agent design-system named-home page-choice brain-home
+            configs: e2e-b final-pass webhooks public-chat copy-agent
           - leg: e-n
             configs: native-approvals native-build-display native-console native-studio conversations explicit-work inbox-live feedback-staff operator-area
-          - leg: q-w
-            configs: quality-tab questions reconnect rtl-cards run-timeline studio-language scaffold-execution session-mode task-control views workspace-deletion
+          - leg: d-w
+            configs: design-system named-home page-choice brain-home quality-tab questions reconnect rtl-cards run-timeline studio-language scaffold-execution session-mode task-control views workspace-deletion
     steps:
       - uses: actions/checkout@v4
         with:
