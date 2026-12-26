@@ -83,3 +83,79 @@ jobs:
       - run: npm --prefix ui ci
       - run: npm --prefix ui run build
       - run: npm --prefix ui run check:design-system
+
+  # The browser journeys (tests_e2e/): the real host with scripted models, and Studio in Chromium. Not a required check: it
+  # is here so that a journey cannot fall behind the app unseen.
+  journeys:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.repository_visibility == 'public')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: agentogami
+          POSTGRES_PASSWORD: agentogami
+          POSTGRES_DB: agentogami_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentogami -d agentogami_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      AGENTOGAMI_TEST_DATABASE_URL: postgresql+psycopg://agentogami:agentogami@127.0.0.1:5432/agentogami_test
+      AGENTOGAMI_REQUIRE_POSTGRES: "1"  # a database that does not answer fails the journeys instead of skipping them
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Did the change touch what the journeys run?
+        id: touched
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            changed="$(git diff --name-only HEAD^1 HEAD -- ui agentogami clients tests_e2e .github/workflows/ci.yml)"
+          else
+            changed=all
+          fi
+          if [ -n "$changed" ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "Journeys not run: nothing under ui/, agentogami/, clients/, tests_e2e/ or this workflow changed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.touched.outputs.run == 'yes'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: steps.touched.outputs.run == 'yes'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Python packages
+        if: steps.touched.outputs.run == 'yes'
+        run: |
+          python -m pip install --upgrade "pip>=25.1"
+          python -m pip install -e ".[kernel,service,mysql]" --group dev
+          python -m pip install --no-deps -e clients/brain
+      - name: Install Studio and Chromium
+        if: steps.touched.outputs.run == 'yes'
+        run: |
+          npm --prefix ui ci
+          cd ui && npx playwright install --with-deps chromium
+      # One process: the journeys' dev servers use fixed ports, so they run one after another.
+      - name: Browser journeys
+        if: steps.touched.outputs.run == 'yes'
+        run: python -m pytest tests_e2e -q -rs -p no:cacheprovider --durations=10
+      - name: Keep what a failed journey left
+        if: failure() && steps.touched.outputs.run == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: journeys
+          retention-days: 7
+          include-hidden-files: true  # some journeys write under .tmp-*
+          path: |
+            build
+            .tmp-*
+            tests_e2e/artifacts
+            !build/**/*-vite-cache
+            !build/**/vite-cache
+            !build/*-dist
