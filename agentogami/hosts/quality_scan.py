@@ -128,7 +128,8 @@ class QualityEvaluationScan:
                     try:
                         owner = Principal.model_validate(row['source_principal'])
                         if await evaluation_superseded(uow.session, self.products, owner, scope,
-                                                       job.claim.approval_id, client_root=self.kernel.client.root):
+                                                       job.claim.approval_id, client_root=self.kernel.client.root,
+                                                       target=job.claim.request.agent_version):
                             closing = 'superseded'
                     except Exception:   # noqa: BLE001 - an unreadable fact closes nothing; the drive retries
                         logger.warning('evaluation %s: build check failed, not closed', row['evaluation_id'])

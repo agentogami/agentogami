@@ -52,7 +52,7 @@ async def read_uploaded_cases(uow, artifacts, run, source):
     return await asyncio.to_thread(upload_cases, entries, source_id=source.source_id)
 
 
-async def coverage(units, actor, workspace_id, configured_tiles, evidence=None):
+async def coverage(units, actor, workspace_id, configured_tiles, evidence=None, builds=()):
     """G1 / T04.96c: which of the target spec's tiles have no APPROVED case, from the stored versions.
 
     Only the cases of the workspace's CURRENT set count (05.27): a case a later set replaced or dropped is still an
@@ -68,7 +68,7 @@ async def coverage(units, actor, workspace_id, configured_tiles, evidence=None):
     scope = QualityScope(client_id=actor.client_id,tenant_id=actor.tenant_id,
         workspace_id=workspace_id,subject_id=actor.subject_id)
     async with units(scope_of(actor)) as uow:
-        versions = await current_set_case_versions(uow.session,scope)
+        versions = await current_set_case_versions(uow.session,scope,builds)
     if evidence is None:
         return coverage_report(tiles=tuple(configured_tiles),evidence_settings=None,versions=versions)
     settings,cases=evidence

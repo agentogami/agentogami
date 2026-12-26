@@ -728,6 +728,7 @@
   "host.versions.model": "Un modèle avec lequel cette version a été construite n’est plus configuré ici, elle ne peut donc pas être restaurée. Demandez au Brain de la reconstruire.",
   "host.versions.tool": "Un outil de cette version ne peut plus fonctionner ici, elle ne peut donc pas être restaurée. Demandez au Brain de la reconstruire.",
   "host.versions.reviewer": "Personne n’est désigné pour confirmer une action de cette version, elle ne peut donc pas être restaurée. Demandez au Brain de la reconstruire.",
+  "host.versions.noCard": "Cette version n’a pas été construite à partir d’une carte de construction que vous avez approuvée, elle ne peut donc pas être testée. Demandez au Brain de la reconstruire.",
   "host.reason.source": "Ajoutez ou ignorez la source : {name}",
   "host.reason.sourceRemovable": "Saisissez la clé sur la carte de {name}, ou demandez à Brain de retirer cette connexion",
   "host.reason.sourceUntestable": "Ignorez la source, elle ne peut pas être testée ici : {name}",

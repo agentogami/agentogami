@@ -196,6 +196,7 @@ async def quality_facts(kernel, products, authority, principal, wid, failed_from
     self-test that did not pass, whole, fitted to the result limit (`fit_failed`); `failed_from` reads the rest."""
     from agentogami.hosts.agent_home import _display_name
     from agentogami.hosts.brain import _earlier_build, _latest_evaluation, _self_test_cost
+    from agentogami.hosts.committed_build import own_builds
     from agentogami.hosts.brain_designer_facts import designer_flow_for
     flow = designer_flow_for(kernel, products, authority)
     latest = await _latest_evaluation(kernel, products, principal, wid, go_live=flow.go_live, every_case=True)
@@ -204,6 +205,7 @@ async def quality_facts(kernel, products, authority, principal, wid, failed_from
     name = await asyncio.to_thread(_display_name, products, principal, wid)
     admission = await _new_self_test(kernel, principal, wid, status.get("spec_ref"), latest, products)
     ref = status.get("spec_ref")
+    own = tuple(key for key, _ in own_builds(status))
     if latest is not None and ref:
         latest = {**latest, "of": {"kind": "build", "build": ref.get("version")}}
     # fix 3 (live uc22 turn 6): a candidate's retest that finished after the build's own self-test is what the brain works on
@@ -230,7 +232,7 @@ async def quality_facts(kernel, products, authority, principal, wid, failed_from
     return fit_failed({"workspace_id": wid, "agent_name": name, "committed_build": ref is not None,
                        "latest_self_test": _in_words(latest), **({"previous": _in_words(previous)} if previous else {}),
                        "earlier_build": _in_words(earlier),
-                       "new_self_test": admission, "current_set": await current_set_view(kernel, principal, wid)}, failed_from)
+                       "new_self_test": admission, "current_set": await current_set_view(kernel, principal, wid, own)}, failed_from)
 
 
 # What one read_agent_quality result may take, in UTF-8 bytes of the JSON the tool
@@ -356,7 +358,7 @@ SET_NOTE = ("Each case's id names it in a change's payload removes (its exact qu
             "source scenario, privacy normal) or removed.")
 
 
-async def current_set_view(kernel, principal, wid):
+async def current_set_view(kernel, principal, wid, builds=()):
     """The cases of
     the workspace's current published set as data (id, question, source, privacy, tile, and `never_judged` where no test world
     here lets the set's judge see it, `test_world.never_judged_here`), at most SET_CASES_LISTED, each question bounded. A case the
@@ -371,14 +373,14 @@ async def current_set_view(kernel, principal, wid):
                          subject_id=principal.subject_id)
     try:
         async with kernel.host.units(scope_of(principal)) as uow:
-            found = await current_set(uow.session, scope)
+            found = await current_set(uow.session, scope, builds)
             if found is None:
                 return None
-            cases = [normalize_case(item["case"]) for item in await current_set_case_versions(uow.session, scope)]
+            cases = [normalize_case(item["case"]) for item in await current_set_case_versions(uow.session, scope, builds)]
             provider = ((found[1].get("settings") or {}).get("judge") or {}).get("provider")
-            blocked = ({digest(case) for case in never_judged_here(cases, await _current_world(uow.session, scope), provider)}
+            blocked = ({digest(case) for case in never_judged_here(cases, await _current_world(uow.session, scope, builds), provider)}
                        if provider else set())
-            waiting = await _waiting_for_world(uow.session, scope, cases)   
+            waiting = await _waiting_for_world(uow.session, scope, cases, builds)   
     except Exception:   # noqa: BLE001 - a projection: said as unread
         _log.warning("the current set's cases are unavailable", exc_info=True)
         return None
@@ -405,7 +407,7 @@ def shown_question(case):
     return case_question(case, SET_QUESTION_CHARS) if name == case.input else name
 
 
-async def current_case_refs(kernel, principal, wid):
+async def current_case_refs(kernel, principal, wid, builds=()):
     """The cases of the workspace's current published set as (id, question), in the order read_agent_quality
     lists them, so a test the brain names by its exact question or its number in that list is resolved to its id here, from the
     workspace's own records. () when there is no current set or it cannot be read (then nothing is resolved)."""
@@ -416,9 +418,9 @@ async def current_case_refs(kernel, principal, wid):
                          subject_id=principal.subject_id)
     try:
         async with kernel.host.units(scope_of(principal)) as uow:
-            if await current_set(uow.session, scope) is None:
+            if await current_set(uow.session, scope, builds) is None:
                 return ()
-            cases = [normalize_case(item["case"]) for item in await current_set_case_versions(uow.session, scope)]
+            cases = [normalize_case(item["case"]) for item in await current_set_case_versions(uow.session, scope, builds)]
     except Exception:   # noqa: BLE001 - nothing is resolved from a set that cannot be read
         _log.warning("the current set's cases are unavailable", exc_info=True)
         return ()
@@ -434,14 +436,14 @@ WAITING_NOTE = ("waits_for_world_approval marks a case of real data the platform
                 "the client approves the test world on its card (publish_quality_change, kind fixture).")
 
 
-async def _waiting_for_world(session, scope, cases):
+async def _waiting_for_world(session, scope, cases, builds=()):
     """The ids of `cases` of recorded real data that the workspace's current test world may not show the judge, because the
     client has not approved that world's version on its card (`test_world.waits_for_world_approval`)."""
     from agentogami.hosts.build_task import current_fixture_pin
     from agentogami.hosts.test_world import client_approved_world, recorded_real, waits_for_world_approval
     if not any(map(recorded_real, cases)):
         return set()
-    pin = await current_fixture_pin(session, scope)
+    pin = await current_fixture_pin(session, scope, builds)
     approved = pin is not None and await client_approved_world(session, scope, pin.version_id, pin.sha256)
     return {digest(case) for case in cases if waits_for_world_approval(case, approved)}
 
@@ -460,6 +462,7 @@ async def _new_self_test(kernel, principal, wid, ref, latest, products=None):
     `QualityEvaluation._admission` refuses on) over the set and test world an `eval_run` of the committed build would pin."""
     from agentogami.capabilities.quality.models import QualityScope
     from agentogami.contracts import SpecRef
+    from agentogami.hosts.build_approval import returned_builds
     from agentogami.hosts.quality_unchanged import final_report_now, refusal_text
     from agentogami.kernel.policy import scope_of
     if not ref:
@@ -469,8 +472,9 @@ async def _new_self_test(kernel, principal, wid, ref, latest, products=None):
     scope = QualityScope(client_id=principal.client_id, tenant_id=principal.tenant_id, workspace_id=wid,
                          subject_id=principal.subject_id)
     try:
+        builds = () if products is None else await asyncio.to_thread(returned_builds, products, principal, wid)
         async with kernel.host.units(scope_of(principal)) as uow:
-            final = await final_report_now(uow.session, scope, spec_ref=SpecRef.model_validate(ref).model_dump(mode="json"))
+            final = await final_report_now(uow.session, scope, spec_ref=SpecRef.model_validate(ref).model_dump(mode="json"), builds=builds)
     except Exception:   # noqa: BLE001 - a projection: never the reason the result cannot be read
         _log.warning("the self-test admission fact is unavailable", exc_info=True)
         return {"admitted": None, "why_not": "could not be decided here; the start itself decides"}

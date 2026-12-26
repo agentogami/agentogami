@@ -22,6 +22,10 @@ The date records this development entry, not a publication date.
 - Fix: a version you return to can be put live. A return bound the agent to the earlier version but left the newer version's text as the
   saved design, so Go live was refused as "The design changed after it was built". Now the saved design goes back too, the Brain makes the
   next change on it, the version's own last test and Go live count for it again, and on a stopped agent Start again starts it.
+- Fix: a version you return to can be tested again. "Run the self-test again" was refused, because a return is no build; now the approval of
+  that version's own build stands for its test, with its own questions, its limits and what is left of them. A version you approved no build
+  of says so, and to ask the Brain to build it again.
+- Fix: a version built twice from the same design can be returned to. The second record of its build made every return to it fail.
 - Fix: a version whose actions write in another system can be returned to. It was refused by today's rules because the return tried it under
   a stricter profile than a build of it uses; every rule and approval of a build today stays in force. What still refuses names the reason.
 - Fix (Studio): Versions explains a return above its button, with Cancel beside it, in plain words; the result names the version's last test

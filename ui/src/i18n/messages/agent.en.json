@@ -728,6 +728,7 @@
   "host.versions.model": "A model this version was built with is no longer set up here, so it cannot be restored. Ask the Brain to build it again.",
   "host.versions.tool": "A tool of this version can no longer run here, so it cannot be restored. Ask the Brain to build it again.",
   "host.versions.reviewer": "Nobody is set to confirm an action of this version, so it cannot be restored. Ask the Brain to build it again.",
+  "host.versions.noCard": "This version was not built from a build card you approved, so it cannot be tested. Ask the Brain to build it again.",
   "host.reason.source": "Add or skip the source: {name}",
   "host.reason.sourceRemovable": "Enter the key on the card for {name}, or ask the Brain to remove that connection",
   "host.reason.sourceUntestable": "Skip the source, it cannot be tested here: {name}",

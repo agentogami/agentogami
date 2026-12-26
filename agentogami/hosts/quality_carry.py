@@ -56,13 +56,13 @@ async def case_results(session, scope, builds=None) -> dict[str, str]:
 FIRST_HAND_SOURCES = ('client', 'safety', 'client_request')   # The platform's cases from the client's own words
 
 
-async def carried_cases(session, scope, cited) -> list[dict]:
+async def carried_cases(session, scope, cited, builds=()) -> list[dict]:
     """EVERY still-approved case of the current set, most important first: those that failed in the newest self-test, those named in
     `cited` (the ids a fix of the brain cites), those whose source is the client's or safety, then the rest (C2). The caller keeps
     as many from the front as the new set has room for."""
     failed = await failed_cases(session, scope)
     ranked = []
-    for position, item in enumerate(await current_set_case_versions(session, scope)):
+    for position, item in enumerate(await current_set_case_versions(session, scope, builds)):
         case, case_id = item['case'], digest(item['case'])
         rank = 0 if case_id in failed else 1 if case_id in cited else 2 if case.get('source') in FIRST_HAND_SOURCES else 3
         ranked.append((rank, position, case))

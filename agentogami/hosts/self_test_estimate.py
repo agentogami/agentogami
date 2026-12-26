@@ -273,9 +273,9 @@ def rebuild_cases(*, own: int, safety: int, carried: int, same_agent: bool) -> i
 
 
 async def latest_set_counts(session, client_id: str, tenant_id: str, workspace_id: str, *,
-                            with_repeated: bool = False) -> tuple[int, ...] | None:
+                            with_repeated: bool = False, set_version: str | None = None) -> tuple[int, ...] | None:
     """(the case count, the applicable platform safety case count) of the workspace's latest approved self-test set, or None when it
-    has none. The latest is the one approved most recently, by the operation that approved it (as `build_task.current_set_pin`
+    has none, or of the approved set `set_version` when that is given. The latest is the one approved most recently, by the operation that approved it (as `build_task.current_set_pin`
     ranks them). `with_repeated` adds a third count, the rule cases among them (`trials.repeated_case`: every applicable
     safety case, and the own cases whose approved content is one), each of which runs REPEATS times."""
     from agentogami.capabilities.quality.tables import versions
@@ -291,7 +291,8 @@ async def latest_set_counts(session, client_id: str, tenant_id: str, workspace_i
             & (agent_copies.c.state == "published") & (agent_copies.c.quality_op_id == versions.c.op_id))
     row = (await session.execute(select(versions.c.payload).select_from(joined).where(
         versions.c.client_id == client_id, versions.c.tenant_id == tenant_id, versions.c.workspace_id == workspace_id,
-        versions.c.kind == "set", versions.c.state == "approved").order_by(
+        versions.c.kind == "set", versions.c.state == "approved",
+        *(() if set_version is None else (versions.c.version_id == set_version,))).order_by(
         func.coalesce(operations.c.created_at, agent_copies.c.published_at).desc().nulls_last(), versions.c.version_id.desc()).limit(1))).scalar()
     if not isinstance(row, dict):
         return None

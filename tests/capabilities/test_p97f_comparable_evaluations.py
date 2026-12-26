@@ -496,7 +496,7 @@ def host_offer(monkeypatch, *, build, receipt, current, cited=(), failed=()):
     from agentogami.hosts import quality_carry
     from agentogami.hosts.quality import QualityHost, _BoundQuality
     owner = SimpleNamespace(client_id='c', tenant_id='t', subject_id='u')
-    host = QualityHost(SimpleNamespace(), fence=None, authority=None, clock=None)
+    host = QualityHost(SimpleNamespace(owned=lambda who, wid: SimpleNamespace(status=lambda wid: {})), fence=None, authority=None, clock=None)
     bound = _BoundQuality(host, registry=None, spec_ref=None)
     monkeypatch.setattr(_BoundQuality, 'live', lambda self, action_: SimpleNamespace(deps=SimpleNamespace(
         identity=SimpleNamespace(principal=owner))))
@@ -508,7 +508,7 @@ def host_offer(monkeypatch, *, build, receipt, current, cited=(), failed=()):
     monkeypatch.setattr(_BoundQuality, 'build_approval', build_approval)
     monkeypatch.setattr(_BoundQuality, '_cited_by_fixes', lambda self, principal, wid: set(cited))
 
-    async def current_cases(session, scope):
+    async def current_cases(session, scope, builds=()):
         return tuple({'state': 'approved', 'case': item} for item in current)
 
     async def failing(session, scope):

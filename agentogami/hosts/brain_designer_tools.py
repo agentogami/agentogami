@@ -509,9 +509,11 @@ class _DesignerServices(_NoteServices):
         if not tool_text.at_p13() or kernel is None:
             return None
         from agentogami.hosts.brain_home import current_case_refs
+        from agentogami.hosts.build_approval import returned_builds
 
         async def cases():
-            return await current_case_refs(kernel, identity.principal, target.workspace_id)
+            builds = await asyncio.to_thread(returned_builds, self.products, identity.principal, target.workspace_id)
+            return await current_case_refs(kernel, identity.principal, target.workspace_id, builds)
         return cases
 
     def _trial(self, identity, authority, target):

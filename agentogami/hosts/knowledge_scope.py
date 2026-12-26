@@ -344,7 +344,7 @@ async def world_pin_facts(kernel, products, principal, workspace_id, *, fixture_
     try:
         from agentogami.capabilities.quality.models import QualityScope
         from agentogami.capabilities.quality.store import read_approved_fixture
-        from agentogami.hosts.build_approval import committed_build_keys
+        from agentogami.hosts.build_approval import committed_build_keys, returned_builds
         from agentogami.hosts.build_task import current_fixture_pin
         found = await asyncio.to_thread(committed_build_keys, products, principal, workspace_id, client_root=kernel.client.root)
         if found is None:
@@ -353,7 +353,7 @@ async def world_pin_facts(kernel, products, principal, workspace_id, *, fixture_
                              subject_id=principal.subject_id)
         async with kernel.host.engine.connect() as conn:
             if fixture_pin is None:
-                pin = await current_fixture_pin(conn, scope)
+                pin = await current_fixture_pin(conn, scope, await asyncio.to_thread(returned_builds, products, principal, workspace_id))
                 if pin is None:
                     return None
                 fixture_pin = (pin.version_id, pin.sha256)

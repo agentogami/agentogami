@@ -495,7 +495,9 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
     """The Quality tab's view of the owner's newest stored report. Raises what the evaluation host raises."""
     tiles = await evaluation.configured_tiles(actor, workspace_id)
     from agentogami.hosts.quality_generation import coverage as read_coverage
-    covered = await read_coverage(kernel.host.units, actor, workspace_id, tiles)
+    from agentogami.hosts.build_approval import returned_builds
+    builds = await asyncio.to_thread(returned_builds, evaluation.products, actor, workspace_id)
+    covered = await read_coverage(kernel.host.units, actor, workspace_id, tiles, builds=builds)
     untested_settings = covered['untested_evidence_settings']
     coverage = QualityCoverage(untested_tiles=tuple(covered['untested_tiles']),
         untested_evidence_settings=None if untested_settings is None else tuple(untested_settings))

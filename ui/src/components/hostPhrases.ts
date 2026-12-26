@@ -21,6 +21,8 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['A model this version was built with is no longer set up here, so it cannot be restored. Ask the Brain to build it again.', 'host.versions.model'],
   ['A tool of this version can no longer run here, so it cannot be restored. Ask the Brain to build it again.', 'host.versions.tool'],
   ['Nobody is set to confirm an action of this version, so it cannot be restored. Ask the Brain to build it again.', 'host.versions.reviewer'],
+  // a version returned to whose own build this owner approved on no card (agentogami/hosts/build_approval.py)
+  ['This version was not built from a build card you approved, so it cannot be tested. Ask the Brain to build it again.', 'host.versions.noCard'],
   ['Your purpose is drafted.', 'host.purpose.drafted'],
   ['Your purpose is confirmed.', 'host.purpose.confirmed'],
   ['Confirmation must match the current saved needs. You confirm your purpose once, together with the build, on the build card.', 'host.purpose.explainPending'],

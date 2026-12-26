@@ -132,8 +132,10 @@ async def trigger_facts(evaluation, improvement, actor, workspace_id, *, improve
     await evaluation._human(actor, workspace_id)
     scope = improvement._scope(actor, workspace_id)
     build = await asyncio.to_thread(evaluation._build_ref, actor, workspace_id)
+    from agentogami.hosts.build_approval import returned_builds
+    builds = await asyncio.to_thread(returned_builds, evaluation.products, actor, workspace_id)
     async with improvement.units(scope_of(actor)) as uow:
-        pin = await current_set_pin(uow.session, scope)
+        pin = await current_set_pin(uow.session, scope, builds)
         baseline = baseline_evaluation_id
         if baseline is None and build is not None:
             baseline = await latest_evaluation(uow.session, scope, build)

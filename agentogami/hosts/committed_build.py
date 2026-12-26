@@ -56,6 +56,34 @@ def deployments_of(status, ref):
                                        if (row.get('version'), row.get('spec_hash')) == (returned.get('version'), returned.get('spec_hash'))))))
 
 
+# What a build card binds for the self-test, which the record of a return leaves out: the version's own build says it
+CARD_FIELDS = ('self_test_cap', 'self_test_rigour', 'self_test_rigour_words', 'knowledge_sources')
+
+
+def own_builds(status):
+    """The receipts ((key, row), oldest first) of the current version's own builds, when it is one the person returned to; () for any
+    other build. A return and a copy are no build. The receipts are kept in the order they were written (`_write_status`)."""
+    if not status.get('spec_ref'):
+        return ()
+    refs = [ref.model_dump(mode='json') for ref in deployments_of(status, SpecRef.model_validate(status['spec_ref']))[1:]]
+    return tuple((key, row) for key, row in (status.get('build_keys') or {}).items()
+                 if isinstance(row, dict) and row.get('spec_ref') in refs and not key.startswith(('restore:', 'copy:')))
+
+
+def own_build(store, wid, status):
+    """(receipt keys, manifest) of the newest build of the version the person returned to, or None when it has none here. The keys are
+    those of exactly that manifest, so the card that approved it and the limits it binds belong together."""
+    found = own_builds(status)
+    if not found:
+        return None
+    newest = found[-1][1]
+    keys = tuple(key for key, row in found if (row.get('spec_ref'), row.get('manifest_sha256')) == (newest['spec_ref'], newest.get('manifest_sha256')))
+    manifests = [manifest for digest, manifest in build_manifests(store, wid, digests=True)
+                 if manifest.get('spec_ref') == newest['spec_ref'] and manifest.get('source_hash') == newest.get('spec_hash')
+                 and newest.get('manifest_sha256') in (None, digest)]
+    return (keys, manifests[0]) if len(manifests) == 1 else None
+
+
 def tested_as(status):
     """The SpecRefs (as stored) whose test reports are the current version's own, when it is one the person returned to; () for any
     other build, where the newest report is read and its page says which version it is of."""
@@ -70,13 +98,14 @@ def read_historical_build(store, wid, principal, status, version, *, client_root
 
     A restore receipt is a later deployment of that version; its new identity
     cannot replace the original compiler inputs. Never use the current proposal
-    or caller metadata to fill a missing historical record.
+    or caller metadata to fill a missing historical record. The same design built again keeps its version number and may leave a second
+    record of it: the newest build of the version is the one, as the build card approved last is its authority (`own_build`).
     """
     source = store.spec_provenance(wid, version).get('proposal_hash')
     receipts = [row for row in status.get('build_keys', {}).values()
                 if row.get('version') == version and row.get('spec_hash') == source]
     matches = []
-    for manifest in build_manifests(store, wid):
+    for digest, manifest in build_manifests(store, wid, digests=True):
         ref = manifest.get('spec_ref')
         if (manifest.get('source_hash') != source or manifest.get('restore') is not None
                 or not any(row.get('spec_ref') == ref for row in receipts)):
@@ -91,10 +120,14 @@ def read_historical_build(store, wid, principal, status, version, *, client_root
             raise WorkspaceError('historical build provenance differs from its receipt')
         verify_kept_sources(manifest.get('kept_queries', ()), spec.tools.modules,
                             client_root=client_root, owner=status['principal'])
-        matches.append(manifest)
+        matches.append((digest, manifest))
+    if len(matches) > 1:
+        newest = next((row['manifest_sha256'] for row in reversed(receipts)
+                       if row.get('manifest_sha256') in [digest for digest, _ in matches]), None)
+        matches = [match for match in matches if match[0] == newest]
     if len(matches) != 1:
         raise WorkspaceError('historical build provenance is missing or ambiguous')
-    return matches[0]
+    return matches[0][1]
 
 
 def read_committed_build(store, wid, principal, status, *, client_root, refused=WorkspaceError):

@@ -718,6 +718,7 @@
   "host.versions.model": "このバージョンのビルドに使われたモデルがここでは設定されなくなったため、復元できません。Brainに再ビルドを依頼してください。",
   "host.versions.tool": "このバージョンのツールがここでは実行できなくなったため、復元できません。Brainに再ビルドを依頼してください。",
   "host.versions.reviewer": "このバージョンの操作を確認する人が設定されていないため、復元できません。Brainに再ビルドを依頼してください。",
+  "host.versions.noCard": "このバージョンは、あなたが承認したビルドカードから作られたものではないため、テストできません。Brainに再ビルドを依頼してください。",
   "host.reason.source": "ソースを追加またはスキップ：{name}",
   "host.reason.sourceRemovable": "{name}のカードでキーを入力するか、その接続の削除をBrainに依頼してください",
   "host.reason.sourceUntestable": "ソースをスキップしてください。ここではテストできません：{name}",

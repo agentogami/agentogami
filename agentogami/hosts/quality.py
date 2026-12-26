@@ -189,7 +189,9 @@ class _QualityStore:
         """fix 2: the workspace's current set pin, read in the case transition's own unit."""
         self._check(action)
         from agentogami.hosts.build_task import current_set_pin
-        return await current_set_pin(tx._unit.session, self.binding._scope(action))
+        scope = self.binding._scope(action)
+        builds = await self.binding.returned_builds(self.binding.live(action).deps.identity.principal, scope.workspace_id)
+        return await current_set_pin(tx._unit.session, scope, builds)
 
 
 def digest_of(case):
@@ -197,11 +199,11 @@ def digest_of(case):
     return digest(case)
 
 
-async def _current_world(session, scope):
+async def _current_world(session, scope, builds=()):
     """The workspace's current published test world (`build_task.current_fixture_pin`) as a FixturePayload, or None."""
     from agentogami.capabilities.quality.store import read_approved_fixture
     from agentogami.hosts.build_task import current_fixture_pin
-    pin = await current_fixture_pin(session, scope)
+    pin = await current_fixture_pin(session, scope, builds)
     if pin is None:
         return None
     try:
@@ -210,7 +212,7 @@ async def _current_world(session, scope):
         return None
 
 
-async def _never_judged_card(session, scope, payload):
+async def _never_judged_card(session, scope, payload, builds=()):
     """The change card's refusal of a draft (`payload`, a normalized set) holding a case no test world here lets its judge
     see (a draft staged before the staging's own check), or None. Feedback cases are the staging's exception too."""
     from agentogami.capabilities.quality.models import normalize_case
@@ -219,7 +221,7 @@ async def _never_judged_card(session, scope, payload):
     cases = [case for case in map(normalize_case, payload['cases']) if case.source != 'feedback']
     if not provider or not cases:
         return None
-    found = never_judged_here(cases, await _current_world(session, scope), provider)
+    found = never_judged_here(cases, await _current_world(session, scope, builds), provider)
     return never_judged_text(found, provider, head='quality set change refused, nothing was asked or published') if found else None
 
 
@@ -406,6 +408,11 @@ class _BoundQuality:
             raise QualityRefused('quality publication ' + NO_BUILD)
         return await build_approval(uow, principal, wid, found[2], authority=self.host.authority)
 
+    async def returned_builds(self, principal, wid):
+        """`build_approval.returned_builds`: which test questions and test data are the current ones of a version the person returned to."""
+        from agentogami.hosts.build_approval import returned_builds
+        return await asyncio.to_thread(returned_builds, self.host.products, principal, wid)
+
     async def pinned_documents(self, uow, principal, wid, action):
         """review M1: a published test world pins only documents the committed build reads in this host-bound
         workspace (hosts/knowledge_scope.agent_knowledge_refs), never another workspace's or an unlisted source."""
@@ -539,7 +546,7 @@ class _BoundQuality:
         # because the card's cap was sized from the set before; the cap now counts the whole carry). The cited and failed ones rank
         # first, for the 100 a set holds.
         cited = await asyncio.to_thread(self._cited_by_fixes, principal, wid)
-        cases = tuple(await carried_cases(uow.session, scope, cited))
+        cases = tuple(await carried_cases(uow.session, scope, cited, await self.returned_builds(principal, wid)))
         if held is not None:
             return ChangeCarry(cases)
         if await self._audience(action) == 'internal':   # an agent now for the client's own team: the customers' question leaves its set
@@ -645,7 +652,8 @@ class _BoundQuality:
         drafts = [case for case in drafts if case.source != 'feedback']
         if not drafts:
             return None
-        found = never_judged_here(drafts, await _current_world(uow.session, self._scope(action)), provider)
+        found = never_judged_here(drafts, await _current_world(uow.session, self._scope(action), await self.returned_builds(
+            self.live(action).deps.identity.principal, bound_workspace(action.prepared))), provider)
         return never_judged_text(found, provider, head='quality set refused, nothing was saved') if found else None
 
     async def relabel_refusal(self, action, uow, cases):
@@ -752,12 +760,13 @@ class _BoundQuality:
         principal = identity.principal
         scope = QualityScope(client_id=principal.client_id, tenant_id=principal.tenant_id, workspace_id=wid,
                              subject_id=principal.subject_id)
+        builds = await self.returned_builds(principal, wid)
         async with self.host.units(scope_of(principal)) as uow:
             root = (await uow.session.execute(select(workspaces.c.owner_subject_id, workspaces.c.state).where(
                 *_scope(workspaces, scope)))).first()
             if root is not None and (root.owner_subject_id != principal.subject_id or root.state != 'active'):
                 raise GuardViolation('quality workspace is unavailable')
-            found = await current_set(uow.session, scope)
+            found = await current_set(uow.session, scope, builds)
             row = (await uow.session.execute(select(versions.c.sha256, versions.c.revision, versions.c.state, versions.c.payload).where(
                 *_scope(versions, scope), versions.c.kind == 'case', versions.c.version_id == args.version_id))).first()
             untested = await built_untested(uow, identity, wid)
@@ -843,6 +852,7 @@ class _BoundQuality:
         from agentogami.kernel.policy import scope_of
         scope = QualityScope(client_id=principal.client_id, tenant_id=principal.tenant_id, workspace_id=wid,
                              subject_id=principal.subject_id)
+        builds = await self.returned_builds(principal, wid)
         async with self.host.units(scope_of(principal)) as uow:
             # the workspace's quality root: this person's and active (as `approved_case_versions` checks), or no draft at all
             root = (await uow.session.execute(select(workspaces.c.owner_subject_id, workspaces.c.state).where(
@@ -864,8 +874,8 @@ class _BoundQuality:
                 payload = normalize_set(plain(row.payload))
             except ValueError:
                 return None
-            current = [item['case'] for item in await current_set_case_versions(uow.session, scope)]
-            blocked = await _never_judged_card(uow.session, scope, payload)
+            current = [item['case'] for item in await current_set_case_versions(uow.session, scope, builds)]
+            blocked = await _never_judged_card(uow.session, scope, payload, builds)
         facts, unnamed = change_facts(current, payload)
         if unnamed:
             raise PayloadRefused(change_drop_refusal(unnamed, before_card=True))

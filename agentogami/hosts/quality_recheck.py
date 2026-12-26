@@ -121,15 +121,15 @@ async def complete_report(session, scope, ref):
     return mine[-1][1] if mine else None
 
 
-async def tested_build(session, scope, ref):
-    """Whether `ref` already has a completed report (whole or focused): its next self-test is then the full set."""
+async def tested_build(session, scope, *refs):
+    """Whether one of `refs` (a build, as `committed_build.deployments_of` names it) has a completed report (whole or focused)."""
     from agentogami.capabilities.quality.tables import evaluation_reports
-    wanted = ref.model_dump(mode='json')
+    wanted = [ref.model_dump(mode='json') for ref in refs]
     rows = (await session.execute(select(evaluation_reports.c.report).where(
         evaluation_reports.c.client_id == scope.client_id, evaluation_reports.c.tenant_id == scope.tenant_id,
         evaluation_reports.c.workspace_id == scope.workspace_id, evaluation_reports.c.phase.in_(('completed', 'incomplete'))
         ))).scalars().all()
-    return any(((row or {}).get('pins') or {}).get('agent_spec_ref') == wanted for row in rows)
+    return any(((row or {}).get('pins') or {}).get('agent_spec_ref') in wanted for row in rows)
 
 
 async def eligible_report(session, scope, ref, earlier):
