@@ -46,9 +46,9 @@ async function stream(page: Page) {
   return {
     connections,
     async connected(count: number) { await expect.poll(() => connections.length).toBe(count); },
-    emit(type: string, data: unknown, seq?: number) {
+    emit(type: string, data: unknown, seq?: number, at = Date.now()) {
       const body = seq === undefined ? data : { schema_version: 1, event_id: `event-${seq}`, seq,
-        type, run_id: 'native-run', payload: data };
+        ts: new Date(at).toISOString(), type, run_id: 'native-run', payload: data };
       connections.at(-1)!.response.write(`${seq === undefined ? '' : `id: ${seq}\n`}event: ${type}\ndata: ${JSON.stringify(body)}\n\n`);
     },
     drop() { connections.at(-1)!.response.end(); },
@@ -385,12 +385,12 @@ test('live tool cards collapse, use friendly verbs, pause for approvals and clos
     // while the clock is paused. Tool DOM/server connection alone is too early.
     await page.clock.pauseAt(new Date('2026-10-15T00:01:00Z'));
     status = 'running';
-    events.emit('run.claimed', {}, 1);
+    events.emit('run.claimed', {}, 1, Date.parse('2026-10-15T00:01:00Z'));   // the time counts by the host's stamps
     await timerStarted(1);
     await page.clock.runFor(3000);
     await expect(page.getByLabel('Run activity')).toContainText('3s');
     status = 'waiting_approval';
-    events.emit('approval.requested', {}, 2);
+    events.emit('approval.requested', {}, 2, Date.parse('2026-10-15T00:01:03Z'));
     await settle('Waiting for approval');
     const paused = await page.getByLabel('Run activity').textContent();
     await page.clock.fastForward(5000);
@@ -411,7 +411,7 @@ test('live tool cards collapse, use friendly verbs, pause for approvals and clos
     events.emit('delta.gap', { dropped: 3 });
     await expect(page.getByLabel('Tool activity')).toContainText('Live update missed');
     status = 'running';
-    events.emit('approval.decided', {}, 3);
+    events.emit('approval.decided', {}, 3, Date.parse('2026-10-15T00:01:08Z'));
     await timerStarted(2);
     await expect(page.getByLabel('Run activity')).toContainText('Working');
     await page.clock.runFor(2000);
@@ -465,28 +465,31 @@ test('approval decision stays paused until authoritative resumed lifecycle reads
     await page.clock.install();
     await page.goto(`/workspaces/${workspace}/try?run=native-run`);
     await events.connected(1);
+    const now = () => page.evaluate(() => Date.now());
+    events.emit('run.admitted', {}, 1, await now());   // the time counts from the turn's first event, by the host's stamps
     const initialReads = reads.length;
     const activity = page.getByLabel('Run activity');
     await expect(activity).toContainText('Working');
     await page.clock.fastForward(2000);
     await expect(activity).toContainText('2s');
     status = 'waiting_approval';
-    events.emit('approval.requested', {}, 1);
+    events.emit('approval.requested', {}, 2, await now());
     await expect(activity).toContainText('Waiting for approval');
-    events.emit('approval.decided', {}, 2);
+    events.emit('approval.decided', {}, 3, await now());
     await expect.poll(() => reads.length).toBe(initialReads + 2);
     await page.clock.fastForward(5000);
     await expect(activity).toContainText('Waiting for approval');
     await expect(activity).toContainText('2s');
-    events.emit('run.resume_requested', {}, 3);
+    events.emit('run.resume_requested', {}, 4, await now());
     await expect.poll(() => reads.length).toBe(initialReads + 3);
     await expect(activity).toContainText('Waiting for approval');
     status = 'running';
-    events.emit('run.claimed', {}, 4);
+    events.emit('run.claimed', {}, 5, await now());
     await expect(activity).toContainText('Working');
     await page.clock.fastForward(1000);
-    await expect(activity).toContainText('3s');
-    events.emit('segment.started', {}, 5);
+    // only the wait for the person is left out, as in the finished turn's time: the five seconds the run took to go on after the answer count
+    await expect(activity).toContainText('8s');
+    events.emit('segment.started', {}, 6, await now());
     await expect.poll(() => reads.length).toBe(initialReads + 5);
     expect(reads.slice(initialReads)).toEqual(['waiting_approval', 'waiting_approval', 'waiting_approval', 'running', 'running']);
   } finally { await events.close(); }
@@ -525,6 +528,7 @@ test('a deferred old reconnect read cannot mark an explicitly reopened stream lo
     // remains usable after the old response completes, without a timer sleep.
     events.emit('delta', { kind: 'text', index: 0, text: 'Still receiving live updates' });
     await expect(page.getByText('Still receiving live updates', { exact: true })).toBeVisible();
+    events.emit('run.admitted', {}, 1, await page.evaluate(() => Date.now()));   // the time counts from the turn's first event
     await page.clock.fastForward(1000);
     await expect(activity).toContainText('Working');
     await expect(activity).toContainText('1s');

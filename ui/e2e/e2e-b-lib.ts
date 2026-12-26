@@ -57,9 +57,9 @@ export async function sseStream(page: Page) {
   return {
     connections,
     async connected(count: number) { await expect.poll(() => connections.length).toBeGreaterThanOrEqual(count); },
-    emit(type: string, data: unknown, seq?: number) {
+    emit(type: string, data: unknown, seq?: number, at = Date.now()) {
       const runId = connections.at(-1)!.url.pathname.split('/')[3];
-      const body = seq === undefined ? data : { schema_version: 1, event_id: `event-${seq}`, seq, type, run_id: runId, payload: data };
+      const body = seq === undefined ? data : { schema_version: 1, event_id: `event-${seq}`, seq, ts: new Date(at).toISOString(), type, run_id: runId, payload: data };
       connections.at(-1)!.response.write(`${seq === undefined ? '' : `id: ${seq}\n`}event: ${type}\ndata: ${JSON.stringify(body)}\n\n`);
     },
     async close() { for (const item of connections) item.response.destroy(); await new Promise<void>(resolve => server.close(() => resolve())); },
