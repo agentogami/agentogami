@@ -6,6 +6,7 @@ import { ApiFixError, getApiAuthRevision } from '../../api/client';
 import { acceptCarried, clickCopySelfTest, readReview, testOf, type ReviewCard } from '../../api/designerFlowClient';
 import { startEvaluation } from '../../api/qualityClient';
 import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
+import { useTestBefore } from '../../hooks/useTestBefore';
 import { useLanguage, useText } from '../../i18n';
 import { ClientRequestLines } from '../ClientRequestLines';
 import { GroundingLines } from '../GroundingLines';
@@ -44,6 +45,7 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   const card = review.data;
   const quality = useQualityView(workspaceId, card?.spec != null);
   const build = useCurrentBuild(workspaceId);
+  const { before, reading } = useTestBefore(workspaceId, quality.data && (quality.data.report?.evaluation_id ?? null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const inFlight = useRef(false);
@@ -58,6 +60,23 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   const stopped = quality.data?.self_test;   // P13: the test could not start, or stopped
   const copyOffer = card.copy_self_test ?? null;
   const carried = gates?.carried && !gates.carried.accepted ? gates.carried : null;
+  // while a newer test runs, the last finished result stays on the page and says that it is the test before's; once that test ended, only its
+  // own result is drawn (the report is read again first)
+  const last = quality.data?.report;
+  if (last && ((before && (!finished || gates?.evaluation_id === last.evaluation_id)) || (reading && !finished))) {
+    const counts = gradedCounts(last.totals.passed, last.totals.of, last.totals.failed, last.untested?.length ?? 0);
+    return <section className="talk-card" aria-label="Test report" data-state="before">
+      <header><IconTile icon={FlaskConical} /><div><h3>{t('card.test.title')}</h3></div></header>
+      {reading ? <Loader label={t('quality.loading')} /> : <>
+        <p className="talk-card-meta" role="note">{t('quality.testBefore')}</p>
+        {counts.graded > 0 && <><p className="talk-card-big"><strong className="nums">{num(last.totals.passed)}</strong> <span>{counts.graded < last.totals.of
+          ? `${t('card.test.ofRanPassed', { graded: num(counts.graded) })} · ${restLine(t, num, counts.notGraded, last.untested?.length ?? 0)}` : t('card.test.ofPassed', { of: num(last.totals.of) })}</span></p>
+          <TestRunBar passed={last.totals.passed} failed={last.totals.failed} total={last.totals.of} /></>}
+        <div className="talk-card-actions">
+          <Link className="ui-button ui-button--quiet" to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/advanced/tests`}>{t('card.test.seeAll')}</Link>
+        </div></>}
+    </section>;
+  }
   if (!finished && !notRun && !stopped && !copyOffer && !carried) return null;
 
   async function run(action: () => Promise<ReviewCard>) {

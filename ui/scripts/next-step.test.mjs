@@ -529,7 +529,9 @@ test('a running self-test says what its numbers count in each phase', () => {
   const words = test => nextStep({ ...base, built: built({ test: { ...test0, state: 'running', ...test } }) }).exists.at(-1);
   assert.deepEqual(words({ done: 0, total: 10 }), { key: 'strip.fact.testAsking' });
   assert.deepEqual(words({ done: 2, total: 10 }), { key: 'strip.fact.testing', vars: { done: 2, total: 10 } });
-  for (const done of [0, 4, 9]) assert.deepEqual(words({ done, total: 10, checking: true }), { key: 'strip.fact.testCheckingCount', vars: { done, total: 10 } });
+  // none checked yet: "0 of 10 checked" stood for some seconds and read as if nothing moved, so the count is said from the first one on
+  assert.deepEqual(words({ done: 0, total: 10, checking: true }), { key: 'strip.fact.testChecking' });
+  for (const done of [1, 4, 9]) assert.deepEqual(words({ done, total: 10, checking: true }), { key: 'strip.fact.testCheckingCount', vars: { done, total: 10 } });
   assert.deepEqual(words({ done: 10, total: 10, checking: true }), { key: 'strip.fact.testChecking' });
 });
 

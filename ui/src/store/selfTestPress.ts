@@ -34,3 +34,19 @@ export function pressWaits(press: string, readAt: number): 'sending' | 'accepted
   if (state === 'sending') return Date.now() - Number(at) < SENDING_MS ? 'sending' : null;
   return state === 'accepted' && readAt <= Number(at) ? 'accepted' : null;
 }
+
+/** The host starts a self-test from a short run of its own in the Brain's session (`hosts/quality_route.py`), which ends before the press
+ * is answered. While the press is on its way, a run the page had not seen before it is that one: no turn of the Brain, so nothing says
+ * the Brain works. A refused press leaves no such run (a turn that held the session is why it was refused). */
+const runs = new Map<string, { before: string; starter: string }>();
+export function startsSelfTest(workspaceId: string, press: string, runId: string | undefined): boolean {
+  if (!runId) return false;
+  let kept = runs.get(workspaceId);
+  if (!kept) runs.set(workspaceId, kept = { before: '', starter: '' });
+  if (pressWaits(press, Infinity) === 'sending') { if (runId !== kept.before) kept.starter = runId; }
+  else {
+    if (!press) kept.starter = '';
+    if (runId !== kept.starter) kept.before = runId;
+  }
+  return runId === kept.starter;
+}

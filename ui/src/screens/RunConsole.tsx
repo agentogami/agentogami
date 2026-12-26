@@ -435,7 +435,7 @@ function NativeTurn({ workspaceId, runId, onRequestChanges, runParameter, onResu
     {original && capability && !view.error && <SwitchToWork key={runId} {...work}
       original={original} capability={capability} workspaceId={workspaceId} authRevision={authRevision} />}
     {questions ? <><QuestionRun initialRunId={runId} embedded runParameter={runParameter} /><div ref={setTraceSlot} />{kept && <KeptTrace trace={kept} />}</> : <>
-      {view.text && !outcome.terminal && <StreamingMarkdown text={view.text} />}
+      {view.text && !outcome.terminal && <StreamingMarkdown text={view.text} streaming />}
       {typeof outcome.content === 'string' && <StreamingMarkdown text={outcome.content} />}
       <SourceChips sources={cited} label={t('console.sources')} />
       <div ref={setTraceSlot} />

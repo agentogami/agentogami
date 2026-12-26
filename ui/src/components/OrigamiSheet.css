@@ -88,6 +88,9 @@
   font-weight: var(--weight-medium);
 }
 
+/* the count of the test before, while a newer one runs */
+.origami-tab-count[data-before] { opacity: .65; }
+
 .origami-sheet-tab[aria-selected="true"] .origami-tab-count {
   background: var(--primary-soft);
   color: var(--primary-text);

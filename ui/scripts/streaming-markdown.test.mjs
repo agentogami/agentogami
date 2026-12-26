@@ -54,3 +54,21 @@ test('T05.23 markdown allows only explicit http https and mailto links and never
     assert.match(html, /(?:track\.png|data:image)/);
   }
 });
+
+// While an answer is still arriving, a bold marker that has not been closed yet was drawn as two stars for a moment.
+test('a bold marker that is still open is not drawn while the text streams', () => {
+  const live = text => renderToStaticMarkup(createElement(StreamingMarkdown, { text, streaming: true }));
+  for (const text of ['Start **hel', 'Start **', 'Start *', 'Start **hello*', 'One\n\n- **Price', '**bold** and **mo', 'نتیجه: **خو', '结果是**重要']) {
+    assert.doesNotMatch(live(text), /\*/, JSON.stringify(text));
+  }
+  assert.match(live('Start **hel'), /Start hel/);
+  assert.match(live('Start **hello**'), /Start <strong>hello<\/strong>/);
+  assert.match(live('**bold** and **mo'), /<strong>bold<\/strong> and mo/);
+  // stars that are no open marker stay: a code block or code words hold them as text, and a power or a lone star in a sentence is the author's
+  assert.match(live('```py\nx = 2 **'), /x = 2 \*\*/);
+  assert.match(live('Use `**` for bold'), /<code>\*\*<\/code>/);
+  assert.match(live('2**10 is 1024'), /2\*\*10/);
+  assert.match(live('a * b'), /a \* b/);
+  // a finished text is drawn as written
+  assert.match(render('Start **hel'), /Start \*\*hel/);
+});

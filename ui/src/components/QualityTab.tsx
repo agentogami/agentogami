@@ -1,8 +1,7 @@
-import { useRef } from 'react';
 import { BrandMark } from '@agentogami/brand';
 import type { QualityFailure, QualityOffPurpose, QualityReport, QualityTotals, QualityVersion } from '../api/generated';
 import { Badge, Button, Card, EmptyState, ErrorState, Loader, TestRunBar } from './ui/primitives';
-import { useHeaderTest } from '../hooks/useHeaderTest';
+import { useTestBefore } from '../hooks/useTestBefore';
 import { useViewMode } from '../store/viewMode';
 import { AdvancedScope, useLanguage, useText, type MessageKey } from '../i18n';
 import { QualityAdvanced } from './QualityAdvanced';
@@ -50,23 +49,13 @@ export function duration(seconds: number, say: Say, num: (value: number) => stri
     : say('quality.duration.ms', { m: num(Math.floor(whole / 60)), s: num(whole % 60) });
 }
 
-/** Whether a newer self-test runs beside the report on the page. The report that was here while the test ran is the one before it; one that
- * arrives when it ends is its own, also while the header's read still says for a moment that the test runs. */
-function useTestBefore(workspaceId: string, evaluation: string | null): boolean {
-  const { open } = useHeaderTest(workspaceId);
-  const before = useRef<string | null>(null);
-  if (!open) before.current = null;
-  else if (before.current === null) before.current = evaluation;
-  return open && evaluation !== null && before.current === evaluation;
-}
-
 const notPassed = (totals: QualityTotals) => totals.failed + totals.indeterminate + totals.invalid;
 
 export function QualityTab({ workspaceId, onAsk }: { workspaceId: string; onAsk: (request: string) => void }) {
   const { advanced } = useViewMode();
   const t = useText();
   const quality = useQualityView(workspaceId);
-  const before = useTestBefore(workspaceId, quality.data?.report?.evaluation_id ?? null);
+  const { before, reading } = useTestBefore(workspaceId, quality.data && (quality.data.report?.evaluation_id ?? null));
   if (quality.isError) return <ErrorState title={t('quality.unavailable')} description={t('quality.unavailableText')}>
     <Button onClick={() => void quality.refetch()}>{t('quality.retry')}</Button></ErrorState>;
   if (!quality.data) return <Loader label={t('quality.loading')} />;
@@ -84,11 +73,13 @@ export function QualityTab({ workspaceId, onAsk }: { workspaceId: string; onAsk:
     <SelfTestState selfTest={quality.data.self_test} />
     <RerunSelfTest workspaceId={workspaceId} view={quality.data} />
     {before && <p className="quality-earlier" role="note">{t('quality.testBefore')}</p>}
-    {report === null
-      ? <EmptyState title={t('quality.noResults')} description={t('quality.noResultsText')} />
-      : <ReportCard report={report} workspaceId={workspaceId} />}
-    <Coverage tiles={report ? report.untested_tiles : coverage.untested_tiles}
-      settings={coverage.untested_evidence_settings} />
+    {reading ? <Loader label={t('quality.loading')} /> : <>
+      {report === null
+        ? <EmptyState title={t('quality.noResults')} description={t('quality.noResultsText')} />
+        : <ReportCard report={report} workspaceId={workspaceId} />}
+      <Coverage tiles={report ? report.untested_tiles : coverage.untested_tiles}
+        settings={coverage.untested_evidence_settings} />
+    </>}
     {advanced && <AdvancedScope><QualityAdvanced workspaceId={workspaceId} onAsk={onAsk} /></AdvancedScope>}
   </section>;
 }
@@ -329,7 +320,7 @@ function Net({ which, net, shared, notCompared, before, now }: { which: string; 
 function NewAndGone({ which, shared, before, now }: { which: string; shared: number; before: number; now: number }) {
   const t = useText();
   const num = useNumber();
-  return <>{now > shared && <p>{t('quality.net.added', { n: num(now - shared) })}</p>}
+  return <>{now > shared && <p>{t('quality.net.added', { n: num(now - shared), version: which })}</p>}
     {before > shared && <p>{t('quality.net.dropped', { n: num(before - shared), version: which })}</p>}</>;
 }
 
