@@ -282,6 +282,7 @@
   "mode.retrySwitch": "Retry switching",
   "mode.loading": "Loading mode…",
   "mode.saving": "Saving mode…",
+  "mode.runUnread": "You can switch once the current run's status is known.",
   "mode.tryAgain": "Try again",
   "attach.button": "Attach files",
   "attach.hint": "Up to {n} files · 25 MiB each",

@@ -799,6 +799,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       {advanced && <SessionModeControl workspaceId={workspaceId} sessionId={sessionId}
         disabled={sending || workStarting || Boolean(attempt.current)}
         activeRun={runId ? { runId, settled: terminalRun === runId } : undefined}
+        runUnread={!history.data || (Boolean(runId) && terminalRun !== runId && turnStatus === '')}
         onSwitching={value => { switchingRef.current = value; setSwitching(value); }} />}
       {/* Simple view has no mode switch, but a failed read of the mode still blocks Send: say so, with the way to try again. */}
       {!advanced && mode.isError && <div role="alert" className="ui-error">

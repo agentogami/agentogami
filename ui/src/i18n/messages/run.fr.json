@@ -282,6 +282,7 @@
   "mode.retrySwitch": "Réessayer le changement",
   "mode.loading": "Chargement du mode…",
   "mode.saving": "Enregistrement du mode…",
+  "mode.runUnread": "Vous pourrez changer de mode quand l'état de l'exécution en cours sera connu.",
   "mode.tryAgain": "Réessayer",
   "attach.button": "Joindre des fichiers",
   "attach.hint": "Jusqu’à {n} fichiers · 25 Mio chacun",

@@ -280,6 +280,7 @@
   "mode.retrySwitch": "전환 다시 시도",
   "mode.loading": "모드를 불러오는 중…",
   "mode.saving": "모드를 저장하는 중…",
+  "mode.runUnread": "현재 실행의 상태를 확인하면 전환할 수 있습니다.",
   "mode.tryAgain": "다시 시도",
   "attach.button": "파일 첨부",
   "attach.hint": "최대 {n}개 파일 · 개당 25MiB",

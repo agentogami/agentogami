@@ -113,14 +113,14 @@ jobs:
         id: touched
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            changed="$(git diff --name-only HEAD^1 HEAD -- ui agentogami clients tests_e2e .github/workflows/ci.yml)"
+            changed="$(git diff --name-only HEAD^1 HEAD -- ui agentogami clients tests tests_e2e packages/brand pyproject.toml .github/workflows/ci.yml)"
           else
             changed=all
           fi
           if [ -n "$changed" ]; then
             echo "run=yes" >> "$GITHUB_OUTPUT"
           else
-            echo "Journeys not run: nothing under ui/, agentogami/, clients/, tests_e2e/ or this workflow changed." >> "$GITHUB_STEP_SUMMARY"
+            echo "Journeys not run: nothing under ui/, agentogami/, clients/, tests/, tests_e2e/, packages/brand/, pyproject.toml or this workflow changed." >> "$GITHUB_STEP_SUMMARY"
           fi
       - if: steps.touched.outputs.run == 'yes'
         uses: actions/setup-python@v5
