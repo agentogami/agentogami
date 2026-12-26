@@ -13,6 +13,8 @@ export type LiveTool = ToolStarted & { state: 'running' | 'done' | 'failed' | 'c
 // text part in the saved transcript; live, they arrive as one stream of deltas and would otherwise run together with no space)
 // `replyFrom`: where in `text` the reply now streaming began, so a working note that names the tool it calls leaves the live card
 // when that tool starts (`withoutNote`), as it leaves the saved conversation
+/** `from`: when the turn started, moved on by the time it waited for the person. `held`: since when it waits now, or null. */
+export type TurnClock = { from: number; held: number | null };
 type RunView = { result: RunResult | null; text: string; textBreak?: boolean; replyFrom?: number; tools: LiveTool[]; loading: boolean;
   error: string; connection: 'connecting' | 'open' | 'lost' | 'closed'; checking: boolean; stopping: boolean;
   /** The class name the host gave for a failed run (`run.failed`'s `error`; never a message). Only known while this page saw the event. */
@@ -20,8 +22,8 @@ type RunView = { result: RunResult | null; text: string; textBreak?: boolean; re
   /** the fixed reason code of a failed run (`run.failed`'s `reason`, or the result's `failure_reason` when the page opened
    * after the run ended), e.g. `provider_auth`; null when none was given. */
   failureReason: string | null;
-  /** How old the run was (ms) when this page first saw an event of it: its own `ts`, not the page load. 0 until an event arrives. */
-  headStartMs: number;
+  /** The running turn's clock, by the host's own stamps of its events, so every tab shows the same time. Null until an event of it arrived. */
+  clock: TurnClock | null;
   /** How long the finished turn worked (ms), by the host's own stamps of its events, less the time it waited for the person: every tab that
    * followed it says the same. Null while it runs, and for a turn opened after it ended. */
   tookMs: number | null;
@@ -29,7 +31,7 @@ type RunView = { result: RunResult | null; text: string; textBreak?: boolean; re
    * replays the durable events from the start, and every call leaves one of them, so the run used no tools. False when the page did
    * not see the end (a turn opened after it ended): then nothing is known. */
   noTools: boolean };
-const initial = (): RunView => ({ result: null, text: '', tools: [], loading: true, error: '', connection: 'connecting', checking: false, stopping: false, failure: null, failureReason: null, headStartMs: 0, tookMs: null, noTools: false });
+const initial = (): RunView => ({ result: null, text: '', tools: [], loading: true, error: '', connection: 'connecting', checking: false, stopping: false, failure: null, failureReason: null, clock: null, tookMs: null, noTools: false });
 /** The durable events a tool call leaves: a read's audit, a refusal, or a write's admission and attempt. */
 const toolRecords = new Set<EventType>(['tool.audited', 'tool.denied', 'operation.admitted', 'operation.attempt']);
 
@@ -59,10 +61,9 @@ export function useKernelRun(workspaceId: string, runId: string, resultReader = 
     let terminal = false;
     let readRevision = 0;
     let calls = 0;   // durable tool records seen on the stream (`toolRecords`)
-    // The run's age when this page first saw it, less the time it waited for the person's approval before that (replayed events):
-    // that wait is not work, and the live page does not count it either.
-    let firstStamp: number | null = null, seenAt = 0, waitedBefore = 0, askedAt: number | null = null;
-    let lastStamp = 0, waited = 0, waitsSince: number | null = null;   // the same by the stamps alone, for the whole turn
+    // The turn's time by the stamps alone, less the time it waited for the person's approval: that wait is not work.
+    let firstStamp: number | null = null, lastStamp = 0, waited = 0, waitsSince: number | null = null;
+    let start = 0;   // the first stamp; or when this page saw it, where the page's own clock is behind the host's
     // E02 (e2e lane A re-test): when the connection is lost for good the page used to wait for "Retry connection" even after the
     // host was back. It now asks again by itself at growing gaps (1, 2, 4 ... at most 30 s; a hidden tab waits), and a connection
     // that opens starts the gaps again. The button stays for a person who does not want to wait.
@@ -143,13 +144,9 @@ export function useKernelRun(workspaceId: string, runId: string, resultReader = 
           lastStamp = Math.max(lastStamp, stamp);
           if (name === 'approval.requested') waitsSince ??= stamp;
           else if (name === 'approval.decided' && waitsSince !== null) { waited += Math.max(0, stamp - waitsSince); waitsSince = null; }
-          if (firstStamp === null) { firstStamp = stamp; seenAt = Date.now(); }
-          // An approval asked before this page opened: the wait up to the page opening is taken out of the age; once it is decided
-          // before that moment, only the part that really ran is put back. One open ask at a time stands for any number of cards.
-          if (name === 'approval.requested' && askedAt === null && stamp < seenAt) { askedAt = stamp; waitedBefore += seenAt - stamp; }
-          if (name === 'approval.decided' && askedAt !== null) { if (stamp < seenAt) waitedBefore -= seenAt - stamp; askedAt = null; }
-          const age = Math.max(0, seenAt - firstStamp - waitedBefore);
-          setView(old => old.headStartMs === age ? old : { ...old, headStartMs: age });
+          if (firstStamp === null) { firstStamp = stamp; start = Math.min(stamp, Date.now()); }
+          const from = start + waited, held = waitsSince;
+          setView(old => old.clock?.from === from && old.clock.held === held ? old : { ...old, clock: { from, held } });
         }
         // Adapted from hermes-agent@0a374d167 apps/desktop/src/store/session-states.ts:
         // reconcileBusyStatesOnReconnect: re-establish scoped state from authority.

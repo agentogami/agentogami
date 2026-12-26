@@ -28,6 +28,8 @@ test('bug 3a: a key card that waits does not hide a running build: the strip say
     (state.transcript as { messages: unknown[] }).messages.push(keyCard);
     await open(page);
     await expect(strip(page).locator('.status-strip-line')).toHaveText(/^Working/);
+    await events.connected(1);
+    events.emit('run.admitted', {}, 1);   // the turn's first event: its time counts from there
     await expect(strip(page)).toContainText(/\d+s|\d+:\d\d/);
     await expect(strip(page).getByRole('link')).toHaveCount(0);
     await expect(side(page).getByRole('link', { name: 'Add the key for HubSpot contacts' })).toBeVisible();

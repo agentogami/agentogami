@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { sseStream } from './e2e-b-lib';
 import { join } from 'node:path';
 import { HASH, journeyHost, liveView, runResult, WS, type JourneyState } from './journey-fixtures';
 
@@ -76,15 +77,21 @@ test('7: the working clock does not count the time an approval card waited for t
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.clock.install();
   const state = await journeyHost(page, 'build');
+  const events = await sseStream(page), began = Date.now();
   await page.goto(`${agent}/design`);
   const approve = page.getByRole('button', { name: 'Approve and build', exact: true });
   await expect(approve).toBeVisible({ timeout: 15_000 });
+  // the turn worked two seconds before it asked: the host's stamps say so, and say when it was answered
+  await events.connected(1);
+  events.emit('run.admitted', {}, 1, began - 2000);
+  events.emit('approval.requested', {}, 2, began);
   await page.clock.fastForward('10:00');   // the card waits ten minutes for the person
   // The run goes on only once the person has answered.
   await page.route(/\/api\/approvals\/[^/]+$/, async (route) => {
     state.run = runResult({ status: 'running', output: null });
     state.approvals = [];
     await route.fallback();
+    events.emit('approval.decided', {}, 3, began + 600_000);
   });
   await approve.click();
   const happening = page.getByRole('region', { name: 'Where things stand' }).locator('.status-strip-happening');
@@ -92,6 +99,7 @@ test('7: the working clock does not count the time an approval card waited for t
   await page.clock.fastForward(5000);
   await expect(happening).toContainText(/Working.* · ([5-9]|[1-3]\d)s/);
   await shot(page, '07-working-clock-after-approval');
+  await events.close();
 });
 
 test('8: a browser that never saw the Start building card still shows the brief as the Brain\'s, not as the person\'s words', async ({ page }) => {

@@ -106,10 +106,10 @@ const again = { completed_at: done, totals: totals(12, 1, 1, 8), graded: 13, cou
   { id: 'case-Who runs the shop?', name: 'Who runs the shop?', before: 'passed', after: 'failed', same_answer: false },
   { id: 'case-ok', name: 'Do you deliver?', before: 'failed', after: 'passed', same_answer: null }] };
 const AGAIN = {
-  en: { rows: ['The test before, same version12 of 13 graded passed · 1 not graded · 8 could not run', 'This test11 of 13 graded passed · 1 not graded · 8 could not run'],
-    changed: ['When do you close?Passed in the test before of this version, did not pass now. The agent gave the same answer; the check graded it differently.',
-      'Who runs the shop?Passed in the test before of this version, did not pass now. The agent answered differently.', 'Do you deliver?Did not pass in the test before of this version, passed now.'],
-    counted: 'Questions graded in both this test and the test before of this version: 13. Only these are compared.', none: 'Each of these questions got the same result in both tests.', earlier: 'There is no earlier version tested' },
+  en: { rows: ['The previous test, same version12 of 13 graded passed · 1 not graded · 8 could not run', 'This test11 of 13 graded passed · 1 not graded · 8 could not run'],
+    changed: ['When do you close?Passed in the previous test of this version, did not pass now. The agent gave the same answer; the check graded it differently.',
+      'Who runs the shop?Passed in the previous test of this version, did not pass now. The agent answered differently.', 'Do you deliver?Did not pass in the previous test of this version, passed now.'],
+    counted: 'Questions graded in both this test and the previous test of this version: 13. Only these are compared.', none: 'Each of these questions got the same result in both tests.', earlier: 'There is no earlier version tested' },
   fa: { rows: ['آزمایش قبلی، همین نسخه۱۲ از ۱۳ ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد', 'این آزمایش۱۱ از ۱۳ ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد'],
     changed: ['When do you close?در آزمایش قبلی همین نسخه قبول شده بود، حالا قبول نشد. دستیار همان پاسخ را داد؛ بررسی آن را متفاوت ارزیابی کرد.',
       'Who runs the shop?در آزمایش قبلی همین نسخه قبول شده بود، حالا قبول نشد. دستیار پاسخ متفاوتی داد.', 'Do you deliver?در آزمایش قبلی همین نسخه قبول نشده بود، حالا قبول شد.'],
@@ -139,8 +139,8 @@ for (const lang of ['en', 'fa'] as const) {
 // A test run again on one version, of an agent that has an earlier version too: two comparisons stand under each other. Every line says which
 // test it compares with, how many questions were graded in both is always said, and why the two tests graded another number of them.
 const EACH = {
-  en: { same: ['Questions graded in both this test and the test before of this version: 12. Only these are compared.', 'Each of these questions got the same result in both tests.',
-      'Questions graded in the test before of this version that could not run this time: 1. The reason is under each of them below.'],
+  en: { same: ['Questions graded in both this test and the previous test of this version: 12. Only these are compared.', 'Each of these questions got the same result in both tests.',
+      'Questions graded in the previous test of this version that could not run this time: 1. The reason is under each of them below.'],
     rows: ['Before: version 1', 'Now: version 2'], net: ['Questions graded in both this test and the test of version 1: 11. Only these are compared.', '1 fewer passed than in version 1.'],
     broke: 'Passed in version 1, not now', badge: 'Passed in version 1', every: ['13 of 13 passed', '11 of 12 graded passed · 1 could not run'], vague: /passed before|than before|earlier version/i },
   fa: { same: ['پرسش‌هایی که هم در این آزمایش و هم در آزمایش قبلی همین نسخه ارزیابی شدند: ۱۲. فقط همین‌ها با هم مقایسه می‌شوند.', 'هر یک از این پرسش‌ها در هر دو آزمایش همان نتیجه را گرفت.',
@@ -178,7 +178,7 @@ for (const lang of ['en', 'fa'] as const) {
     await page.reload();
     await expect(compare.locator('p')).toHaveCount(words.same.length - 1 + 4 + words.net.length);
     // a question this test added says which test it was not in, as its neighbours do
-    await expect(compare.getByText(lang === 'en' ? 'Questions in this test that were not in the test before of this version: 4.'
+    await expect(compare.getByText(lang === 'en' ? 'Questions in this test that were not in the previous test of this version: 4.'
       : 'پرسش‌های این آزمایش که در آزمایش قبلی همین نسخه نبودند: ۴.', { exact: true })).toBeVisible();
   });
 }

@@ -55,7 +55,7 @@ export function DevUi() {
             <textarea aria-label="While the Brain works" className="studio-composer-input dev-chat-input" placeholder="While the Brain works, the light runs fast" />
             <Button variant="ai" disabled><ArrowUp />Send</Button></div></div>
           <div className="ui-card"><p className="studio-who">Brain</p>
-            <RunActivity brain tools={brainSteps} status="running" connected checking={false} headStartMs={42000} /></div>
+            <RunActivity brain tools={brainSteps} status="running" connected checking={false} clock={{ from: Date.now() - 42000, held: null }} /></div>
         </div>
         <div className="dev-stack">
           <ol aria-label="Pipeline" className="blueprint-stages">{stages.map(([name, summary, state], index) => <li key={name} data-state={state}

@@ -17,6 +17,7 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 1000 }], ['ph
     try {
       await page.goto(design('run-1'));
       await events.connected(1);
+      events.emit('run.admitted', {}, 1);   // the turn's first event: its time counts from there
       events.emit('tool.started', { tool_call_id: 't1', tool: 'run_code', preview: 'x' });
       await expect(page.locator('.app-shell')).toHaveAttribute('dir', 'rtl');
       const chat = page.locator('.designer-conversation');
@@ -31,7 +32,7 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 1000 }], ['ph
       await expect(chat).not.toContainText(/Working|Waiting|Stop\b|Send\b|Attach files|Mode for the next run/);
       await shot(page, `m6-design-run-fa-${name}`);
       host.run = runResult({ status: 'completed', output: 'پاسخ ذخیره‌شده' });
-      events.emit('run.completed', { generation: 1, segment_id: 's1' }, 1);
+      events.emit('run.completed', { generation: 1, segment_id: 's1' }, 2);
       await expect(chat.getByText('انجام شد', { exact: true })).toBeVisible();
       await expect(chat.getByText('ذخیره شد', { exact: true })).toBeVisible();
       await expect(chat.getByText('پاسخ ذخیره‌شده')).toBeVisible();                           // the agent's own words, as they were

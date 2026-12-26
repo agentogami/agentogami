@@ -71,16 +71,15 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   const last = quality.data?.report;
   if (last && ((before && (!finished || gates?.evaluation_id === last.evaluation_id)) || ((open || reading) && !finished))) {
     const counts = gradedCounts(last.totals.passed, last.totals.of, last.totals.failed, last.untested?.length ?? 0);
-    return <section className="talk-card" aria-label="Test report" data-state={before ? 'before' : undefined}>
+    return <section className="talk-card" aria-label="Test report" data-state={before || reading ? 'before' : undefined}>
       <header><IconTile icon={FlaskConical} /><div><h3>{t('card.test.title')}</h3></div></header>
-      {reading ? <Loader label={t('quality.loading')} /> : <>
-        {before && <p className="talk-card-meta" role="note">{t('quality.testBefore')}</p>}
+        {(before || reading) && <p className="talk-card-meta" role="note">{t(before ? 'quality.testBefore' : 'quality.testBeforeReading')}</p>}
         {counts.graded > 0 && <><p className="talk-card-big"><strong className="nums">{num(last.totals.passed)}</strong> <span>{counts.graded < last.totals.of
           ? `${t('card.test.ofRanPassed', { graded: num(counts.graded) })} · ${restLine(t, num, counts.notGraded, last.untested?.length ?? 0)}` : t('card.test.ofPassed', { of: num(last.totals.of) })}</span></p>
           <TestRunBar passed={last.totals.passed} failed={last.totals.failed} total={last.totals.of} /></>}
         <div className="talk-card-actions">
           <Link className="ui-button ui-button--quiet" to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/advanced/tests`}>{t('card.test.seeAll')}</Link>
-        </div></>}
+        </div>
     </section>;
   }
   if (!finished && !notRun && !stopped && !copyOffer && !carried) return null;

@@ -1382,7 +1382,7 @@ for (const lang of ['en', 'fa'] as const) {
     await page.route('**/api/workspaces/*/quality', route => route.fulfill({ json: view({ evaluation_id: evaluation }) }));
     await page.route(url => url.pathname.endsWith(`/${wid}/next`), route => route.fulfill({ json: nextOf(wid, { review: card(), version: 2 }) }));
     await page.goto(`/workspaces/${wid}/agent/quality`);
-    const line = page.getByText(lang === 'en' ? 'A new self-test is running. These are the results of the test before it.'
+    const line = page.getByText(lang === 'en' ? 'A new self-test is running. These are the results of the previous test.'
       : 'یک خودآزمایی تازه در حال اجراست. این‌ها نتیجه‌های آزمایش قبلی است.', { exact: true });
     await expect(line).toBeVisible();
     const report = page.getByRole('region', { name: 'Latest report card', exact: true });
