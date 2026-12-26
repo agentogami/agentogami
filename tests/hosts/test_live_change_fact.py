@@ -88,6 +88,22 @@ def test_stop_start_and_stop_again_show_the_last_few_changes_oldest_first(tmp_pa
                                  '2026-03-04 09:20 (live from 2026-03-04 09:21); the client pressed Stop for v1 at 2026-03-04 09:30.')
 
 
+def test_a_go_live_stopped_before_the_agent_answered_does_not_borrow_the_later_starts_time(tmp_path, owned, clock):  # noqa: F811
+    products, store, wid, alice = owned
+    golive = golive_of(tmp_path, products, alice, ref=V1)
+    click(store, wid, alice, V1)
+    run(golive.after_deliver(alice, wid))
+    clock(1)
+    run(golive.stop(alice, wid, StopBody(request_id='s1')))
+    clock(5)
+    run(golive.start(alice, wid, StartBody(request_id='a1', origins=[])))
+    clock(6)
+    served(tmp_path, golive, owned)
+    assert said(golive, owned) == (f'{SAYS}v1 is live. Last changes: the client pressed Go live for v1 at 2026-03-04 09:00; the client pressed '
+                                   'Stop for v1 at 2026-03-04 09:01; the client pressed Start again for v1 at 2026-03-04 09:05 '
+                                   '(live from 2026-03-04 09:06).')
+
+
 def test_an_agent_that_was_never_put_live_says_nothing(tmp_path, owned):  # noqa: F811
     products, store, wid, alice = owned
     assert live_changes(store, wid, alice, golive_of(tmp_path, products, alice, ref=V1)) is None
