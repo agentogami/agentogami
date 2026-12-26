@@ -214,6 +214,8 @@
   "buildcard.checks": "پیش از افزودن امتحان شده",
   "buildcard.checks.tried": "امتحان شد: {fact}",
   "buildcard.checks.rows": "{rows} ردیف",
+  "buildcard.checks.someRows": "{found} از {tries} امتحان ردیف برگرداند",
+  "buildcard.checks.noRows": "اجرا شد و ردیفی پیدا نکرد",
   "buildcard.checks.answered": "پاسخ داد",
   "buildcard.checks.answeredError": "با خطا پاسخ داد (HTTP {status})",
   "buildcard.checks.tests": "آزمون‌هایش قبول شد",

@@ -214,6 +214,8 @@
   "buildcard.checks": "Tried before it is added",
   "buildcard.checks.tried": "tried: {fact}",
   "buildcard.checks.rows": "{rows} rows",
+  "buildcard.checks.someRows": "{found} of {tries} tries returned rows",
+  "buildcard.checks.noRows": "it ran and found no rows",
   "buildcard.checks.answered": "it answered",
   "buildcard.checks.answeredError": "it answered with an error (HTTP {status})",
   "buildcard.checks.tests": "its tests passed",

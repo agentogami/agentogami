@@ -237,9 +237,25 @@ def test_an_unsupported_shape_leaves_the_world_as_it_is_and_is_named(sql, why):
 
 
 def test_sql_the_world_cannot_run_is_named_even_for_one_table():
-    sql = 'SELECT w.user_id, NOW() AS asked FROM acme.wallets w WHERE w.user_id = %(user_id)s'
+    sql = 'SELECT w.user_id, random() AS asked FROM acme.wallets w WHERE w.user_id = %(user_id)s'   # now() is one the world runs
     [gap] = world_gaps(world_of(acme('my_now', sql)), manifest_of(acme('my_now', sql)))
     assert 'SQL the world cannot run' in gap['why']
+
+
+@pytest.mark.parametrize('read', ["to_char(w.renewed_at, 'YYYY-MM')", "date_trunc('month', w.renewed_at)", 'extract(year FROM w.renewed_at)',
+                                  'CAST(w.renewed_at AS date)', "w.renewed_at AT TIME ZONE 'UTC'", "w.renewed_at > now() - interval '30 days'",
+                                  'w.renewed_at BETWEEN current_date - 30 AND current_date', '(w.renewed_at) = current_date'])
+def test_a_date_the_made_up_data_holds_as_text_is_the_platforms_gap_and_never_the_agents_failure(read):
+    query = acme('my_renewal', f'SELECT {read} AS renewed FROM acme.wallets w WHERE w.user_id = %(user_id)s')
+    assert world_gap(query, 'acme', world_of(query)) == "the world's wallets holds no date in its column renewed_at"
+    plain = acme('my_renewal', "SELECT w.renewed_at, w.plan = 'gold' AS gold FROM acme.wallets w WHERE w.user_id = %(user_id)s")
+    assert world_gap(plain, 'acme', world_of(plain)) is None
+
+
+def test_the_sales_per_month_of_data_without_dates_are_a_gap_of_the_data_and_not_of_the_sql():
+    sales = NamedQuery('sales', "SELECT to_char(date_trunc('month', o.placed_at), 'YYYY-MM') AS month, sum(o.total) AS total FROM acme.orders o "
+                       "WHERE o.placed_at >= date_trunc('year', now()) GROUP BY 1", {}, False, None, 12, 5000)
+    assert world_gap(sales, 'acme', _fixture()) == "the world's orders holds no column placed_at"
 
 
 def test_a_world_of_real_rows_is_no_gap_of_the_platforms():

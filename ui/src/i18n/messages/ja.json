@@ -211,6 +211,8 @@
   "buildcard.checks": "追加前の試行",
   "buildcard.checks.tried": "試行：{fact}",
   "buildcard.checks.rows": "{rows}行",
+  "buildcard.checks.someRows": "{tries}回の試行のうち{found}回で行が返りました",
+  "buildcard.checks.noRows": "実行され、該当する行はありませんでした",
   "buildcard.checks.answered": "応答がありました",
   "buildcard.checks.answeredError": "エラーの応答がありました（HTTP {status}）",
   "buildcard.checks.tests": "テストに合格しました",
