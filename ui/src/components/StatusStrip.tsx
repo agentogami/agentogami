@@ -145,12 +145,16 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
       if (event.type === 'updated' && event.action.type === 'success' && watched.has(String(key[0])) && key.includes(workspaceId)
         && !(seen.has(event.query.queryHash) && seen.get(event.query.queryHash) === event.query.state.data)) {
         // A first answer is what the page opened with, as `/next` is: only an answer that differs from the one before is a change
-        const first = seen.get(event.query.queryHash) === undefined;
+        const before = seen.get(event.query.queryHash);
         seen.set(event.query.queryHash, event.query.state.data);
-        if (!first) setChanged(value => value + 1);
+        // The live view that `/next` had read again (hooks/useReview) now names the state `/next` already does: nothing newer than that read
+        const status = (data: unknown) => (data as { status?: string } | undefined)?.status, now = status(event.query.state.data);
+        const caughtUp = key[0] === 'golive' && status(before) !== now
+          && client.getQueryData<AgentNext>(['agent-next', revision, workspaceId])?.live?.status === now;
+        if (before !== undefined && !caughtUp) setChanged(value => value + 1);
       }
     });
-  }, [client, workspaceId]);
+  }, [client, revision, workspaceId]);
   // Each message the person sends puts a new run on screen: what the read says of the run before is over
   const { search } = useLocation();
   const runOnScreen = new URLSearchParams(search).get('brain_run') ?? '';
