@@ -150,7 +150,7 @@ test('M6b Persian Quality tab: Persian words, host lines as written, a raw hash 
   await expect(compare).toContainText('قبل: نسخه‌ای قدیمی‌تر');
   await expect(compare).toContainText('اکنون: نسخهٔ ۲');
   await expect(compare).toContainText('۳۵ از ۴۲ قبول شد');
-  await expect(compare).toContainText('۳ مورد بیشتر از قبل قبول شد.');
+  await expect(compare).toContainText('۳ مورد بیشتر از نسخهٔ قبلی قبول شد.');
   await expect(compare).toContainText('Where is my parcel?');                            // a test question's name, as written
   const failures = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
   await expect(failures.getByRole('heading', { level: 4 })).toHaveText(['What is the refund window?']);
@@ -158,7 +158,7 @@ test('M6b Persian Quality tab: Persian words, host lines as written, a raw hash 
   await expect(failures).toContainText('The answer says 14 days but the policy says 30.');
   await expect(failures).toContainText('دستیار پاسخ داد:');
   await expect(failures).toContainText('چرا قبول نشد:');
-  await expect(failures).toContainText('قبلاً قبول بود');
+  await expect(failures).toContainText('در نسخهٔ قبلی قبول بود');
   await expect(failures).toContainText('۱ مورد دیگر هم قبول نشد و اینجا نشان داده نمی‌شود.');
   const untested = page.getByRole('region', { name: 'Not yet tested', exact: true });
   await expect(untested).toContainText('اتصال‌ها');
