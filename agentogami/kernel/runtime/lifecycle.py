@@ -930,7 +930,7 @@ class Runtime:
 
     # --- the worker side (02.31): claim, fence, renew ---
 
-    async def claim(self, worker_id: str, n: int, *, _ordinary_only=False) -> list[RunLease]:
+    async def claim(self, worker_id: str, n: int, *, _ordinary_only=False, _waited_s: float = 0.0) -> list[RunLease]:
         """Claim up to `n` runs of the deployment's client for `worker_id`, and return their leases, oldest run
         first (runtime-hosts.md section 4 "Transitions", row 1; design section 7.1 "Claim" L555).
 
@@ -950,12 +950,15 @@ class Runtime:
         a new segment at its new generation (the SDK run id is 02.32's, set when the SDK run starts), and
         `run.claimed` and `segment.started`, which name the generation, the segment and the worker, never the
         input or the principal. The unit is `StateUnavailable` without the store.
+
+        `_waited_s` only narrows the choice: a run admitted less than that long ago is left for the host whose version it is.
         """
         now = self._clock()
         expires = now + self._lease
         leases: list[RunLease] = []
         async with self._units(Scope.system(self._spec_ref.client_id)) as uow:
-            candidates = await self._claimable(uow, n, ordinary_only=_ordinary_only)
+            candidates = await self._claimable(uow, n, ordinary_only=_ordinary_only,
+                                               **({"admitted_before": now - timedelta(seconds=_waited_s)} if _waited_s else {}))
             task_bindings = {} if self._task_starts is None else await self._task_starts.lock_claim_tasks(uow, candidates)
             for candidate in candidates:
                 lease = await self._claim_one(uow, candidate, worker_id, now, expires,
@@ -979,7 +982,7 @@ class Runtime:
                 and_(parent.c.status.in_(("interrupted", "waiting_approval")),
                     parent.c.resume_requested.is_(True)))).exists()
 
-    async def _claimable(self, uow: SqlUnitOfWork, n: int, *, run_id=None, ordinary_only=False) -> list[Any]:
+    async def _claimable(self, uow: SqlUnitOfWork, n: int, *, run_id=None, ordinary_only=False, admitted_before=None) -> list[Any]:
         """Up to `n` claimable runs of the unit's client, oldest first, locked; rows another transaction
         holds are skipped (`SKIP LOCKED`). Only runs whose contract stamp is known and wrote this release's
         stored format (the rule `resume` applies; design section 12.6 L1311; RF-03, `compatibility.py`): a worker
@@ -990,6 +993,8 @@ class Runtime:
             filters.append(runs.c.run_id == run_id)
         if ordinary_only:
             filters.append(self._ordinary_claim_filter())
+        if admitted_before is not None:
+            filters.append(runs.c.created_at <= admitted_before)
         return list((await uow.session.execute(
             select(runs.c.run_id, runs.c.tenant_id, runs.c.generation)
             .where(

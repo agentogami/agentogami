@@ -159,7 +159,10 @@ def _parser() -> argparse.ArgumentParser:
     migrate = commands.add_parser("migrate", help="upgrade the selected deployment's database")
     migrate.add_argument("--env", default="dev", type=_env_name,
                          help="deploy/<env>.yaml (default: dev)")
-    migrate.add_argument("--contract", action="store_true",
+    how = migrate.add_mutually_exclusive_group()
+    how.add_argument("--plan", action="store_true",
+                     help="change nothing; print the kinds of the waiting migrations as JSON (expand: earlier code runs on it)")
+    how.add_argument("--contract", action="store_true",
                          help="allow contract steps; first stop older deployments and prevent their restart/traffic. "
                               "Checks persisted runs, leases and approvals, not idle processes")
     migrate.set_defaults(handler=_migrate)
@@ -460,8 +463,11 @@ def _memory_forget(args: argparse.Namespace) -> int:
 
 
 def _migrate(args: argparse.Namespace) -> int:
-    from agentogami.hosts.migrate import migrate
+    from agentogami.hosts.migrate import migrate, plan
     try:
+        if args.plan:
+            print(json.dumps({"pending": plan(env=args.env)}))
+            return EXIT_OK
         revision = migrate(env=args.env, contract=args.contract)
     except InspectError as error:
         print(f"agentogami migrate: {error.message}", file=sys.stderr)

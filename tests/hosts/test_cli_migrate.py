@@ -1,5 +1,6 @@
 """03.27: the deploy migration command needs only the database, never composition."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,9 @@ def test_cli_migrate_selects_environment_and_database_without_composition(
         elif source == "secret":
             monkeypatch.setenv("AGENTOGAMI_DATABASE_URL_SECRET", "migration-dsn")
             monkeypatch.setenv(variable_for(SecretRef(secret="migration-dsn")), url)
+        # `--plan` says what waits, oldest first, and changes nothing
+        assert main(["migrate", "--plan", "--env", "dev"]) == 0
+        assert json.loads(capsys.readouterr().out) == {"pending": kinds}
         assert main(["migrate", "--env", "dev"]) == 0
         out, err = capsys.readouterr()
         hint = ("" if expected_head == heads[0] else
@@ -64,6 +68,9 @@ def test_cli_migrate_selects_environment_and_database_without_composition(
                 assert connection.execute(text("SELECT count(*) FROM runs")).scalar_one() == 0
         finally:
             engine.dispose()
+        assert main(["migrate", "--plan", "--env", "dev"]) == 0
+        waits = kinds[kinds.index("contract"):] if "contract" in kinds else []
+        assert json.loads(capsys.readouterr().out) == {"pending": waits}, "it left the rest waiting, and still does"
 
 
 def test_cli_migrate_refuses_invalid_environment_and_sanitizes_database_errors(tmp_path, monkeypatch, capsys) -> None:

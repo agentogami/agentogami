@@ -245,6 +245,38 @@ def test_t0518_distinct_native_specs_claim_and_recover_only_their_own_runs(api_d
 
 
 @pytest.mark.postgres
+def test_two_versions_side_by_side_leave_each_others_runs_alone_until_nobody_took_them(api_db, tmp_path, monkeypatch):
+    """While a live agent moves to another version, both hosts claim from one database. A run of the other version is that version's to
+    answer (the new one may still fail its checks and go); after the wait nobody else took it, so it is claimed and never lost."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+
+    from agentogami.kernel.state import tables
+    root = api_client(tmp_path)
+    monkeypatch.setenv('AGENTOGAMI_OTHER_VERSION_WAIT_S', '10')
+
+    async def scenario():
+        async with serving(settings_for(api_db, tmp_path, root), root) as api:
+            routes = api.kernel._spec_routes
+            assert routes._other_version_wait_s == 10.0, 'the host setting reaches the claims'
+            ref = await routes.register(api.kernel.spec.model_copy(update={"name": "other-version"}))
+            other = await routes.runtime_for(ref)
+            response = await api.client.post("/api/sessions/own/runs", headers=ALICE, json={"input": "mine", "request_key": "mine-key"})
+            own_id = response.json()["run_id"]
+            async with api.host.units(Scope.system(ref.client_id)) as uow:
+                principal = (await uow.runs.get(own_id)).principal
+            other_id = await other._start_authenticated(principal, "theirs", "second", "second-key")
+            assert [lease.run_id for lease in await routes.claim("new", 10)] == [own_id], 'its own at once, the other version\'s not'
+            async with api.host.units(Scope.system(ref.client_id)) as uow:
+                await uow.session.execute(update(tables.runs).where(tables.runs.c.run_id == other_id).values(
+                    created_at=tables.runs.c.created_at - timedelta(seconds=11)))
+            assert [lease.run_id for lease in await routes.claim("new", 10)] == [other_id]
+
+    on_the_host(root, scenario())
+
+
+@pytest.mark.postgres
 def test_t0518_register_cannot_publish_a_candidate_policy(api_db, tmp_path, monkeypatch):
     root = api_client(tmp_path)
 

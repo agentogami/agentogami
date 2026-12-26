@@ -1086,6 +1086,8 @@ async def open_kernel(
         routes = _SpecRoutes(runtime, composer, spec, host.units,
             _target_ref=None if _test_world is None else _test_world.target_ref)
         routes._builder_runs = builder_runs
+        from agentogami.hosts.settings import other_version_wait_from_env
+        routes._other_version_wait_s = other_version_wait_from_env()
         if _draft_trial is not None:
             routes._draft_trial = _draft_trial   # RF-18b: the one trial session these routes may resolve (`_for_run`)
         if _test_world is None:
