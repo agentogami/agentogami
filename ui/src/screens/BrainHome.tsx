@@ -785,7 +785,7 @@ function HomeTurn({ runId, onSettled, onStatus, onTryAgain, canonicalTexts, ques
       <Button onClick={view.refresh}>{t('studio.retryTurn')}</Button></ErrorState>}
     {view.connection === 'lost' && !outcome.terminal && !idle && <ErrorState title={t('studio.connectionLost')}>
       <Button onClick={view.retry}>{t('studio.retryConnection')}</Button></ErrorState>}
-    {live && !outcome.terminal && <StreamingMarkdown text={live} />}
+    {live && !outcome.terminal && <StreamingMarkdown text={live} streaming />}
     {/* a run still going saves what it said so far as its partial, the live text's own words: shown only without them (Studio's rule) */}
     {unsavedFinal && (outcome.terminal || !live) && <StreamingMarkdown text={unsavedFinal} />}
     {!outcome.terminal && !idle && <Button variant="danger" disabled={stopping || view.stopping} onClick={() => void stop()}>{stopping || view.stopping ? t('run.stopping') : t('run.stop')}</Button>}

@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { persian } from './e2e-b-lib';
 import { nextOf } from './next-fixture';
-import { journeyHost, liveView, moveTo, stateOf, WS } from './journey-fixtures';
+import { clickedBefore, journeyHost, liveView, moveTo, stateOf, testReport, WS } from './journey-fixtures';
 
 /** What the agent page says in the seconds in which something ends: a self-test, or a live agent the person stops. No sentence of the state
  * before stands beside one of the state after. Fixture host at the network edge, as in the other redesign specs. */
@@ -164,3 +164,170 @@ for (const language of LANGUAGES) test(`a running turn whose live stream is not 
   await expect(row.locator('.run-now-time')).toBeVisible({ timeout: 5000 });
   await expect(row.locator('.run-now-time')).not.toContainText(words.zero);
 });
+
+// The host starts a self-test from a short run of its own in the Brain's session. While the click's answer is on its way, that run is the
+// newest one, and the header of a live agent said "Working" for a moment: the Brain was doing nothing.
+for (const language of LANGUAGES) test(`a click on "Run the self-test again" never says that the Brain works (${language})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (language === 'fa') await persian(page);
+  const state = await journeyHost(page, 'live');
+  clickedBefore(state, 'live');
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: testReport('e1', 18) }));
+  const words = language === 'fa' ? { live: /نسخهٔ (1|۱) فعال است/, working: 'در حال کار', again: 'اجرای دوبارهٔ خودآزمایی', testing: /پرسیدن پرسش‌ها|آزمایش/ }
+    : { live: /[Vv]ersion 1 is live/, working: 'Working', again: 'Run the self-test again', testing: /asking the questions|being tested/ };
+  let answer: () => void = () => {};
+  const held = new Promise<void>(resolve => { answer = resolve; });
+  let posted = false;
+  await page.route('**/api/workspaces/*/quality/evaluations', async route => {
+    posted = true;
+    state.runId = 'run-starts-the-test'; state.run = { ...state.run, status: 'running', output: null };
+    await held;
+    state.run = { ...state.run, status: 'completed', output: 'Started.' };
+    state.review = { ...state.review, test: { state: 'running', passed: null, of: null }, self_test: { done: 0, total: 20, evaluation_id: 'ev-2' } };
+    return route.fulfill({ status: 202, json: { evaluation_id: 'ev-2' } });
+  });
+  const header = page.locator('.status-strip-line');
+  await page.goto(`${agent}/quality`);
+  await expect(header).toContainText(words.live, { timeout: 15_000 });
+  await page.getByRole('button', { name: words.again, exact: true }).click();
+  await expect.poll(() => posted).toBe(true);
+  // the page reads where the agent stands while the answer is still on its way (here: as after a key was saved)
+  const read = page.waitForResponse(response => response.url().endsWith(`/${WS}/next`));
+  await page.evaluate(() => window.dispatchEvent(new Event('agentogami:credential-changed')));
+  await read;
+  await page.waitForTimeout(500);
+  await expect(header).not.toContainText(words.working);
+  await expect(header).toContainText(words.live);
+  await shot(page, `self-test-click-${language}`);
+  answer();
+  await expect(header).toContainText(words.testing, { timeout: 10_000 });
+  // a turn of the Brain afterwards is said as before
+  state.runId = 'run-report'; state.run = { ...state.run, status: 'running', output: null };
+  await page.evaluate(() => window.dispatchEvent(new Event('agentogami:credential-changed')));
+  await expect(header).toContainText(words.working, { timeout: 10_000 });
+});
+
+// The header says a test ended from one read and the report comes from another, asked after it: for a second or so the result of the test
+// before stood beside a header that had already moved on.
+for (const language of LANGUAGES) test(`the Tests page never shows the test before as the result of the one that just ended (${language})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (language === 'fa') await persian(page);
+  const state = await journeyHost(page, 'testing');
+  clickedBefore(state, 'live');
+  state.review = { ...state.review, self_test: { done: 19, total: 20, evaluation_id: 'ev-2' } };
+  let quality = testReport('e1', 18);
+  let held: Promise<void> | null = null, release: () => void = () => {};
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, async route => { if (held) await held; return route.fulfill({ json: quality }); });
+  const words = language === 'fa' ? { card: 'آخرین کارنامه', reading: 'در حال دریافت نتیجه‌های آزمایش شما' } : { card: 'Latest report card', reading: 'Getting your test results' };
+  const report = page.getByRole('region', { name: 'Latest report card' });
+  const header = page.locator('.status-strip-line');
+  await page.goto(`${agent}/quality`);
+  await expect(report).toContainText(language === 'fa' ? '۱۸' : '18', { timeout: 15_000 });
+  await expect(header).toContainText(language === 'fa' ? '۱۹ از ۲۰' : '19 of 20');
+  // the test ends; the report of it is read a moment later
+  held = new Promise<void>(resolve => { release = resolve; });
+  quality = testReport('ev-2', 19);
+  state.review = { ...state.review, self_test: null, test: { state: 'passed', passed: 19, of: 20 } };
+  await expect(header).not.toContainText(language === 'fa' ? '۱۹ از ۲۰' : '19 of 20', { timeout: 10_000 });
+  await expect(report).toHaveCount(0, { timeout: 500 });
+  await expect(page.locator('.quality-tab').getByRole('status', { name: words.reading })).toBeVisible();
+  await shot(page, `result-being-read-${language}`);
+  release();
+  await expect(report).toContainText(language === 'fa' ? '۱۹' : '19', { timeout: 10_000 });
+});
+
+// A test that was stopped or failed makes no new report: the page reads once more and then shows the one it has.
+test('a test that ends without a new report leaves the last report on the page', async ({ page }) => {
+  const state = await journeyHost(page, 'testing');
+  clickedBefore(state, 'live');
+  state.review = { ...state.review, self_test: { done: 3, total: 20, evaluation_id: 'ev-2' } };
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: testReport('e1', 18) }));
+  const report = page.getByRole('region', { name: 'Latest report card' });
+  await page.goto(`${agent}/quality`);
+  await expect(page.locator('.status-strip-line')).toContainText('3 of 20', { timeout: 15_000 });
+  await expect(report).toContainText('18');
+  state.review = { ...state.review, self_test: null, test: { state: 'passed', passed: 18, of: 20 } };
+  await expect(page.locator('.status-strip-line')).not.toContainText('3 of 20', { timeout: 10_000 });
+  await expect(report).toContainText('18', { timeout: 5000 });
+  await expect(page.locator('.quality-tab').getByRole('status', { name: 'Getting your test results' })).toHaveCount(0);
+});
+
+// After a test with failed questions the platform looks into them by itself, and starts doing so a moment after the test is over. A read made
+// in that moment says nothing is running, so "Start improving" stood enabled for a fraction of a second.
+const ready = { action: 'start_improvement', reason: 'The latest self-test ran on the current test set, so this agent can be improved now.' };
+const improvement = (running: unknown) => ({ improve: running ? { action: 'nothing', reason: 'An improvement is already running.' } : ready,
+  new_set_version: { action: 'nothing', reason: 'x' }, weekly: { action: 'nothing', reason: 'x' }, weekly_scheduled: false, baseline_evaluation_id: 'ev-2', candidates: [], running });
+for (const language of LANGUAGES) test(`"Start improving" waits after a self-test until the platform's own look into it would show (${language})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (language === 'fa') await persian(page);
+  const state = await journeyHost(page, 'testing');
+  clickedBefore(state, 'live');
+  state.review = { ...state.review, self_test: { done: 19, total: 20, evaluation_id: 'ev-2' } };
+  let running: unknown = null;
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: testReport('e1', 18) }));
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/improvement`, route => route.fulfill({ json: improvement(running) }));
+  const words = language === 'fa' ? { start: 'شروع بهتر کردن', ready: 'اکنون می‌توان این دستیار را بهتر کرد', looking: 'پلتفرم دارد پرسش‌هایی را که قبول نشدند بررسی می‌کند.', count: '۱۹ از ۲۰' }
+    : { start: 'Start improving', ready: 'can be improved now', looking: 'The platform is looking into the questions that did not pass.', count: '19 of 20' };
+  const button = page.getByRole('button', { name: words.start, exact: true });
+  const header = page.locator('.status-strip-line');
+  await page.goto(`${agent}/quality`);
+  await expect(header).toContainText(words.count, { timeout: 15_000 });
+  await expect(button).toBeDisabled();
+  // from here on, every time the button could be pressed is noted
+  await button.evaluate(node => { const seen = (window as unknown as { open: number }); seen.open = 0;
+    new MutationObserver(() => { if (!(node as HTMLButtonElement).disabled) seen.open++; }).observe(node, { attributes: true, attributeFilter: ['disabled'] }); });
+  state.review = { ...state.review, self_test: null, test: { state: 'issues', passed: 19, of: 20 } };
+  await expect(header).not.toContainText(words.count, { timeout: 10_000 });
+  await page.waitForTimeout(1000);
+  await expect(page.locator('.quality-tab')).not.toContainText(words.ready);
+  running = { kind: 'diagnosis', started_at: null };
+  await expect(page.locator('.quality-tab')).toContainText(words.looking, { timeout: 10_000 });
+  await expect(button).toBeDisabled();
+  expect(await page.evaluate(() => (window as unknown as { open: number }).open), 'the button was never enabled').toBe(0);
+});
+
+test('"Start improving" is offered a few seconds after a self-test nothing is looked into', async ({ page }) => {
+  const state = await journeyHost(page, 'testing');
+  clickedBefore(state, 'live');
+  state.review = { ...state.review, self_test: { done: 19, total: 20, evaluation_id: 'ev-2' } };
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: testReport('e1', 18) }));
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/improvement`, route => route.fulfill({ json: improvement(null) }));
+  await page.goto(`${agent}/quality`);
+  await expect(page.locator('.status-strip-line')).toContainText('19 of 20', { timeout: 15_000 });
+  state.review = { ...state.review, self_test: null, test: { state: 'passed', passed: 20, of: 20 } };
+  await expect(page.getByRole('button', { name: 'Start improving' })).toBeEnabled({ timeout: 12_000 });
+  await expect(page.locator('.quality-tab')).toContainText('can be improved now');
+});
+
+// While a newer test ran, the side panel dropped the report card and its "20/20" badge and showed them again at the end. The last finished
+// result stays, said to be the test before; it goes as that result once the header says the newer test ended.
+for (const language of LANGUAGES) test(`the side panel keeps the result of the test before while a newer self-test runs (${language})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (language === 'fa') await persian(page);
+  const state = await journeyHost(page, 'testing');
+  let report = testReport('ev-1', 20), slow = 0;
+  await page.route('**/api/workspaces/*/quality', async route => { const json = report; await new Promise(resolve => setTimeout(resolve, slow)); return route.fulfill({ json }); });
+  await page.goto(`${agent}/design?sheet=tests`);
+  const card = page.getByRole('region', { name: 'Test report', exact: true }), count = page.locator('.origami-tab-count');
+  const before = language === 'fa' ? 'یک خودآزمایی تازه در حال اجراست. این‌ها نتیجه‌های آزمایش قبلی است.' : 'A new self-test is running. These are the results of the test before it.';
+  const [passed20, passed19] = language === 'fa' ? ['۲۰', '۱۹'] : ['20', '19'];
+  await expect(card).toContainText(before, { timeout: 15_000 });
+  await expect(card.locator('strong')).toHaveText(passed20);
+  await expect(count).toHaveText(`${passed20}/${passed20}`);
+  await expect(count).toHaveAttribute('data-before', 'true');
+  await shot(page, `side-panel-test-before-${language}`);
+  // from here on: the older result is never on the page without the sentence that says it is the test before's
+  await page.evaluate(([old, sentence]) => { const seen = window as unknown as { unmarked: number }; seen.unmarked = 0;
+    new MutationObserver(() => { const node = document.querySelector('[aria-label="Test report"]');
+      if (node?.querySelector('strong')?.textContent === old && !node.textContent!.includes(sentence)) seen.unmarked++; })
+      .observe(document.body, { subtree: true, childList: true, characterData: true }); }, [passed20, before]);
+  report = testReport('ev-2', 19); slow = 1500;
+  state.review = { ...state.review, self_test: null, test: { state: 'issues', passed: 19, of: 20, failed: 1 },
+    gates: { evaluation_id: 'ev-2', report_sha256: 'r'.repeat(64), phase: 'completed', gates: {}, failing: [], eligible: true, accepted_exceptions: [], passed: 19, of: 20 } };
+  await expect(card.locator('strong')).toHaveText(passed19, { timeout: 25_000 });
+  await expect(card).not.toContainText(before);
+  await expect(count).toHaveText(`${passed19}/${passed20}`);
+  await expect(count).not.toHaveAttribute('data-before', 'true');
+  expect(await page.evaluate(() => (window as unknown as { unmarked: number }).unmarked)).toBe(0);
+});
+

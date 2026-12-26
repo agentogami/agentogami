@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installDesignReads } from './api-fixtures';
+import { runResult, sseStream } from './e2e-b-lib';
 
 // the person's background tasks in Studio, with the host mocked at the network edge. The ownership, cancellation and
 // refusal guarantees are tests/hosts/test_task_control_routes.py; this checks what the person sees and what the page sends.
@@ -203,6 +204,47 @@ test('an empty list is followed while a self-test runs, for a token that may cha
   testing = false;
   await later(page);
   await expect(section(page).getByRole('listitem')).toHaveCount(1);
+});
+
+/** The conversation's newest turn is `run-1`, whose saved status is what `now` says; the reads of that status are counted. */
+async function oneTurn(page: Page, now: () => string) {
+  const read = { results: 0 };
+  await page.route(url => url.pathname === '/api/workspaces/test-workspace/brain/transcript', route => route.fulfill({ json: {
+    session_id: 'brain:test-workspace', latest_run_id: 'run-1', messages: [{ id: 'run-1:0:0', role: 'user', parts: [{ kind: 'text', id: 'run-1:0:0', text: 'Hello' }] }] } }));
+  await page.route(url => url.pathname === '/api/workspaces/test-workspace/brain/runs/run-1', route => {
+    read.results++;
+    return route.fulfill({ json: runResult({ status: now(), output: now() === 'completed' ? 'Done.' : null }) });
+  });
+  return read;
+}
+
+test('a turn that was already over when the page opened asks for the list once, not once more when the page learns it ended', async ({ page }) => {
+  const host = await install(page, []);
+  const read = await oneTurn(page, () => 'completed');
+  await page.goto(STUDIO);
+  await expect.poll(() => read.results).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
+  expect(host.state.lists).toBe(1);
+});
+
+test('a turn that runs asks for the list once when the page sees it run and once when it ends', async ({ page }) => {
+  const host = await install(page, []);
+  host.state.canControl = false;
+  let status = 'running';
+  await oneTurn(page, () => status);
+  const events = await sseStream(page);
+  try {
+    await page.goto(STUDIO);
+    await events.connected(1);
+    await expect.poll(() => host.state.lists).toBe(2);   // at load, and when the turn is seen to run
+    await page.waitForTimeout(500);
+    expect(host.state.lists).toBe(2);
+    status = 'completed';
+    events.emit('run.completed', {}, 1);
+    await expect.poll(() => host.state.lists).toBe(3);
+    await page.waitForTimeout(500);
+    expect(host.state.lists).toBe(3);
+  } finally { await events.close(); }
 });
 
 const ranOut = (id: string, objective: string, revision = 1) => task(id, objective, 'paused', revision, 'limits', false);

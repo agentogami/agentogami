@@ -6,6 +6,13 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix (Studio): while an agent is tested, opened or stopped, the pages say less that is not so: no "0 of 10 checked" while answers are
+  being checked and none is done; the Tests page reads the new result before it draws one after a self-test, and waits a moment before it
+  offers "Start improving"; a click on "Run the self-test again" no longer says the Brain is working; the "Test" filter of User Chats says
+  that a stopped agent is stopped; a question added to a test says which test it was not in; bold markers still open while text streams
+  are not drawn; and the task list is asked once per load, turn start and turn end. The side panel keeps the result of the test before,
+  marked so, while a newer test runs; the "self-test has finished" notice goes once the Brain's report of that test is in the conversation;
+  and User Chats asks nobody to choose a conversation when none is listed.
 - Fix (Studio): a running self-test says what its count counts: "asking the questions" while none is done, then "checking the answers: 4
   of 10 checked". It showed "0 of 10" and then "checking the answers" without a number. A live agent's header says a self-test that runs
   on it.

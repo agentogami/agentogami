@@ -6,7 +6,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
 import { readAgain } from '../api/readAgain';
-import { designerClient, type DesignerMessage } from '../api/designerClient';
+import { designerClient, reportedTest, type DesignerMessage } from '../api/designerClient';
 import { recallSending, recallSent, rememberSent } from '../api/sentMemory';
 import { briefInCards, isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
 import { homeConversationClient } from '../api/homeConversationClient';
@@ -211,6 +211,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const [turnRead, setTurnRead] = useState({ runId: '', status: '' });
   const turnStatus = turnRead.runId === runId ? turnRead.status : '';
   const selfTest = useHeaderTest(workspaceId);
+  // a turn goes on once its saved status says so: one that was over when the page opened never did, though the page learns that a moment later
+  const turnGoes = turnStatus !== '' && turnStatus !== 'interrupted' && !runOutcome(turnStatus).terminal;
   // A turn nobody started in this page (the platform's own after a self-test) is announced by nothing but the conversation's newest run. Once
   // the turn on screen has ended, that newer one takes its place, so it is followed live and the conversation is read when it ends. The
   // address stays as it is. A turn this page has already had on screen is not taken again: Back to an earlier turn stays there.
@@ -567,9 +569,10 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     && Boolean(history.data?.messages.some(message => message.event !== undefined && message.id.startsWith(`${runId}:`)));
   const handOffWait: 'ready' | 'loading' | 'working' = !historyReady || !modeReady || (runId && terminalRun !== runId && turnStatus === '') ? 'loading'
     : (runId && terminalRun !== runId) || sending || switching || workStarting || queued.length > 0 ? 'working' : 'ready';
-  // The newest run is the platform's report of a finished self-test, or a run nothing is saved of yet: the notice of that test stays beside it.
+  // The newest run is the platform's report of a finished self-test, or a run nothing is saved of yet: the notice of that test stays until the report is said.
   const ofNewest = saved.filter(message => message.id.startsWith(`${history.data?.latestRunId}:`));
   const reporting = ofNewest.length === 0 || ofNewest.some(message => message.event === 'self_test_report');
+  const reported = reportedTest(saved);
   // The self-test notice's button has nothing to wait for: the turn on screen has ended and nothing is on its way. Reading the conversation again, as the
   // page does every few seconds while a turn of the platform's is due, is no reason to take the notice away and put it back.
   const noticeIdle = Boolean(history.data) && mode.data?.session_id === sessionId && !(runId && terminalRun !== runId)
@@ -758,7 +761,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           <DraftCard workspaceId={workspaceId} ready={handOffWait === 'ready' && !error} onAsk={async request => { await handOff(request); }} />
           <SourcesCard workspaceId={workspaceId} keyCards={keyCards} />
           <TestReportCard workspaceId={workspaceId} onAskFix={askFix} />
-          <SelfTestNotice workspaceId={workspaceId} latestRunId={history.data?.latestRunId ?? ''} reporting={reporting} idle={noticeIdle} onContinue={continueAfterSelfTest} />
+          <SelfTestNotice workspaceId={workspaceId} latestRunId={history.data?.latestRunId ?? ''} reporting={reporting} reported={reported} idle={noticeIdle} onContinue={continueAfterSelfTest} />
           {tryCard && <TryCard workspaceId={workspaceId} />}
           <GoLiveCard workspaceId={workspaceId} />
           <WeeklyCard workspaceId={workspaceId} />
@@ -779,7 +782,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       </div>
       {/* the person's background tasks, each with Pause or Resume and Stop; nothing is drawn when there are none. */}
       <BackgroundTasks authRevision={authRevision} simpleTalk={Boolean(agentPage) && !advanced} built={built}
-        going={[runId && terminalRun !== runId ? runId : '', selfTest.open ? 'self-test' : ''].join(' ').trim()} />
+        going={[turnGoes ? runId : '', selfTest.open ? 'self-test' : ''].join(' ').trim()} />
       <AttachmentComposer compact state={attachments} disabled={sending || workStarting || !historyReady || !modeReady}
         extra={knowledgeIndex !== null ? knowledgeExtra : null} />
       {knowledgeNote && <p role="alert" className="attach-knowledge-note">{knowledgeNote}</p>}
@@ -829,7 +832,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       onFold={() => setSheetOverride('folded')} built={built} builtKnown={workspaceFacts.data !== undefined} testCounts={testCounts} tryCard={tryCard} focusTryTick={focusTryTick}
       onOpenTryClick={() => { userPickedTab.current = true; setSheetTab('try'); setFocusTryTick(value => value + 1); }}
       keyCards={keyCards} handOffReady={handOffWait === 'ready' && !error} onHandOff={handOff} canHandOff={handOffReady}
-      latestRunId={history.data?.latestRunId ?? ''} reporting={reporting} selfTestIdle={noticeIdle}
+      latestRunId={history.data?.latestRunId ?? ''} reporting={reporting} reportedTest={reported} selfTestIdle={noticeIdle}
       onContinueSelfTest={continueAfterSelfTest} onAskFix={askFix} onStageFiles={files => stageFilesToBrain(files, true)} />}
     {panel && <section id="designer-agent-pane" className="designer-proposal flex min-w-0 flex-1 flex-col gap-3.5 overflow-y-auto p-5">
       <SpecReviewCard decisions={false} workspaceId={workspaceId} onAsk={note => { setText(note); composer.current?.focus(); }}
@@ -996,7 +999,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
     {original && capability && !view.error && <SwitchToWork key={runId} {...work}
       original={original} capability={capability} workspaceId={workspaceId} authRevision={authRevision} />}
     {/* N4: the words the conversation already holds as saved cards (read again mid-turn) are not shown a second time in this card. */}
-    {live && !outcome.terminal && <StreamingMarkdown text={live} />}
+    {live && !outcome.terminal && <StreamingMarkdown text={live} streaming />}
     {/* a run still going (waiting for its approval, say) saves what it said so far as its partial: the same words the live text holds,
         so the partial shows only when nothing streamed (a reload) or the run has ended (stop 18: the closing sentence twice) */}
     {!questions && unsavedFinal && (outcome.terminal || !live) && <StreamingMarkdown text={unsavedFinal} />}

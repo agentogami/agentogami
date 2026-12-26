@@ -53,7 +53,7 @@ const WORDS = {
     title: 'Questions the test could not run', sentence: 'The test could not run these, so they say nothing about your agent.', more: 'And 5 more, on the Tests page.',
     own: ['They ask whether we deliver. — met.', 'They ask about parking. — met. Another check of the same question did not pass or gave no result.',
       'They ask when shop 1 is open. — could not run.', 'They ask when shop 2 is open. — could not run.', 'They ask when shop 3 is open. — could not run.'],
-    improve: 'Things to improve', net: ['Questions graded in both this test and the test of version v1: 12. Only these are compared.', '2 fewer passed than in version v1.', 'New questions in this test: 1.'] },
+    improve: 'Things to improve', net: ['Questions graded in both this test and the test of version v1: 12. Only these are compared.', '2 fewer passed than in version v1.', 'Questions in this test that were not in the test of version v1: 1.'] },
   fa: { strip: '۱۱ از ۱۳ آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد', record: 'خودآزمایی تمام شد: ۱۱ از ۱۳ آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد',
     panel: 'از ۱۳ پرسش آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد', notice: 'خودآزمایی تمام شد: ۱۱ از ۱۳ آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد.',
     head: '۱۱ از ۱۳ ارزیابی‌شده قبول شد · ۲ مورد قبول نشد · ۱ ارزیابی نشد · ۸ اجرا نشد', before: '۱۴ از ۱۴ ارزیابی‌شده قبول شد · ۷ اجرا نشد',
@@ -177,5 +177,8 @@ for (const lang of ['en', 'fa'] as const) {
     report.same_version = { ...report.same_version, could_not_run: 0, no_grade: 2, newly_graded: 3, added: 4, dropped: 5 };
     await page.reload();
     await expect(compare.locator('p')).toHaveCount(words.same.length - 1 + 4 + words.net.length);
+    // a question this test added says which test it was not in, as its neighbours do
+    await expect(compare.getByText(lang === 'en' ? 'Questions in this test that were not in the test before of this version: 4.'
+      : 'پرسش‌های این آزمایش که در آزمایش قبلی همین نسخه نبودند: ۴.', { exact: true })).toBeVisible();
   });
 }

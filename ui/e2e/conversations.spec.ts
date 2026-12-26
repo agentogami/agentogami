@@ -506,8 +506,16 @@ for (const lang of ['en', 'fa'] as const) test(`a stopped agent's chats that can
   const note = page.getByRole('status').filter({ hasText: lang === 'fa' ? 'متوقف' : 'This agent is stopped' });
   await expect(note).toBeVisible();
   await expect(page.getByText(none, { exact: true })).toHaveCount(0);
+  // nothing is listed, so nothing asks the person to choose a conversation
+  const choose = page.getByRole('heading', { name: lang === 'fa' ? 'برای خواندن، یک گفتگو را انتخاب کنید.' : 'Choose a conversation to read it.', exact: true });
+  await expect(choose).toHaveCount(0);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/stopped-conversations-${lang}.png` });
+  // the Test chip says that the agent is stopped too, and what is true of its own chats: they are read from the platform, stopped or not
+  const tests_ = page.getByRole('status').filter({ hasText: lang === 'fa' ? 'گفتگوهای آزمایشی شما همچنان خوانده می‌شوند' : 'Your test conversations can still be read' });
+  await page.getByRole('button', { name: lang === 'fa' ? 'آزمایشی' : 'Test', exact: true }).click();
+  await expect(tests_).toContainText(lang === 'fa' ? 'متوقف' : 'This agent is stopped');
   if (lang === 'fa') return;
+  await page.reload();
   // its own try-outs are the platform's, so they are still listed, and the Test chip knows when there are none
   await chip(page, 'Test').click();
   await expect(page.getByRole('heading', { name: none, exact: true })).toBeVisible();
@@ -515,6 +523,7 @@ for (const lang of ['en', 'fa'] as const) test(`a stopped agent's chats that can
   await page.reload();
   await expect(rows(page)).toHaveCount(1);
   await expect(note).toBeVisible();
+  await expect(choose).toBeVisible();   // there is one to choose
   // a live agent whose server did not answer: not known, so not none
   tests = []; live = { state: 'unavailable', reason: 'timeout', message: 'x' }; status = 'live';
   await page.reload();

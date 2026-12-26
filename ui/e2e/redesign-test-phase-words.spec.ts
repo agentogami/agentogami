@@ -11,12 +11,13 @@ const card = (page: Page) => page.locator('.selftest-progress');
 const PHASES = {
   en: [
     [0, false, /asking the questions/, 'Testing your agent: asking the questions.'],
-    [0, true, /checking the answers: 0 of 10 checked/, 'Testing your agent: every question was asked. Checking the answers: 0 of 10 checked.'],
+    // none checked yet: no count of nought, the bare sentence
+    [0, true, /checking the answers(?!:)/, 'Testing your agent: every question was asked. The answers are being checked now.'],
     [4, true, /checking the answers: 4 of 10 checked/, 'Testing your agent: every question was asked. Checking the answers: 4 of 10 checked.'],
   ],
   fa: [
     [0, false, /در حال پرسیدن پرسش‌ها/, 'در حال آزمایش دستیار شما: پرسش‌ها پرسیده می‌شوند.'],
-    [0, true, /بررسی پاسخ‌ها: [0۰] از (10|۱۰) بررسی شد/, /همهٔ پرسش‌ها پرسیده شدند\. بررسی پاسخ‌ها: [0۰] از (10|۱۰) بررسی شد\./],
+    [0, true, /در حال بررسی پاسخ‌ها(?!:)/, 'در حال آزمایش دستیار شما: همهٔ پرسش‌ها پرسیده شدند. اکنون پاسخ‌ها بررسی می‌شوند.'],
     [4, true, /بررسی پاسخ‌ها: [4۴] از (10|۱۰) بررسی شد/, /همهٔ پرسش‌ها پرسیده شدند\. بررسی پاسخ‌ها: [4۴] از (10|۱۰) بررسی شد\./],
   ],
 } as const;

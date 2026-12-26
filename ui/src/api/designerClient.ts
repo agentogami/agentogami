@@ -108,6 +108,17 @@ export function startBuildCards(value: unknown): StartBuildCard[] {
 const runOf = (id: string) => id.slice(0, id.indexOf(':'));
 const path = (workspaceId: string) => `/api/workspaces/${encodeURIComponent(workspaceId)}`;
 
+/** The self-test whose report the Brain has said in this conversation, or '': the last self-test's line, then a turn the platform
+ * started for a finished test, with words of that turn. */
+export function reportedTest(messages: readonly DesignerMessage[]): string {
+  let at = messages.length - 1;
+  while (at >= 0 && messages[at].record?.kind !== 'self_test') at -= 1;
+  if (at < 0) return '';
+  const after = messages.slice(at + 1);
+  return after.some(turn => (turn.event === 'self_test_report' || turn.event === 'autopilot_wake')
+    && after.some(said => said.who === 'designer' && said.text !== '' && runOf(said.id) === runOf(turn.id)))
+    ? messages[at].id.slice('record:eval:'.length) : '';
+}
 /** BF.6: the one projection of a `BrainTranscript` (the design transcript and the person's Home transcript share its parts). */
 export function projectHistory(data: BrainTranscript & { readonly earlier?: string | null; readonly latest_at?: string | null }, fallbackSessionId: string): DesignerHistory {
   if (!Array.isArray(data.messages) || !(data.session_id === null || typeof data.session_id === 'string')) {

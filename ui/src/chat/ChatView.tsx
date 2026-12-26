@@ -465,7 +465,7 @@ export function ChatView({ api, config, variant, onClose, team }: {
               : turn.state === 'stopped' ? <p className="chat-stopped">{words.stopped}</p>
               : pendingState(turn.state) ? <>
                 <PendingProgress steps={turn.steps ?? []} startedAt={turn.startedAt} looking={turn.looking} compact={turn.text !== ''} words={words} language={language} />
-                {turn.text !== '' && <StreamingMarkdown text={turn.text} />}
+                {turn.text !== '' && <StreamingMarkdown text={turn.text} streaming />}
               </>
               : turn.text ? <StreamingMarkdown text={turn.text} /> : null}
           </div>

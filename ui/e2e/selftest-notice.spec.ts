@@ -10,6 +10,9 @@ const wid = 'ws_123456789abc';
 const MARK = `agentogami_selftest_notice:${wid}`;
 const DONE = 'The self-test has finished: 38 of 42 passed.';
 const HANDOFF = 'The self-test has finished. Please continue.';
+/** The host's own line for a finished self-test in the saved conversation (and, after it, one for a later Stop). */
+const line = (id: string, record: string, more: object = {}) => ({ role: 'assistant', parts: [{ kind: 'record', id: `record:${id}`, record, at: new Date().toISOString(), version: null, count: null, ...more }] });
+const testLine = (evaluation: string) => line(`eval:${evaluation}`, 'self_test', { count: 38, of: 42, graded: 42, untested: 0 });
 const REPORT = '38 of 42 tests passed. You can go live now, or I can fix the other 4 first.';
 const totals = (passed: number, of: number) => ({ passed, failed: of - passed, indeterminate: 0, invalid: 0, incomplete: 0, of });
 const quality = (completedAt = new Date().toISOString(), evaluation = 'eval-1'): QualityView => ({
@@ -22,7 +25,7 @@ const quality = (completedAt = new Date().toISOString(), evaluation = 'eval-1'):
 const finishedRun = { run_id: 'run-a', status: 'completed', output: 'I will report when it finishes.', partial: null, limit_reason: null, verification_status: 'not_requested',
   pending_approvals: [], unresolved_operations: [], usage: { settled: { amount: 80, currency: 'USD' }, held: { amount: 0, currency: 'USD' } } };
 
-async function host(page: Page, opts: { autopilot?: unknown; woken?: boolean | 'self_test_report'; latest?: string; latestFn?: () => string; runs?: (body: { input: string }) => { status: 202; json: unknown } | 'lose'; run?: unknown; view?: () => QualityView; review?: () => unknown; seed?: unknown; language?: 'fa'; starts?: { request_id: string }[] } = {}) {
+async function host(page: Page, opts: { autopilot?: unknown; woken?: boolean | 'self_test_report'; latest?: string; latestFn?: () => string; runs?: (body: { input: string }) => { status: 202; json: unknown } | 'lose'; run?: unknown; recorded?: string; later?: unknown[]; view?: () => QualityView; review?: () => unknown; seed?: unknown; language?: 'fa'; starts?: { request_id: string }[] } = {}) {
   const sent: { input: string }[] = [];
   if (opts.seed !== undefined) await page.addInitScript(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [MARK, opts.seed] as const);
   if (opts.language) await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
@@ -44,11 +47,12 @@ async function host(page: Page, opts: { autopilot?: unknown; woken?: boolean | '
     const latest = opts.latestFn ? opts.latestFn() : opts.latest ?? 'run-a';   // the host's truth at the time of the read
     if (path.endsWith('/brain/transcript')) return route.fulfill({ json: { session_id: `brain:${wid}`, latest_run_id: latest,
       messages: [{ role: 'assistant', parts: [{ kind: 'text', text: 'I will report when it finishes.', id: `run-a:0:0` }] },
+        ...(opts.recorded ? [testLine(opts.recorded)] : []),
         ...(latest === 'run-a' ? [] : opts.woken
           // RF-21: the host's own turn: its input is a platform event part, never the client's words
           ? [{ role: 'user', parts: [{ kind: 'event', event: opts.woken === true ? 'autopilot_wake' : opts.woken, id: `${latest}:1:0` }] },
              { role: 'assistant', parts: [{ kind: 'text', text: opts.woken === true ? 'Round 1: I tightened the instructions and started the retest.' : REPORT, id: `${latest}:2:0` }] }]
-          : [{ role: 'user', parts: [{ kind: 'text', text: 'A hand-off from another tab.', id: `${latest}:1:0` }] }])] } });
+          : [{ role: 'user', parts: [{ kind: 'text', text: 'A hand-off from another tab.', id: `${latest}:1:0` }] }]), ...(opts.later ?? [])] } });
     if (path.includes('/brain/runs/')) return route.fulfill({ json: opts.run ?? (path.endsWith('/run-w')   // RF-21: the host's own turn
       ? { ...finishedRun, run_id: 'run-w', output: opts.woken === 'self_test_report' ? REPORT : 'Round 1: I tightened the instructions and started the retest.' } : finishedRun) });
     return route.fulfill({ json: path.endsWith('/mode') ? { session_id: `brain:${wid}`, selected_mode: 'chat', updated_at: null }
@@ -396,9 +400,9 @@ test('RF-21 inside an autopilot window the notice says the designer continues by
   expect(sent).toEqual([]);                                       // nothing was sent on the client's behalf
 });
 
-test('with no window the notice shows only the result, and stays beside the report of the Brain, an event and an ordinary answer', async ({ page }) => {
+test('with no window the notice shows only the result, and goes once the Brain has reported on that test', async ({ page }) => {
   let started = false;
-  const sent = await host(page, { seed: seeded, woken: 'self_test_report', autopilot: { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: 'report' },
+  const sent = await host(page, { seed: seeded, recorded: 'eval-1', woken: 'self_test_report', autopilot: { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: 'report' },
     latestFn: () => (started ? 'run-w' : 'run-a') });
   await open(page);
   await expect(page.getByText(DONE, { exact: true })).toBeVisible();
@@ -407,10 +411,27 @@ test('with no window the notice shows only the result, and stays beside the repo
   started = true;
   await expect(page.getByText('The self-test finished. The Brain reports the result.', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(REPORT, { exact: true })).toBeVisible();
-  await expect(page.getByText(DONE, { exact: true })).toBeVisible();   // until the person uses it, closes it or writes
+  await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);   // the report has said it: nothing is left to offer
   await expect(page.getByLabel('Your message')).toHaveCount(0);   // the event is never shown as the client's words
   await shots(page, 'self-test-report');
   expect(sent).toEqual([]);
+});
+
+// A walk: after a Stop and a Start, and on a fresh sign-in, the notice still offered to continue with a test the Brain had reported on.
+test('a test the Brain has reported on is not offered again, after a Stop and a Start and on a fresh sign-in', async ({ page }) => {
+  const later = [line('stop-1', 'stop'), line('start-1', 'start')];
+  await host(page, { recorded: 'eval-1', woken: 'self_test_report', latest: 'run-w', later });   // nothing is remembered in this browser
+  await open(page);
+  await expect(page.getByText(REPORT, { exact: true })).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByText(DONE, { exact: true })).toHaveCount(0);
+});
+
+test('the report of the test before does not take away the notice of a newer test', async ({ page }) => {
+  await host(page, { recorded: 'eval-0', woken: 'self_test_report', latest: 'run-w', later: [testLine('eval-1')] });
+  await open(page);
+  await expect(page.getByText(REPORT, { exact: true })).toBeVisible();
+  await expect(page.getByText(DONE, { exact: true })).toBeVisible();
 });
 
 test('D-893 the button still works while the report is due: the press is the one message sent', async ({ page }) => {

@@ -11,7 +11,7 @@ export function SameVersionTest({ before, now }: { before: QualitySameVersion; n
   const num = useNumber();
   // where the questions went that only one of the two tests graded, so that "13 of 13" and then "11 of 12" is no riddle
   const once = ([['quality.again.couldNotRun', before.could_not_run], ['quality.again.noGrade', before.no_grade], ['quality.again.newlyGraded', before.newly_graded],
-    ['quality.net.added', before.added], ['quality.again.dropped', before.dropped]] as const).filter(([, n]) => (n ?? 0) > 0);
+    ['quality.again.added', before.added], ['quality.again.dropped', before.dropped]] as const).filter(([, n]) => (n ?? 0) > 0);
   return <div className="quality-compare quality-again">
     <ul><li><span>{t('quality.again.before')}</span><span>{gradedLine(t, num, before.totals)}</span></li>
       <li><span>{t('quality.again.now')}</span><span>{gradedLine(t, num, now)}</span></li></ul>
