@@ -243,8 +243,10 @@ def assert_hard_kill_resume(pg_schema, brain_client, tmp_path):
     [budget] = brain.rows("SELECT settled, held, model_requests, tool_calls FROM budget_scopes "
                           "WHERE client_id=:c AND kind='root_run' AND key=:r", c=brain.client_id, r=run_id)
     assert budget == {"settled": 3000, "held": 0, "model_requests": 3, "tool_calls": 2}
-    [principal] = brain.rows("SELECT tenant_id, key, settled, held FROM budget_scopes "
-                             "WHERE client_id=:c AND kind='principal'", c=brain.client_id)
+    # The person has one budget row per UTC day, and the restart steps the harness clock past the dead process's lease: a run made just before
+    # midnight settles on two days. What is proven is that all of it is this one person's, settled once, with nothing held.
+    [principal] = brain.rows("SELECT tenant_id, key, SUM(settled) AS settled, SUM(held) AS held FROM budget_scopes "
+                             "WHERE client_id=:c AND kind='principal' GROUP BY tenant_id, key", c=brain.client_id)
     assert principal == {"tenant_id": "t1", "key": '["t1","u1"]', "settled": 3000, "held": 0}
     settlements = brain.rows("SELECT attempt_id FROM outbox_events WHERE run_id=:r AND type='attempt.settled'", r=run_id)
     assert len(settlements) == 3
