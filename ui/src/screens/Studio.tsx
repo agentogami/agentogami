@@ -7,7 +7,7 @@ import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
 import { readAgain } from '../api/readAgain';
 import { designerClient, reportedTest, type DesignerMessage } from '../api/designerClient';
-import { recallSending, recallSent, rememberSent } from '../api/sentMemory';
+import { recallSending, recallSent, onTurnElsewhere, rememberSent, tellOtherTabs } from '../api/sentMemory';
 import { briefInCards, isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
 import { homeConversationClient } from '../api/homeConversationClient';
 import type { RunResult, StartBody } from '../api/generated';
@@ -229,6 +229,16 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       setFollowed({ over: named, run: newest });
     }
   }, [newest, historyReady, runId, terminalRun, named, following, history.data]);
+  // A turn asked in another tab of this browser is told by that tab. One asked on another device is in `/next`, which is read when the person
+  // comes back to the page: a turn it names that the conversation read here does not know has the conversation read again, once.
+  useEffect(() => onTurnElsewhere(workspaceId, () => void readAgain(cache, ['designer-history', authRevision, workspaceId])), [cache, authRevision, workspaceId]);
+  const latestThere = useAgentNext(workspaceId).data?.run?.run_id ?? '';
+  const askedFor = useRef('');
+  useEffect(() => {
+    if (!latestThere || !history.data || latestThere === newest || askedFor.current === latestThere || hadOnScreen.current.has(latestThere)) return;
+    askedFor.current = latestThere;
+    void readAgain(cache, ['designer-history', authRevision, workspaceId]);
+  }, [latestThere, newest, history.data, cache, authRevision, workspaceId]);
   const [endedHere, setEndedHere] = useState('');   // the turn that ended while this page was open
   const blueprint = useBlueprint(workspaceId, endedHere);
   const blueprintChanges = useBlueprintChanges(blueprint.data);
@@ -352,6 +362,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       attempt.current = null;
       admittedRun.current = admitted.run_id;
       rememberSent(admitted.run_id, request.body.input);
+      tellOtherTabs({ workspaceId, runId: admitted.run_id, text: request.body.input });
       attachments.consume(request.attachmentIds ?? []);
       setSubmitted({ runId: admitted.run_id, text: request.body.input });
       if (request.origin !== 'explicit-work') setText(value => value === (request.typed ?? request.body.input) ? '' : value);

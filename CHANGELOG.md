@@ -8,6 +8,9 @@ The date records this development entry, not a publication date.
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
 - Fix: the Brain is told when its agent went live and was stopped, and by whom, from the platform's own records: the state now and the
   last three changes with their times. It knew only the state now, so after a Stop it took back a report that had been right.
+- Fix (Studio): a question asked in one browser tab shows in the agent's other open tabs at once, with the Brain's answer, and one asked on
+  another device shows when the person comes back to the page; it took a reload. The "Working" time counts from the turn's own start in
+  every tab. The Tests page keeps the last result, marked as the previous test's, until the new one is read.
 - Fix (Studio): a return to an earlier version says what becomes of the agent. The page claimed that the version is live again for every agent; now a stopped agent is said to stay stopped, an agent that is not live to stay so, and a live one to serve the returned version only when it was live before.
 - Fix (Studio): while an agent is tested, opened or stopped, the pages say less that is not so: no "0 of 10 checked" while answers are
   being checked and none is done; the Tests page reads the new result before it draws one after a self-test, and waits a moment before it

@@ -1,7 +1,7 @@
 /** One agent open in two tabs, and the header beside the cards of one tab: a Start or a Stop is said the same everywhere, at the same moment.
  * Fixture host at the network edge, as in the other redesign specs. */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { clickedBefore, journeyHost, type JourneyState, liveView, stateOf, testReport, WS } from './journey-fixtures';
+import { BUILD_ROW, clickedBefore, journeyHost, type JourneyState, liveView, stateOf, testReport, WS } from './journey-fixtures';
 
 const strip = (page: Page) => page.getByRole('region', { name: 'Where things stand' });
 const sheet = (page: Page) => page.locator('#origami-sheet');
@@ -176,4 +176,82 @@ test('an open page of an agent at rest asks nothing on a clock', async ({ page }
   expect(next).toHaveLength(0);
   await look(true);   // the window gets the focus: that is a return
   await expect.poll(() => next.length).toBe(1);
+});
+
+// A turn of the Brain the page did not start: asked in another tab, or on another device.
+const box = (page: Page) => page.getByRole('textbox', { name: 'Message Brain' });
+const bubble = (page: Page, text: string) => page.locator('.studio-msg').filter({ hasText: text });
+const QUESTION = 'Which returns do you refuse?', ANSWER = 'Worn shoes, after thirty days.';
+const text = (role: string, id: string, words: string) => ({ role, parts: [{ kind: 'text', id, text: words }] });
+/** The conversation as the host has it once `runId` is its newest turn: a turn's messages are saved from its first step on. */
+function turn(state: JourneyState, runId: string, saved: unknown[], run: Record<string, unknown>, approvals: unknown[] = []) {
+  const before = stateOf('live').transcript as { messages: unknown[] };
+  state.runId = runId; state.approvals = approvals;
+  state.run = { ...state.run, run_id: runId, output: null, pending_approvals: [], ...run };
+  state.transcript = { ...before, latest_run_id: runId, messages: [...before.messages, ...saved] };
+}
+const answered = (state: JourneyState, runId: string) => turn(state, runId,
+  [text('user', `${runId}:0:0`, QUESTION), text('assistant', `${runId}:1:0`, ANSWER)], { status: 'completed', output: ANSWER });
+
+/** The first tab asks; the host tells both tabs of the turn from then on. */
+async function asks(first: Page, host: (change: (state: JourneyState) => void) => void, begun: (state: JourneyState) => void) {
+  await first.route(url => /^\/api\/sessions\/.+\/runs$/.test(url.pathname), route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    host(begun);
+    return route.fulfill({ status: 202, json: { run_id: 'run-2' } });
+  });
+  await box(first).fill(QUESTION);
+  await box(first).press('Enter');
+}
+
+test('a question asked in one tab shows in the other at once, then its answer; the words typed there stay', async ({ context }) => {
+  test.setTimeout(90_000);
+  const { first, second, host } = await two(context, ['design', 'design']);
+  for (const page of [first, second]) { await page.goto(`/workspaces/${WS}/agent/design`); await opened(page); }
+  await box(second).fill('Half a thought');
+  await second.waitForTimeout(3000);
+  await asks(first, host, state => turn(state, 'run-2', [], { status: 'running' }));   // nothing of the turn is saved yet
+  for (const page of [first, second]) {
+    await expect(bubble(page, QUESTION)).toHaveCount(1, { timeout: 5000 });
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible({ timeout: 5000 });
+  }
+  host(state => answered(state, 'run-2'));
+  for (const page of [first, second]) {
+    await expect(bubble(page, ANSWER)).toHaveCount(1, { timeout: 20_000 });
+    await expect(bubble(page, QUESTION)).toHaveCount(1);
+  }
+  await expect(box(second)).toHaveValue('Half a thought');
+  // the turn is over: the other tab is at rest again and asks nothing
+  await second.waitForTimeout(6000);
+  const reads: string[] = [];
+  second.on('request', request => { const { pathname } = new URL(request.url()); if (/^\/api\/(workspaces|runs)\//.test(pathname) && !pathname.endsWith('/events')) reads.push(pathname); });
+  await second.waitForTimeout(Number(process.env.REST_MS ?? 10_000));
+  if (process.env.REST_MS) console.log(`at rest for ${process.env.REST_MS} ms: ${reads.length} reads ${reads.join(' ')}`);
+  expect(reads).toEqual([]);
+});
+
+test('a turn that waits for an approval shows its card in both tabs', async ({ context }) => {
+  test.setTimeout(90_000);
+  const { first, second, host } = await two(context, ['design', 'design']);
+  for (const page of [first, second]) { await page.goto(`/workspaces/${WS}/agent/design`); await opened(page); }
+  await box(second).fill('Half a thought');
+  await second.waitForTimeout(3000);
+  await asks(first, host, state => turn(state, 'run-2', [text('user', 'run-2:0:0', QUESTION)],
+    { status: 'waiting_approval', pending_approvals: ['ap-1'] }, [{ ...BUILD_ROW, run_id: 'run-2' }]));
+  for (const page of [first, second]) await expect(page.getByLabel('Approval request')).toBeVisible({ timeout: 10_000 });
+  await expect(box(second)).toHaveValue('Half a thought');
+});
+
+test('a turn asked on another device shows when the person comes back to the page', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { state, look } = await resting(page);
+  await box(page).fill('Half a thought');
+  await look(false);
+  answered(state, 'run-2');
+  await page.waitForTimeout(16_000);
+  await expect(bubble(page, ANSWER)).toHaveCount(0);
+  await look(true);
+  await expect(bubble(page, QUESTION)).toHaveCount(1, { timeout: 5000 });
+  await expect(bubble(page, ANSWER)).toHaveCount(1);
+  await expect(box(page)).toHaveValue('Half a thought');
 });
