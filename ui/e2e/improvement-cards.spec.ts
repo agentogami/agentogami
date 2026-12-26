@@ -135,6 +135,30 @@ test('04.99 the panel says what the engine recorded as running, with its start t
   await expect(panel.getByRole('button', { name: 'Start improving' })).toBeDisabled();
 });
 
+test('what the platform does by itself after or before a self-test is said as that, never as an improvement round somebody started', async ({ page }) => {
+  let running: unknown = null;
+  await page.route('**/api/workspaces/ws1/events**', route => route.abort());
+  await page.route('**/api/workspaces/ws1/improvement**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/alerts') ? []
+    : improvement({ improve: decision('nothing', 'An improvement is already running.'), running }) }));
+  const panel = page.getByRole('region', { name: 'Improve your agent' });
+  for (const [kind, sentence] of [['diagnosis', 'The platform is looking into the questions that did not pass'], ['test_questions', 'The platform is writing test questions']]) {
+    running = { kind, started_at: STARTED };
+    await page.goto('/e2e/designer-cards.html?card=improve');
+    await expect(panel.getByText(`${sentence}, started ${whenEn}.`, { exact: true }).first()).toBeVisible();
+    await expect(panel.getByText(/improvement round|A self-test is running/)).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Start improving' })).toBeDisabled();
+    if (process.env.SHOT_DIR) await panel.screenshot({ path: `${process.env.SHOT_DIR}/improve-${kind}-en.png` });
+    // a run whose start cannot be read is said without a time
+    running = { kind, started_at: null };
+    await page.reload();
+    await expect(panel.getByText(`${sentence}.`, { exact: true }).first()).toBeVisible();
+  }
+  running = { kind: 'diagnosis', started_at: null };
+  await page.goto('/e2e/designer-cards.html?card=improve&lang=fa');
+  await expect(page.getByText('پلتفرم دارد پرسش‌هایی را که قبول نشدند بررسی می‌کند.', { exact: true }).first()).toBeVisible();
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/improve-diagnosis-fa.png` });
+});
+
 test('04.99 a start refused as already running is that same sentence, not the generic error', async ({ page }) => {
   let running: unknown = null;
   await page.route('**/api/workspaces/ws1/events**', route => route.abort());

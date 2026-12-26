@@ -135,3 +135,28 @@ def test_recovery_takes_only_the_orphaned_critic_runs_never_an_attempt_a_trial_o
             for untouched in (attempt, other):
                 assert tuple(await _status(kernel, untouched)) == ('running', 'dead-worker:1', 1), untouched
     run_async(scenario())
+
+
+@pytest.mark.postgres
+def test_what_runs_on_the_improvement_task_is_named_by_the_claims_the_engine_wrote(brain_api_db, brain_client, tmp_path):
+    """The page's sentence follows the tag of each open claim: a round is named before the platform's own look at a self-test, that before
+    the case writer; a claim with any other key is a round, and a run that ended is none. Never read from a run's text."""
+    from agentogami.hosts.improvement_task import active_work
+    from agentogami.kernel.policy import scope_of
+    settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path, brain_client)
+
+    async def scenario():
+        async with _serve(settings, client, products, CensusTransport('anthropic', [])) as (api, kernel):
+            async def named(*wakes):
+                runs = [await _orphan(kernel, wake=wake) for wake in wakes]
+                async with kernel.host.units(scope_of(_who(settings.client_id))) as uow:
+                    ids = (await uow.session.execute(select(starts.c.task_id).where(starts.c.run_id.in_(runs)))).scalars().all()
+                    return await active_work(uow, set(ids))
+            writer, look, diagnosis = 'input:critic:writer:', 'input:critic:look:', 'input:critic:diagnosis:'
+            assert (await named(writer))[0] == 'test_questions'
+            assert (await named(look))[0] == (await named(diagnosis))[0] == (await named(writer, look))[0] == 'diagnosis'
+            for wake in ('input:critic:', 'input:round:', 'initial'):
+                kind, started = await named(diagnosis, writer, wake)
+                assert kind == 'improvement' and started is not None, wake
+            assert await named() is None
+    run_async(scenario())

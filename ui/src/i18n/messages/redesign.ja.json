@@ -94,6 +94,7 @@
   "card.golive.notReady": "このバージョンは、まだ公開できません。",
   "card.golive.goingN": "バージョン{n}を公開中です",
   "card.golive.goingBare": "エージェントを公開中です",
+  "card.golive.stoppingN": "バージョン{n}を停止しています",
   "card.golive.liveN": "バージョン{n}が公開中です",
   "card.golive.liveBare": "エージェントが公開中です",
   "card.golive.chatPage": "チャットページを開く",

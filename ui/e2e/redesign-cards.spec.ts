@@ -587,6 +587,19 @@ test('a self-test the checker\'s model provider stopped says so in the header, w
   await expect(strip).toContainText('4 of 4 graded tests passed · 13 not graded');
 });
 
+for (const lang of ['en', 'fa'] as const) test(`while an agent stops, its card is titled that it stops, never that it is going live (${lang})`, async ({ page }) => {
+  if (lang === 'fa') await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  const state = await journeyHost(page, 'live');
+  moveTo(state, 'live');
+  state.live = liveView({ status: 'stopping', can_stop: false, can_start: false, version: { name: 'Returns helper', version: 'v1', spec_hash: HASH } });
+  await page.goto(`${design}?sheet=tests`);
+  const card = page.locator('#origami-sheet').getByRole('region', { name: 'Go live' });
+  await expect(card.getByRole('heading', { name: lang === 'fa' ? 'نسخهٔ ۱ در حال توقف است' : 'Version 1 is stopping', exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(card).toContainText(lang === 'fa' ? 'در حال توقف…' : 'Stopping…');
+  await expect(card).not.toContainText(lang === 'fa' ? 'در حال فعال شدن' : 'going live');
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/stopping-card-${lang}.png` });
+});
+
 test('a stopped agent reads one way: Stopped, one sentence and Start again; never "going live" or "Needs you: Go live"', async ({ page }) => {
   const state = await journeyHost(page, 'live');
   moveTo(state, 'live');

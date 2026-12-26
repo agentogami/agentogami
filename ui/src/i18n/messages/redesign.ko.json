@@ -94,6 +94,7 @@
   "card.golive.notReady": "이 버전은 아직 라이브로 전환할 수 없습니다.",
   "card.golive.goingN": "버전 {n}을(를) 라이브로 전환하는 중",
   "card.golive.goingBare": "에이전트를 라이브로 전환하는 중",
+  "card.golive.stoppingN": "버전 {n}을(를) 중지하고 있습니다",
   "card.golive.liveN": "버전 {n}이(가) 라이브입니다",
   "card.golive.liveBare": "에이전트가 라이브입니다",
   "card.golive.chatPage": "채팅 페이지 열기",

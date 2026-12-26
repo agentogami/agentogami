@@ -94,6 +94,7 @@
   "card.golive.notReady": "这个版本还不能上线。",
   "card.golive.goingN": "版本 {n} 正在上线",
   "card.golive.goingBare": "你的智能体正在上线",
+  "card.golive.stoppingN": "版本 {n} 正在停止",
   "card.golive.liveN": "版本 {n} 已上线",
   "card.golive.liveBare": "你的智能体已上线",
   "card.golive.chatPage": "打开聊天页面",

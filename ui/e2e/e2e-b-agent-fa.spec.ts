@@ -349,7 +349,7 @@ test('M6b English is exactly what it was: tabs, headings, blueprint words, repor
   const compare = page.getByRole('region', { name: 'Before and after', exact: true });
   await expect(compare).toContainText('Before: an earlier version');
   await expect(compare).toContainText('Now: Version 2');
-  await expect(compare).toContainText('3 more passed than before.');
+  await expect(compare).toContainText('3 more passed than in the earlier version.');
   const failures = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
   await expect(failures).toContainText('The agent answered: Refunds take 14 days.');
   await expect(failures).toContainText('1 more did not pass and are not shown here.');

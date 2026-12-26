@@ -57,6 +57,7 @@ class QualityCost(Frozen):
 
 class QualityVersion(Frozen):
     version: str
+    number: int | None = None   # what Studio calls it ("version 2"), from the workspace's own build record; None: not on record
     totals: QualityTotals
     cost: QualityCost
     active_time_s: float   # the cases' own working times added up; they run side by side, so nobody waited this long
@@ -113,6 +114,13 @@ class QualitySameVersion(Frozen):
     totals: QualityTotals
     graded: int   # the questions with a verdict in both tests, the ones `changed` is about
     changed: tuple[QualityAgain, ...]
+    # why the two tests did not grade the same questions (`graded_once`): graded before and now could not run, or got no verdict; asked
+    # in both and graded only now; graded and only in this test, or only in the one before
+    could_not_run: int = 0
+    no_grade: int = 0
+    newly_graded: int = 0
+    added: int = 0
+    dropped: int = 0
 
 
 class QualityGates(Frozen):
@@ -412,6 +420,20 @@ async def _took_s(units, actor, workspace_id, evaluation_id, completed_at) -> fl
     return max(0.0, (datetime.fromisoformat(completed_at) - started).total_seconds())
 
 
+def graded_once(before, now) -> dict[str, int]:
+    """The questions of two tests that only one of them graded, counted by what became of each, from the two reports' case rows."""
+    from agentogami.capabilities.quality.reporting import could_not_run
+    old, new = ({row['id']: row for row in rows} for rows in (before, now))
+    def graded(row):
+        return row is not None and row['result'] in ('passed', 'failed')
+    lost = [new.get(key) for key, row in old.items() if graded(row) and not graded(new.get(key))]
+    won = [old.get(key) for key, row in new.items() if graded(row) and not graded(old.get(key))]
+    asked = [row for row in lost if row is not None]
+    unable = sum(could_not_run(row) for row in asked)
+    return {'could_not_run': unable, 'no_grade': len(asked) - unable, 'newly_graded': sum(row is not None for row in won),
+            'added': sum(row is None for row in won), 'dropped': len(lost) - len(asked)}
+
+
 async def _same_version(kernel, actor, workspace_id, card, stored, completed_at) -> QualitySameVersion | None:
     """What changed since the test before of the version the shown report (`card`, its case rows `stored`) tested, or None. A case id is
     the digest of the whole case, so the same id is the same question with the same expectation."""
@@ -434,7 +456,7 @@ async def _same_version(kernel, actor, workspace_id, card, stored, completed_at)
     said = await _answers(kernel, actor, [row.get('run_id') for pair in changed[:MAX_ANSWERS] for row in pair], limit=None)
     said += [None] * (2 * len(changed) - len(said))
     return QualitySameVersion(completed_at=before.get('completed_at'), totals=_totals(shown_tally(before['cases'])), graded=len(graded),
-        changed=tuple(QualityAgain(id=new['id'], name=new['name'], before=old['result'], after=new['result'],
+        **graded_once(before['cases'], stored.values()), changed=tuple(QualityAgain(id=new['id'], name=new['name'], before=old['result'], after=new['result'],
                                    same_answer=None if one is None or two is None else one.split() == two.split())
                       for (old, new), one, two in zip(changed, said[::2], said[1::2])))
 
@@ -462,8 +484,8 @@ async def _tool_names(evaluation, actor, workspace_id) -> dict[str, str]:
     return {} if proof is None else await asyncio.to_thread(tool_names, proof[1], evaluation.client_root)
 
 
-def _version(card_version, totals, usage, active_time_s, completed_at):
-    return QualityVersion(version=card_version, totals=_totals(totals), cost=_cost(usage),
+def _version(ref, numbers, totals, usage, active_time_s, completed_at):
+    return QualityVersion(version=ref['version'], number=numbers.get(ref['spec_hash']), totals=_totals(totals), cost=_cost(usage),
         active_time_s=active_time_s, completed_at=completed_at)
 
 
@@ -513,11 +535,13 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
     pins = card['pins']['agent_spec_ref']
     from agentogami.hosts.quality_judge_note import judge_is_agents_own
     own_model = await judge_is_agents_own(kernel, card)
+    # oldest first, so a spec that was built again has its newest number
+    numbers = {ref.spec_hash: number for number, ref in reversed(await asyncio.to_thread(evaluation._earlier_builds, actor, workspace_id))}
     report = QualityReport(evaluation_id=card['evaluation_id'], phase=card['phase'],
-        current=_version(pins['version'], card['totals'], card['usage'], card['active_time_s'], completed_at),
+        current=_version(pins, numbers, card['totals'], card['usage'], card['active_time_s'], completed_at),
         took_s=await _took_s(kernel.host.units, actor, workspace_id, evaluation_id, completed_at),
         same_version=await _same_version(kernel, actor, workspace_id, card, stored, completed_at),
-        baseline=None if base is None else _version(base['agent_version']['version'], base['totals'],
+        baseline=None if base is None else _version(base['agent_version'], numbers, base['totals'],
             base['usage'], base['active_time_s'], base['completed_at']),
         net_passes=None if card['comparison'] is None else card['comparison']['net_graded'],
         shared=None if card['comparison'] is None else len(card['comparison']['shared']),
