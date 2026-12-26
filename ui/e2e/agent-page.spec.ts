@@ -338,9 +338,9 @@ test('T05.25 restored version confirmation hides internal agent and evidence ide
   await page.goto(`/workspaces/${wid}/agent/versions`);
   await page.getByRole('button', { name: /Return to v1/ }).click();
   // REVIEW.md Phase A review 7: the confirm step keeps a warning look (the danger variant), not the primary fill.
-  await expect(page.getByRole('button', { name: /Confirm.*restart the live agent from v1/ })).toHaveClass(/ui-button--danger/);
-  await page.getByRole('button', { name: /Confirm.*restart the live agent from v1/ }).click();
-  await expect(page.getByText('v1 is live again', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirm: return to version 1' })).toHaveClass(/ui-button--danger/);
+  await page.getByRole('button', { name: 'Confirm: return to version 1' }).click();
+  await expect(page.getByText('Version 1 is the current design again.', { exact: true })).toBeVisible();
   expect(await page.locator('body').innerText()).not.toMatch(/agent-private-id|old-private-id|confirmation-private-id/);
 });
 

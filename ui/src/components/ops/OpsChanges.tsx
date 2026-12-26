@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiFixError, requestJson } from "../../api/client";
+import type { LiveView } from "../../api/goLiveClient";
+import { useApiAuthRevision } from "../../hooks/useApiAuthRevision";
 import type { CurrentSpec, SpecDiff, SpecDiffIds } from "../../api/generated";
 import { readImprovementHistory, type ImprovementHistory } from "../../api/improvementClient";
 import { Button } from "../ui/primitives";
@@ -17,12 +19,26 @@ import "../../chat/bidi.css";
  * now, in words. The conversation has its own line. */
 const NOT_RESTORED = ["workspace_files", "memory", "knowledge_base", "outside_effects"];
 
+/** Whether the current version is the one that is live: the status line's own rule (a newer or a returned-to version may be current while
+ * another one serves, and a stand-in model is a test). A server that starts no agents answers `live` only for the current version. */
+const isVersionLive = (view: LiveView) => view.status === "live" && !view.local && (view.current || !view.configured);
+
+/** Where the current version stands, for the words around a return: it is live, the server is putting it live, another version serves, the
+ * agent is stopped, or nothing serves. Null when this server cannot say (it starts no agents, or a stand-in model answers). */
+function placeOf(view: LiveView): "live" | "starting" | "other" | "stopped" | "notLive" | null {
+  if (!view.configured || view.local) return null;
+  if (isVersionLive(view)) return "live";
+  if (view.current && (view.status === "starting" || view.status === "waiting")) return "starting";
+  if (view.status === "live" || view.still_serving) return "other";
+  return view.status === "stopped" || view.status === "stopping" ? "stopped" : "notLive";
+}
+
 /** Sprint-5 production-change flow (PLATFORM-CONTRACTS §6; Design C2 plate 05
  * grammar: LIVE → DRAFT chips, what-changes groups, "one-click return").
  * Diffs are engine-written artifacts (§6.4) rendered verbatim.
  *
- * Rollback RESTORES v{N} to live service (founder decision 2026-07-11,
- * red-team-hardened): the engine verifies (card-graph drift, tools, vault,
+ * Rollback makes v{N} the current design again; it serves at once only when the agent is live and v{N} was live
+ * before (hosts/golive.py `after_restore`), a stopped agent stays stopped: the engine verifies (card-graph drift, tools, vault,
  * busy run), records the authorizing user event, rebuilds from the frozen
  * version, and retires the superseded agent (its transcript stays readable).
  * The guided flow is still two-step here — arm, then a consequence-explicit
@@ -32,6 +48,7 @@ export function OpsChanges({ wsId }: { wsId: string }) {
   const t = useText();
   const num = useNumber();
   const qc = useQueryClient();
+  const revision = useApiAuthRevision();
   const [error, setError] = useState("");
   const [rolled, setRolled] = useState<{
     to: number;
@@ -66,9 +83,15 @@ export function OpsChanges({ wsId }: { wsId: string }) {
     queryFn: ({ signal }) => readImprovementHistory(wsId, signal),
     retry: false,
   });
+  const reread = () => Promise.all([
+    qc.invalidateQueries({ queryKey: ["spec-current", wsId] }),
+    qc.invalidateQueries({ queryKey: ["golive", revision, wsId] }),
+  ]);
   const rollback = useMutation({
     mutationFn: (to: number) => api.rollback(wsId, to, requestId.current.id),
-    onSuccess: (out) => {
+    onSuccess: async (out) => {
+      // What the return did to the live agent is the live view's to say, so it is read again before anything is said of it
+      await reread();
       setRolled({
         to: out.rolled_back_to,
         agentId: out.agent_id,
@@ -79,10 +102,10 @@ export function OpsChanges({ wsId }: { wsId: string }) {
       setArmed(null);
       setError("");
     },
-    onSettled: () => {
+    onSettled: (_out, failed) => {
       // failed gates emit no SSE (verified server behavior) — refetch is
       // the honest signal after any failable action
-      qc.invalidateQueries({ queryKey: ["spec-current", wsId] });
+      if (failed) void reread();
       qc.invalidateQueries({ queryKey: ["ws-status", wsId] });
       qc.invalidateQueries({ queryKey: ["agents"] });
     },
@@ -92,9 +115,13 @@ export function OpsChanges({ wsId }: { wsId: string }) {
   const version = current.data?.version ?? null;
   // "live" is said only while the agent is live: before the first Go live, or after a Stop, the design is built (or stopped), not live
   const liveView = useLiveView(wsId);
-  const status = liveView.data?.status;
-  const isLive = status === "live";
-  const chipKey = isLive ? "versions.liveChip" : status === "stopped" ? "versions.stoppedChip" : "versions.builtChip";
+  // after a failed read the page knows nothing about what serves now, so it says the version's number and nothing more
+  const live = liveView.isError ? undefined : liveView.data;
+  const isLive = live !== undefined && isVersionLive(live);
+  const chip = version === null ? "" : live === undefined ? t("version.number", { n: num(version) })
+    : t(isLive ? "versions.liveChip" : live.status === "stopped" && live.current ? "versions.stoppedChip" : "versions.builtChip", { version: num(version) });
+  const place = live !== undefined ? placeOf(live) : null;
+  const before = place === "live" || place === "other" ? "live" : place === "stopped" || place === "notLive" ? place : null;
   const cards = current.data?.resolved?.enabled_cards ?? [];
   // versions that appear on either side of any diff artifact
   const versions = Array.from(
@@ -115,7 +142,7 @@ export function OpsChanges({ wsId }: { wsId: string }) {
           <p className="ops-empty">{t("versions.nothingBuilt")}</p>
         ) : (
           <div className="ops-row ops-sm">
-            {!liveView.isPending && <Chip tone={isLive ? "ok" : "dim"}>{t(chipKey, { version: num(version) })}</Chip>}
+            {!liveView.isPending && !rollback.isPending && <Chip tone={isLive ? "ok" : "dim"}>{chip}</Chip>}
             {/* the extra abilities by name, when there are any; an agent with only the standard set says nothing more */}
             {cards.length > 0 && <span dir="auto" className="bidi-auto ops-muted">{cards.join(" · ")}</span>}
           </div>
@@ -125,7 +152,8 @@ export function OpsChanges({ wsId }: { wsId: string }) {
 
       {rolled != null && (
         <div className="ops-callout">
-          <b>{t("versions.rolled.live", { to: num(rolled.to) })}</b>{" "}{t("versions.rolled.rest")}
+          <b>{t("versions.rolled.current", { to: num(rolled.to) })}</b>
+          {place && ` ${t(`versions.rolled.at.${place}` as MessageKey)}`}
           {rolled.conversation === "carried_over" && ` ${t("versions.rolled.carried")}`}
           {rolled.conversation === "left_behind" && ` ${t("versions.rolled.newConv")}`}
           {rolled.oldAgentId && (
@@ -199,6 +227,11 @@ export function OpsChanges({ wsId }: { wsId: string }) {
           {armed != null && (
             <p className="ops-note ops-warn">
               {t("versions.return.explain", { v: num(armed) })}
+            </p>
+          )}
+          {armed != null && before && (
+            <p className="ops-note ops-warn">
+              {t(`versions.return.when.${before}` as MessageKey, { v: num(armed) })}
             </p>
           )}
           <p className="ops-note">{t("versions.return.verified")}</p>

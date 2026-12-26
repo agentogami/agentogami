@@ -6,8 +6,11 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the Brain is told whether the changes it reads about its agent (Go live, Stop, Start again) are all there were. With more, the
+  line names the first one and counts those it leaves out; the Brain had told a longer history as one unbroken time live.
 - Fix: the Brain is told when its agent went live and was stopped, and by whom, from the platform's own records: the state now and the
   last three changes with their times. It knew only the state now, so after a Stop it took back a report that had been right.
+- Fix (Studio): a return to an earlier version says what becomes of the agent. The page claimed that the version is live again for every agent; now a stopped agent is said to stay stopped, an agent that is not live to stay so, and a live one to serve the returned version only when it was live before.
 - Fix (Studio): while an agent is tested, opened or stopped, the pages say less that is not so: no "0 of 10 checked" while answers are
   being checked and none is done; the Tests page reads the new result before it draws one after a self-test, and waits a moment before it
   offers "Start improving"; a click on "Run the self-test again" no longer says the Brain is working; the "Test" filter of User Chats says
@@ -15,8 +18,8 @@ The date records this development entry, not a publication date.
   are not drawn; and the task list is asked once per load, turn start and turn end. The side panel keeps the result of the test before,
   marked so, while a newer test runs; the "self-test has finished" notice goes once the Brain's report of that test is in the conversation;
   and User Chats asks nobody to choose a conversation when none is listed.
-- Fix (Studio): a finished self-test says what happened by its kind. Questions the test data holds nothing for are said as that, and that a
-  new test will not change it; a question without a grade may get one in a new test, unless its action waits for the person; only a test
+- Fix (Studio): a finished self-test says what happened by its kind. Questions the test data holds nothing for are said as that, and nothing is
+  promised of a new test; a question without a grade may get one in a new test, unless its action waits for the person; only a test
   that stopped early "could not finish". The Tests page no longer speaks of accepting a risk, which nothing asks for. The test report of a
   live version says that the version stays live. The reasons under a question that did not pass are the points it missed, in sentences.
 - Fix (Studio): the test report card stays from the press to the new result, no card says "being tested" once the header has the result,

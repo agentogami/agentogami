@@ -218,9 +218,9 @@ test.describe('3 a built agent', () => {
       expect(text, 'the confirm step names what is not restored').toMatch(by(page, /not restored|stay|earlier copies|knowledge base|memory/i, /برنمی‌گردد|می‌مانند|پایگاه دانش|حافظه/));
       const confirm = page.getByRole('button', { name: by(page, /Confirm|Yes, (roll ?back|restore|return)|Restore V1/i, /^تأیید/) }).first();
       await confirm.click();
-      // the rollback must actually happen: the page says v1 is live again (a refusal shows a red line instead; "restored" also appears in the confirm text, so it proves nothing)
+      // the rollback must actually happen: the page says version 1 is the current design again (a refusal shows a red line instead; "restored" also appears in the confirm text, so it proves nothing)
       const refusal = page.getByText(/cannot be restored|has missing or invalid restoration|unfinished work/);
-      const done = page.getByText(by(page, /v1 is live again/i, /نسخهٔ\s*[1۱]\s*دوباره فعال است/));
+      const done = page.getByText(by(page, /Version 1 is the current design again/i, /نسخهٔ\s*[1۱]\s*دوباره طراحی کنونی است/));
       await expect(done.or(refusal).first()).toBeVisible({ timeout: 60_000 });
       const shotAfter = await shot(page, '3.3-rollback-done-desktop-en');
       expect(await refusal.count() ? await refusal.first().innerText() : '', 'the host refused the rollback').toBe('');
