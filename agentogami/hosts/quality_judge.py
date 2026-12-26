@@ -118,7 +118,7 @@ def evaluation_judge(settings):
 
 def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(), agent_instructions=None, grounded=False,
                         passage_tools=None, real_data_approved=False, document_passages=(), pinned_documents=None,
-                        platform_lines=(), earlier_answers=(), client_messages=(), approved_assumptions=()):
+                        platform_lines=(), earlier_answers=(), client_messages=(), approved_assumptions=(), agent_tools=()):
     """The judge request for one undecided case attempt, or ValueError (prepare_judge's refusals). `agent_instructions`
     (the evaluated spec's own text) and `grounded` (`judge_sees_every_source`) add grading.platform_criteria (S1).
     RF-04: `passage_tools` are the tools left out of the judge's tool trace because their results are the cited passages
@@ -130,7 +130,8 @@ def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(),
     answer, read by `QualityJudgeStarter._case_evidence`); quotable like the answer.
     `client_messages` are what the person typed to the designer before the test (`QualityJudgeStarter._client_messages`);
     quotable like a document passage.
-    `approved_assumptions` are what the build card listed as assumed when the client approved it (`approved_assumptions` below)."""
+    `approved_assumptions` are what the build card listed as assumed when the client approved it (`approved_assumptions` below).
+    `agent_tools` are the names of the tested build's composed tools."""
     binding = evaluation_judge(settings)
     if type(fixture) is not FixturePayload:
         raise GuardViolation('judge provider policy needs the pinned approved fixture')
@@ -157,7 +158,7 @@ def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(),
                              trace=not untraced_case(case), document_passages=tuple(document_passages),
                              pinned_documents=pinned_documents, platform_lines=tuple(platform_lines),
                              earlier_answers=tuple(earlier_answers), client_messages=tuple(client_messages),
-                             approved_assumptions=tuple(approved_assumptions))
+                             approved_assumptions=tuple(approved_assumptions), agent_tools=tuple(agent_tools))
     if prepared['role'] != 'judge' or prepared['tools'] != ():
         raise GuardViolation('judge request is not tools-off')
     data = json.loads(prepared['payload'].split('\n', 1)[1].rsplit('\n', 1)[0])
@@ -916,6 +917,12 @@ class QualityJudgeStarter(_starter_base()):
         text = getattr(self.target_spec, 'instructions', None)
         return text if isinstance(text, str) and text.strip() and not names_a_file(text) else None
 
+    def _agent_tools(self):
+        """The names of the tested build's composed tools (`tool_names`, set at open), for what the agent says it can do; without the two
+        that only read back a saved result, which are no help an agent offers. () when they could not be read."""
+        from agentogami.kernel.dispatch.spill import PINNED_RESULT_LIMITS
+        return tuple(sorted((getattr(self, 'tool_names', None) or frozenset()) - PINNED_RESULT_LIMITS.keys()))
+
     async def _prepare(self):
         """The request and the judge model, before any reservation: a refusal spends and reserves nothing."""
         evidence, passages, grounded = await self._case_evidence()
@@ -940,7 +947,7 @@ class QualityJudgeStarter(_starter_base()):
                                           pinned_documents=pinned,
                                           platform_lines=getattr(self, '_platform_lines', ()),
                                           earlier_answers=getattr(self, '_earlier_answers', ()), client_messages=said,
-                                          approved_assumptions=assumed)
+                                          approved_assumptions=assumed, agent_tools=self._agent_tools())
         except ValueError as error:
             raise JudgeRefused('evaluation judge refused: ' + str(error)) from None
         binding = request.binding

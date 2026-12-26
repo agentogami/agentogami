@@ -6,6 +6,8 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the self-test's judge is told the names of the tools the tested agent has. An agent that answered "what can you do?" with the look-ups
+  it does have could be failed for it, because nothing the judge read said that it has them.
 - Fix: the Brain is told whether the changes it reads about its agent (Go live, Stop, Start again) are all there were. With more, the
   line names the first one and counts those it leaves out; the Brain had told a longer history as one unbroken time live.
 - Fix: the Brain is told when its agent went live and was stopped, and by whom, from the platform's own records: the state now and the
