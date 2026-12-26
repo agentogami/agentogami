@@ -15,6 +15,18 @@ async function shell(page: Page) {
   await page.route(url => url.pathname === '/api/feedback/settings', route => route.fulfill({ json: { deployment: true, effective: true } }));
 }
 
+/** Another person takes over this browser. The account menu offers Sign out while someone is signed in, and Sign in only after it. */
+async function changeToken(page: Page, token: string) {
+  const menu = page.getByRole('button', { name: 'User menu', exact: true });
+  const account = page.locator('#user-settings');
+  await menu.click();
+  await account.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await menu.click();
+  await account.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByLabel('Token', { exact: true }).fill(token);
+  await page.getByRole('button', { name: 'Save token', exact: true }).click();
+}
+
 /** Real browser EventSource and real SSE bytes; JSON host responses are the
  * deterministic transport seam. No stubbed EventSource or custom SSE codec. */
 async function stream(page: Page) {
@@ -219,18 +231,18 @@ for (const scenario of ['approve', 'request_changes', 'auth_change', 'leave_run'
     await expect(composer).toHaveValue('My existing draft');
     if (scenario === 'auth_change' || scenario === 'leave_run') {
       if (scenario === 'auth_change') {
-        await page.getByRole('button', { name: 'User menu', exact: true }).click();
-        await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-        await page.getByLabel('Token', { exact: true }).fill('owner-b');
-        await page.getByRole('button', { name: 'Save token', exact: true }).click();
+        await changeToken(page, 'owner-b');
+        // the page signed out in between may have asked for the run with no token; the new person's own stream is the one that counts
+        await expect.poll(() => events.connections.at(-1)!.url.searchParams.get('access_token')).toBe('owner-b');
+        await expect.poll(() => events.connections[0].response.destroyed).toBe(true);
       } else {
         // Leaving the Agent page disposes this run context. Switching an agent
         // tab now deliberately preserves it (05.25).
         await page.getByRole('link', { name: 'Ask Brain', exact: true }).first().click();
         await expect(page).toHaveURL('/');
         await page.goBack();
+        await events.connected(2);
       }
-      await events.connected(2);
       await composer.fill('Draft in the current context');
       const oldResponse = page.waitForResponse('**/api/approvals/approval-held');
       releaseAck!();
@@ -562,8 +574,10 @@ test('an unbound agent link and a refused workspace cannot start through legacy 
   expect(writes).toEqual([]);
   await page.route('**/api/workspaces/**/status', route => route.fulfill({ json: { name: 'Unbuilt agent' } }));
   await page.goto(`/workspaces/${workspace}/try`);
-  await expect(page.getByRole('heading', { name: 'Agent unavailable', exact: true })).toBeVisible();
+  // an agent that is not built yet is an invitation to build it, not an error; it still offers nothing to send
+  await expect(page.getByRole('heading', { name: 'Not built yet', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
+  expect(writes).toEqual([]);
 });
 
 test('a foreign-workspace run is refused before any generic result or stream subscription', async ({ page }) => {
@@ -663,10 +677,7 @@ test('changing principal closes the old stream and discards cached and late priv
     blockOld = true;
     events.emit('approval.requested', {}, 3);
     await expect.poll(() => oldReadWaiting).toBe(true);
-    await page.getByRole('button', { name: 'User menu', exact: true }).click();
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.getByLabel('Token', { exact: true }).fill('owner-b');
-    await page.getByRole('button', { name: 'Save token', exact: true }).click();
+    await changeToken(page, 'owner-b');
     await expect(page.getByRole('heading', { name: 'Agent unavailable', exact: true })).toBeVisible();
     await expect(page.getByText('Private A preview', { exact: true })).toHaveCount(0);
     await expect.poll(() => events.connections[0].response.destroyed).toBe(true);
