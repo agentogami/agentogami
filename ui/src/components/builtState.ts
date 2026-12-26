@@ -25,6 +25,14 @@ export function builtState(card: ReviewCard, designerWorking: boolean | null = n
   return state === 'running' ? 'testing' : state;
 }
 
+/** The sentence for a built version beside a newer one that is being made or waits for its build. It says "you can go live" only while the
+ * Go live menu, which reads the same two facts of the review, offers the button. */
+export function changeLine(card: ReviewCard, state: 'improving' | 'changed'): MessageKey {
+  const ready = card.deliver.available || card.can_approve;
+  return state === 'improving' ? ready ? 'review.built.improving' : 'review.built.improvingWait'
+    : ready ? 'review.built.changed' : 'review.built.changedWait';
+}
+
 /** The one badge family wherever the agent's status is shown: "Built", "Built · being tested", "Built · improving" (and "Live"). The
  * brain at work (testing, improving) is iris; a finished test, whatever it found, is a neutral fact, never an alarm. */
 export function builtBadge(state: BuiltState, numbered: boolean): { key: MessageKey; tone: 'ai' | 'neutral' } {

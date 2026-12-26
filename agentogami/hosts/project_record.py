@@ -74,9 +74,23 @@ def scanned_notes(notes: Notes) -> Notes:
     return Notes(unreadable=True) if scan_memory_content("\n".join(texts)) is not None else notes
 
 
-def _store_part(products, principal, wid, golive):
+def _confirmed_on_the_card(store, wid, principal, status, ref, client_root):
+    """The event of the client's approval of the current build when its card showed the purpose line `ref`, or None: that approval is the
+    confirmation of the line (the rule of `brain_designer_facts.KernelLearnFacts.inputs`). Caller holds the writer."""
+    from agentogami.hosts.committed_build import card_purpose, read_committed_build
+    from agentogami.hosts.spec_approval import version_approval
+    try:
+        _, built, manifest = read_committed_build(store, wid, principal, status, client_root=client_root)
+        said = version_approval(store, wid, principal, built)
+        return said.event_id if said.approved and card_purpose(store, wid, status, manifest) == ref else None
+    except (WorkspaceError, OSError, ValueError, KeyError, TypeError):
+        return None      # a stale pointer proves no build
+
+
+def _store_part(products, principal, wid, golive, client_root=None):
     """Everything the workspace store's records say, read under its writer (the store is the ledger's one producer)."""
     from agentogami.contracts import SpecRef
+    from agentogami.hosts.committed_build import tested_as
     from agentogami.hosts.live_fact import live_fact, serving_of
     from agentogami.hosts.purpose_confirmation import _needs, _proof
     from agentogami.hosts.spec_approval import DELIVER_SUBJECT, spec_approval_state
@@ -84,7 +98,8 @@ def _store_part(products, principal, wid, golive):
     with store.writer(wid):
         status = store.status(wid)
         purpose, ref = _needs(store, wid)
-        confirmed = None if ref is None else _proof(store, wid, principal, ref)
+        confirmed = None if ref is None else (_proof(store, wid, principal, ref)
+                                              or _confirmed_on_the_card(store, wid, principal, status, ref, client_root))
         events = {event.get('event_id'): event for event in store._events(wid)}
         notes = parse_notes(_read_text(store, wid, NOTES_PATH))
         try:     # the binding's own pointer (engine-owned, written with the binding): "rollback" is the client's Restore
@@ -109,6 +124,7 @@ def _store_part(products, principal, wid, golive):
     return {'name': status.get('agent_name') or '', 'purpose': purpose, 'confirmed': confirmed,
             'confirmed_at': None if confirmed is None else _stamp(events.get(confirmed, {}).get('at')),
             'receipts': receipts, 'current_version': status.get('spec_current'), 'current_ref': current,
+            'current_refs': tested_as(status),
             'delivered': delivered, 'live': live.state, 'notes': notes, 'legacy': legacy, 'restored': restored}
 
 
@@ -168,7 +184,8 @@ def assemble(store_part: dict, builds: list[dict], reports: list[dict], candidat
         approved_at[version] = max(approved_at.get(version, at), at)
         timeline.append(Fact(at, 'build', f'Build v{version} approved by the client and built.', row['approval_id'],
                              {'version': version}))
-    current_ref = store_part['current_ref']
+    # A version the client returned to is tested as its own build was
+    current = store_part.get('current_refs') or (store_part['current_ref'],)
     latest = None
     for row in reports:
         report = row['report'] if isinstance(row['report'], dict) else {}
@@ -200,7 +217,7 @@ def assemble(store_part: dict, builds: list[dict], reports: list[dict], candidat
         timeline.append(Fact(at, 'selftest', text, row['evaluation_id'], {
             'version': version, 'passed': buckets['passed'], 'of': buckets['of'], 'no_result': buckets['no_result'],
             'finished': finished, **({'candidate': True} if candidate else {}), **({'ran_every_case': True} if ran_all else {})}))
-        if current_ref is not None and pinned == current_ref and (latest is None or (at, row['evaluation_id']) > latest[0]):
+        if pinned is not None and pinned in current and (latest is None or (at, row['evaluation_id']) > latest[0]):
             latest = ((at, row['evaluation_id']), buckets, finished, version, ran_all, none_ran)
     for version, event_id, at in store_part['delivered']:
         if at is not None:
@@ -232,7 +249,7 @@ NOTES_UNREAD = 'Your notes could not be read now: the earlier statement of this 
 
 async def project_record(kernel, products, principal, wid, *, golive=None) -> tuple[ProjectFacts, Notes, Legacy]:
     """The project record of the owned workspace `wid`, derived now from engine records (raises what the store raises)."""
-    store_part = await asyncio.to_thread(_store_part, products, principal, wid, golive)
+    store_part = await asyncio.to_thread(_store_part, products, principal, wid, golive, kernel.client.root)
     builds, reports, candidates = await _db_part(kernel.host.engine, principal, wid)
     return assemble(store_part, builds, reports, candidates)
 

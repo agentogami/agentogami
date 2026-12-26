@@ -84,12 +84,17 @@ def own_build(store, wid, status):
     return (keys, manifests[0]) if len(manifests) == 1 else None
 
 
+def as_on_its_card(store, wid, status, manifest):
+    """`manifest`, the current version's committed build, with what its build card showed and the record of a return leaves out (the
+    purpose line, what was assumed, the names of its documents) read from the version's own build. To show it, never to build from it."""
+    if manifest.get('restore') is None or (own := own_build(store, wid, status)) is None:
+        return manifest
+    return {**own[1], **manifest}
+
+
 def card_purpose(store, wid, status, manifest):
-    """The reference of the purpose line the current version's build card showed (`manifest` is its committed build's), or None. The
-    record of a return carries none: its own build's does."""
-    if manifest.get('restore') is not None and (own := own_build(store, wid, status)) is not None:
-        manifest = own[1]
-    return (manifest.get('purpose') or {}).get('subject_ref')
+    """The reference of the purpose line the current version's build card showed (`manifest` is its committed build's), or None."""
+    return (as_on_its_card(store, wid, status, manifest).get('purpose') or {}).get('subject_ref')
 
 
 def tested_as(status):
