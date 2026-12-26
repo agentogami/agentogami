@@ -268,12 +268,14 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
   const toggleRow = (key: string) => setOpenRows(old => { const next = new Set(old); if (!next.delete(key)) next.add(key); return next; });
   const onToggle = (event: SyntheticEvent<HTMLDetailsElement>) => { if (event.currentTarget.open !== open) setChosen(event.currentTarget.open); };
 
+  // Under a second no time is said, as on the working line: "0s" tells the person nothing. "·" reads as the digit zero between Persian
+  // digits: the separator comes from the message files.
+  const took = (seconds: number) => seconds >= 1 ? `${t('run.sep')}${elapsed(seconds, language)}` : '';
   const meta = (tool: LiveTool) => {
     const word = tool.state === 'running' ? t('run.tool.inProgress') : tool.state === 'failed' ? t('run.tool.failed') : tool.state === 'done' ? t('run.tool.done')
       : tool.state === 'refused' ? t('run.tool.refused') : tool.note && noteKeys[tool.note] ? t(noteKeys[tool.note]) : tool.note;
-    // "·" reads as the digit zero between Persian digits: the separator comes from the message files.
-    const time = tool.duration !== undefined ? `${t('run.sep')}${elapsed(tool.duration, language)}` : tool.state === 'running'
-      ? `${t('run.sep')}${elapsed((activeMs - (marks.current.start.get(tool.tool_call_id) ?? activeMs)) / 1000, language)}` : '';
+    const time = tool.duration !== undefined ? took(tool.duration) : tool.state === 'running'
+      ? took((activeMs - (marks.current.start.get(tool.tool_call_id) ?? activeMs)) / 1000) : '';
     return <span className="run-step-meta">{word}{time}</span>;
   };
   const step = (tool: LiveTool) => {
@@ -307,7 +309,7 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
       <Mark state={item.live ? 'thinking' : 'thought'} />
       <div className="run-step-body"><div className="run-step-head">
         <p className="run-step-title">{item.live ? t('run.step.thinking') : t('run.step.thought', { time: elapsed(item.ms / 1000, language) })}</p>
-        {item.live && <span className="run-step-meta">{elapsed(item.ms / 1000, language)}</span>}
+        {item.live && item.ms >= 1000 && <span className="run-step-meta">{elapsed(item.ms / 1000, language)}</span>}
       </div></div></li>;
     const expanded = openRows.has(item.key);
     const seconds = item.tools.reduce((sum, tool) => sum + (tool.duration ?? 0), 0);
@@ -317,7 +319,7 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
         <div className="run-step-head">
           <button type="button" className="run-step-title run-step-toggle" aria-expanded={expanded} onClick={() => toggleRow(item.key)}>
             {item.tools[0].tool === 'ingest_document' ? readText(item.tools) : t('run.tool.times', { label: label(item.tools[0], false), n: item.tools.length })}</button>
-          <span className="run-step-meta">{t('run.tool.done')}{t('run.sep')}{elapsed(seconds, language)}</span>
+          <span className="run-step-meta">{t('run.tool.done')}{took(seconds)}</span>
         </div>
         {expanded && <ol className="run-step-children">{item.tools.map(step)}</ol>}
       </div>

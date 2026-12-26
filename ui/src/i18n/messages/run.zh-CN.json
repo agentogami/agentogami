@@ -183,6 +183,8 @@
   "run.step.resultPreview": "结果预览",
   "selftest.running": "正在测试你的智能体：{done} / {total} 个用例",
   "selftest.checking": "正在测试你的智能体：所有问题都已问完，正在检查回答。",
+  "selftest.asking": "正在测试你的智能体：正在提问。",
+  "selftest.checkingCount": "正在测试你的智能体：所有问题都已问完。正在检查回答：已检查 {done} / {total}。",
   "selftest.runningName": "正在测试你的智能体",
   "run.time.s": "{n} 秒",
   "run.time.ms": "{m} 分 {s} 秒",

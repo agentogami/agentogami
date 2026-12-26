@@ -59,6 +59,8 @@
   "strip.fact.builtN": "بُني الإصدار {n}",
   "strip.fact.testing": "الاختبار جارٍ: {done} من {total}",
   "strip.fact.testChecking": "يجري التحقق من الإجابات",
+  "strip.fact.testAsking": "تُطرح الأسئلة الآن",
+  "strip.fact.testCheckingCount": "التحقق من الإجابات: {done} من {total}",
   "strip.fact.testingBare": "قيد الاختبار",
   "strip.fact.notTested": "لم يُختبر بعد",
   "strip.fact.testStarting": "الاختبار الذاتي على وشك البدء",

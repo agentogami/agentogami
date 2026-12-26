@@ -47,6 +47,8 @@
   "strip.fact.builtN": "버전 {n}이(가) 빌드됨",
   "strip.fact.testing": "{total}개 중 {done}개 테스트 중",
   "strip.fact.testChecking": "답변 확인 중",
+  "strip.fact.testAsking": "질문하는 중",
+  "strip.fact.testCheckingCount": "답변 확인 중: {total}개 중 {done}개 확인",
   "strip.fact.testingBare": "테스트 중",
   "strip.fact.notTested": "아직 테스트하지 않음",
   "strip.fact.testStarting": "자체 테스트 시작 중",

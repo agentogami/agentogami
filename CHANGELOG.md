@@ -6,6 +6,11 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix (Studio): a running self-test says what its count counts: "asking the questions" while none is done, then "checking the answers: 4
+  of 10 checked". It showed "0 of 10" and then "checking the answers" without a number. A live agent's header says a self-test that runs
+  on it.
+- Fix (Studio): a step that took under a second shows no time instead of "0s".
+- Fix (Studio): the background-task list is no longer asked for every ten seconds when it is empty and nothing is running.
 - Fix: the Improve section says what runs. After a self-test the platform looks into the questions that did not pass, and it may write
   test questions; both were called "An improvement round is running" although nobody had started one. `running.kind` has two more
   values, `diagnosis` and `test_questions`, taken from what the engine claimed.

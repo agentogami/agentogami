@@ -673,3 +673,29 @@ test('a self-test the host says has stopped shows no moving count, only the revi
   await expect(page.getByRole('progressbar')).toHaveCount(0);
   await expect(page.getByText('Testing your agent: 12 of 40 cases', { exact: true })).toHaveCount(0);
 });
+
+for (const [language, zero, running, done] of [['en', /\b0s\b/, 'In progress', 'Done'], ['fa', /(^|[^0-9۰-۹])[0۰] ثانیه/, 'در جریان', 'انجام شد']] as const) {
+  test(`${language}: a step that took under a second shows no time, never "0s"`, async ({ page }) => {
+    await page.addInitScript(chosen => localStorage.setItem('agentogami_studio_language', chosen), language);
+    await host(page);
+    const events = await stream(page, origin);
+    try {
+      await page.clock.install({ time: new Date('2026-10-21T09:00:00Z') });
+      await page.goto(`/workspaces/${workspace}/try?run=native-run`);
+      await events.connected(1);
+      await page.clock.pauseAt(new Date('2026-10-21T09:00:05Z'));
+      const rows = page.locator('.run-step');
+      events.start('z1', 'web_extract');
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first().locator('.run-step-meta')).toHaveText(running);
+      events.done('z1', 'web_extract', 0.2);
+      await expect(rows.first().locator('.run-step-meta')).toHaveText(done);
+      // the pause after it: a "Thinking" row, with its time only once a second has passed
+      await expect(rows).toHaveCount(2);
+      await expect(rows.nth(1).locator('.run-step-meta')).toHaveCount(0);
+      await expect(page.locator('.run-activity')).not.toContainText(zero);
+      await page.clock.runFor(3000);
+      await expect(rows.nth(1).locator('.run-step-meta')).toHaveText(/[1-9۱-۹]/);
+    } finally { await events.close(); }
+  });
+}

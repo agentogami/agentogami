@@ -47,6 +47,8 @@
   "strip.fact.builtN": "バージョン{n}がビルドされました",
   "strip.fact.testing": "テスト中：{total}件中{done}件",
   "strip.fact.testChecking": "回答を確認中",
+  "strip.fact.testAsking": "質問中",
+  "strip.fact.testCheckingCount": "回答を確認中：{total}件中{done}件を確認済み",
   "strip.fact.testingBare": "テスト中",
   "strip.fact.notTested": "まだテストされていません",
   "strip.fact.testStarting": "セルフテスト開始中",

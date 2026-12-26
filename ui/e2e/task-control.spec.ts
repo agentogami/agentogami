@@ -168,6 +168,43 @@ test('the list is read again on an interval while shown, and no longer after Stu
   expect(host.state.lists).toBe(seen);
 });
 
+/** The clock moves on past the list's interval several times, with room for each answer to come in. */
+async function later(page: Page) {
+  for (let turn = 0; turn < 4; turn++) { await page.clock.fastForward(11_000); await page.waitForTimeout(150); }
+}
+
+for (const canControl of [false, true]) test(`an empty list is not asked for again while nothing goes on (the token ${canControl ? 'may' : 'may not'} change tasks)`, async ({ page }) => {
+  await page.clock.install();
+  const host = await install(page, []);
+  host.state.canControl = canControl;
+  await page.goto(STUDIO);
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
+  await expect.poll(() => host.state.lists).toBeGreaterThan(0);
+  await later(page);
+  const settled = host.state.lists;
+  await later(page);
+  expect(host.state.lists).toBe(settled);
+});
+
+test('an empty list is followed while a self-test runs, for a token that may change tasks, and read once more when the test ends', async ({ page }) => {
+  await page.clock.install();
+  const host = await install(page, []);
+  let testing = true;
+  await page.route(url => url.pathname === '/api/workspaces/test-workspace/next', route => route.fulfill({ json: { workspace_id: 'test-workspace', open_cards: [],
+    ...(testing ? { built: { version: 1, clicked: false, test: { state: 'running' }, self_test: { done: 1, total: 10 } } } : {}) } }));
+  await page.goto(STUDIO);
+  await expect(page.getByRole('textbox', { name: 'Message Brain' })).toBeVisible();
+  await later(page);
+  const running = host.state.lists;
+  await later(page);
+  expect(host.state.lists, 'the list is followed while the test runs').toBeGreaterThan(running);
+  // the test ends, and with it the task it was: what is left is read once, and then nothing more
+  host.state.tasks = [task('t-done', 'Draft the welcome email', 'stopped', 2)];
+  testing = false;
+  await later(page);
+  await expect(section(page).getByRole('listitem')).toHaveCount(1);
+});
+
 const ranOut = (id: string, objective: string, revision = 1) => task(id, objective, 'paused', revision, 'limits', false);
 
 test('a paused task whose allowance ran out says why and offers only Stop, never a Resume that cannot work', async ({ page }) => {

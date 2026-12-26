@@ -49,6 +49,8 @@
   "strip.fact.builtN": "نسخهٔ {n} ساخته شده",
   "strip.fact.testing": "آزمایش {done} از {total}",
   "strip.fact.testChecking": "در حال بررسی پاسخ‌ها",
+  "strip.fact.testAsking": "در حال پرسیدن پرسش‌ها",
+  "strip.fact.testCheckingCount": "بررسی پاسخ‌ها: {done} از {total} بررسی شد",
   "strip.fact.testingBare": "در حال آزمایش",
   "strip.fact.notTested": "هنوز آزمایش نشده",
   "strip.fact.testStarting": "خودآزمایی در حال آغاز است",
