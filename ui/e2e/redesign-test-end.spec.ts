@@ -431,12 +431,15 @@ async function ended(page: Page, notGraded: string[], couldNotRun: string[], mor
   return card;
 }
 const unfinished = 'The test could not finish';
-const lasting = 'the test data holds nothing for them, and a new test will not change that';
+const noTestData = 'The ones that could not run say nothing against your agent: the test data held nothing for what they looked up.';
+// a new test may take another route and run them after all, so no sentence says what it will do
+const promise = 'will not change';
 const again = 'a new test may grade them';
 
-test('questions the test data holds nothing for: the test did finish, and a new one changes nothing', async ({ page }) => {
+test('questions the test data holds nothing for: the test did finish, and nothing is promised of a new one', async ({ page }) => {
   const card = await ended(page, ['the check could not tell'], [noData, noData]);
-  await expect(card).toContainText(lasting);
+  await expect(card).toContainText(noTestData);
+  await expect(card).not.toContainText(promise);
   await expect(card).toContainText(again);          // the one without a grade is said apart
   await expect(page.locator('body')).not.toContainText(unfinished);
   await page.goto(`${agent}/quality`);
@@ -452,7 +455,8 @@ test('questions without a grade in a test that ran to its end: a new test may gr
   await expect(page.locator('body')).not.toContainText(unfinished);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   const other = await ended(page, [waits], []);
-  await expect(other).toContainText('waits for your confirmation');
+  await expect(other).toContainText('waits for your confirmation; that is expected.');
+  await expect(other).not.toContainText(promise);
   await expect(other).not.toContainText(again);
   await expect(page.locator('body')).not.toContainText(unfinished);
 });
