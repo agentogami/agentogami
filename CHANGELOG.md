@@ -25,6 +25,15 @@ The date records this development entry, not a publication date.
 - Fix: a version you return to can be tested again. "Run the self-test again" was refused, because a return is no build; now the approval of
   that version's own build stands for its test, with its own questions, its limits and what is left of them. A version you approved no build
   of says so, and to ask the Brain to build it again.
+- Fix: after a return to another version, every page says the same of it. The Tests page called a version untested, and its results those of an
+  earlier version, while the header showed its last test; its purpose and its build's approval read as open, also in what the Brain is told,
+  so it asked for an approval that was there. The approval of the version's own build stands; Go live keeps its own click.
+- Fix: the Build record says that the agent is stopped when the version returned to was never live, and no longer counts a built version as
+  "Ready to build: 3 of 6".
+- Fix: the card of a return says that a change which is not built yet is set aside, fits a return to a newer version too, and its result
+  counts the last test as the header does ("11 of 12 graded tests passed · 1 not graded", not "11 of 13 questions").
+- Fix: a return no longer brings back the notice of a self-test that had finished before it, and its line in the conversation says so when
+  the return itself put the version live.
 - Fix: a version built twice from the same design can be returned to. The second record of its build made every return to it fail.
 - Fix: a version whose actions write in another system can be returned to. It was refused by today's rules because the return tried it under
   a stricter profile than a build of it uses; every rule and approval of a build today stays in force. What still refuses names the reason.

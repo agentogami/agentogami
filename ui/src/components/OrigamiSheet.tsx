@@ -44,6 +44,7 @@ export function OrigamiSheet({
   latestRunId,
   reporting,
   reportedTest,
+  returnedAt,
   selfTestIdle,
   onContinueSelfTest,
   onAskFix,
@@ -69,6 +70,7 @@ export function OrigamiSheet({
   latestRunId: string;
   reporting: boolean;
   reportedTest: string;
+  returnedAt: string | null;
   selfTestIdle: boolean;
   onContinueSelfTest: () => Promise<boolean>;
   onAskFix: (note: string) => void;
@@ -174,7 +176,7 @@ export function OrigamiSheet({
       </section>}
       <DraftCard workspaceId={workspaceId} ready={handOffReady} onAsk={async request => { await onHandOff(request); }} />
       <TestReportCard workspaceId={workspaceId} onAskFix={onAskFix} />
-      <SelfTestNotice workspaceId={workspaceId} latestRunId={latestRunId} reporting={reporting} reported={reportedTest} idle={selfTestIdle} onContinue={onContinueSelfTest} />
+      <SelfTestNotice workspaceId={workspaceId} latestRunId={latestRunId} reporting={reporting} reported={reportedTest} returnedAt={returnedAt} idle={selfTestIdle} onContinue={onContinueSelfTest} />
       <WeeklyCard workspaceId={workspaceId} />
       <SourcesCard workspaceId={workspaceId} keyCards={keyCards} />
       <div className="origami-paper">

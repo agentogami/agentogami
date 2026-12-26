@@ -84,6 +84,14 @@ def own_build(store, wid, status):
     return (keys, manifests[0]) if len(manifests) == 1 else None
 
 
+def card_purpose(store, wid, status, manifest):
+    """The reference of the purpose line the current version's build card showed (`manifest` is its committed build's), or None. The
+    record of a return carries none: its own build's does."""
+    if manifest.get('restore') is not None and (own := own_build(store, wid, status)) is not None:
+        manifest = own[1]
+    return (manifest.get('purpose') or {}).get('subject_ref')
+
+
 def tested_as(status):
     """The SpecRefs (as stored) whose test reports are the current version's own, when it is one the person returned to; () for any
     other build, where the newest report is read and its page says which version it is of."""

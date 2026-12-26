@@ -544,7 +544,9 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
     # oldest first, so a spec that was built again has its newest number
     numbers = {ref.spec_hash: number for number, ref in reversed(await asyncio.to_thread(evaluation._earlier_builds, actor, workspace_id))}
     report = QualityReport(evaluation_id=card['evaluation_id'], phase=card['phase'],
-        current=_version(pins, numbers, card['totals'], card['usage'], card['active_time_s'], completed_at),
+        # a report of the version the person returned to is of the current build, under whichever reference it was tested
+        current=_version(status['spec_ref'] if pins in tested_as(status) else pins, numbers, card['totals'], card['usage'],
+                         card['active_time_s'], completed_at),
         took_s=await _took_s(kernel.host.units, actor, workspace_id, evaluation_id, completed_at),
         same_version=await _same_version(kernel, actor, workspace_id, card, stored, completed_at),
         baseline=None if base is None else _version(base['agent_version'], numbers, base['totals'],

@@ -6,7 +6,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
 import { readAgain } from '../api/readAgain';
-import { designerClient, reportedTest, type DesignerMessage } from '../api/designerClient';
+import { designerClient, reportedTest, returnedAt, type DesignerMessage } from '../api/designerClient';
 import { recallSending, recallSent, onTurnElsewhere, rememberSent, tellOtherTabs } from '../api/sentMemory';
 import { briefInCards, isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
 import { homeConversationClient } from '../api/homeConversationClient';
@@ -583,7 +583,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // The newest run is the platform's report of a finished self-test, or a run nothing is saved of yet: the notice of that test stays until the report is said.
   const ofNewest = saved.filter(message => message.id.startsWith(`${history.data?.latestRunId}:`));
   const reporting = ofNewest.length === 0 || ofNewest.some(message => message.event === 'self_test_report');
-  const reported = reportedTest(saved);
+  const reported = reportedTest(saved), returned = returnedAt(saved);
   // The self-test notice's button has nothing to wait for: the turn on screen has ended and nothing is on its way. Reading the conversation again, as the
   // page does every few seconds while a turn of the platform's is due, is no reason to take the notice away and put it back.
   const noticeIdle = Boolean(history.data) && mode.data?.session_id === sessionId && !(runId && terminalRun !== runId)
@@ -772,7 +772,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           <DraftCard workspaceId={workspaceId} ready={handOffWait === 'ready' && !error} onAsk={async request => { await handOff(request); }} />
           <SourcesCard workspaceId={workspaceId} keyCards={keyCards} />
           <TestReportCard workspaceId={workspaceId} onAskFix={askFix} />
-          <SelfTestNotice workspaceId={workspaceId} latestRunId={history.data?.latestRunId ?? ''} reporting={reporting} reported={reported} idle={noticeIdle} onContinue={continueAfterSelfTest} />
+          <SelfTestNotice workspaceId={workspaceId} latestRunId={history.data?.latestRunId ?? ''} reporting={reporting} reported={reported} returnedAt={returned} idle={noticeIdle} onContinue={continueAfterSelfTest} />
           {tryCard && <TryCard workspaceId={workspaceId} />}
           <GoLiveCard workspaceId={workspaceId} />
           <WeeklyCard workspaceId={workspaceId} />
@@ -845,7 +845,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       onFold={() => setSheetOverride('folded')} built={built} builtKnown={workspaceFacts.data !== undefined} testCounts={testCounts} tryCard={tryCard} focusTryTick={focusTryTick}
       onOpenTryClick={() => { userPickedTab.current = true; setSheetTab('try'); setFocusTryTick(value => value + 1); }}
       keyCards={keyCards} handOffReady={handOffWait === 'ready' && !error} onHandOff={handOff} canHandOff={handOffReady}
-      latestRunId={history.data?.latestRunId ?? ''} reporting={reporting} reportedTest={reported} selfTestIdle={noticeIdle}
+      latestRunId={history.data?.latestRunId ?? ''} reporting={reporting} reportedTest={reported} returnedAt={returned} selfTestIdle={noticeIdle}
       onContinueSelfTest={continueAfterSelfTest} onAskFix={askFix} onStageFiles={files => stageFilesToBrain(files, true)} />}
     {panel && <section id="designer-agent-pane" className="designer-proposal flex min-w-0 flex-1 flex-col gap-3.5 overflow-y-auto p-5">
       <SpecReviewCard decisions={false} workspaceId={workspaceId} onAsk={note => { setText(note); composer.current?.focus(); }}

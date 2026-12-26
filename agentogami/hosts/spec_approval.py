@@ -103,6 +103,16 @@ def spec_approval_state(store, wid, actor, spec_ref, *, subject=SPEC_SUBJECT):
     return SpecApprovalState(subject_ref=ref, approved=False, rejected=False, event_id=None)
 
 
+def version_approval(store, wid, actor, spec_ref):
+    """`spec_approval_state` of the version `spec_ref` is. A return commits a version again under a reference of its own
+    (`committed_build.deployments_of`): with no decision about that one, the person's newest about the same version and source stands,
+    which its build card's approval is. Go live keeps its own click (`delivery_receipt`)."""
+    from agentogami.hosts.committed_build import deployments_of
+    refs = deployments_of(store.status(wid), spec_ref)
+    said = [spec_approval_state(store, wid, actor, ref) for ref in (spec_ref, *reversed(refs[1:]))]
+    return next((state for state in said if state.approved or state.rejected), said[0])
+
+
 def record_spec_decision(store, wid, actor, spec_ref, *, decision, request_id, subject=SPEC_SUBJECT):
     """Append the owner's decision on the exact spec through the ledger's one producer.
 
@@ -146,10 +156,16 @@ class SpecApprovals:
     def _state(self, actor, wid, spec_ref):
         return spec_approval_state(self.products.owned(actor, wid), wid, actor, spec_ref, subject=self.subject)
 
-    async def state(self, actor, wid, spec_ref):
+    def _version_state(self, actor, wid, spec_ref):
+        return version_approval(self.products.owned(actor, wid), wid, actor, spec_ref)
+
+    async def version_state(self, actor, wid, spec_ref):
+        return await self.state(actor, wid, spec_ref, read=self._version_state)
+
+    async def state(self, actor, wid, spec_ref, *, read=None):
         await self.human(actor, wid, spec_ref)
         try:
-            result = await asyncio.to_thread(self._state, actor, wid, spec_ref)
+            result = await asyncio.to_thread(read or self._state, actor, wid, spec_ref)
         except WorkspaceBusy:
             raise   # the app answers it 503 "busy": nothing was read, so nothing is said about the approval
         except (WorkspaceError, OSError, ValueError, KeyError, TypeError):

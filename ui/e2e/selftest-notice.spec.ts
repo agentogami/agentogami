@@ -468,3 +468,25 @@ test('beside the test report, the incomplete notice does not repeat "Run the sel
   await expect(page.locator('.selftest-notice').getByRole('button', { name: 'Continue with Brain', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run the self-test again', exact: true })).toHaveCount(1);
 });
+
+// The owner went back to a version that was tested hours before: "The self-test has finished … Continue with Brain" stood there again.
+for (const [name, returned, tested, shown] of [['is not announced again', -60_000, -3_600_000, 0], ['is announced when it finished after the return', -3_600_000, -60_000, 1]] as const)
+  test(`after a return to another version, the test of that version ${name}`, async ({ page }) => {
+    const at = (offset: number) => new Date(Date.now() + offset).toISOString();
+    await host(page, { view: () => quality(at(tested)), recorded: 'eval-1', later: [line('ev-back', 'restore', { version: 1, at: at(returned) })] });
+    await open(page);
+    await expect(page.getByText('You returned to version 1', { exact: true })).toBeVisible();
+    await expect(page.getByText(DONE, { exact: true })).toHaveCount(shown);
+    if (!shown) { await page.waitForTimeout(1000); await expect(page.getByText(DONE, { exact: true })).toHaveCount(0); }
+  });
+
+for (const [language, words] of [['en', 'You returned to version 1, and it went live'], ['fa', 'به نسخهٔ ۱ برگشتید و آن نسخه فعال شد']] as const)
+  test(`a return that itself put the version live says so in the conversation (${language})`, async ({ page }) => {
+    await host(page, { ...(language === 'fa' ? { language: 'fa' as const } : {}), later: [line('ev-back', 'restore', { version: 1, live: true })] });
+    await page.goto(`/workspaces/${wid}/agent`);
+    await expect(page.locator('.studio-record').getByText(words, { exact: true })).toBeVisible();
+    if (process.env.SHOT_DIR) {
+      mkdirSync(process.env.SHOT_DIR, { recursive: true });
+      await page.locator('.studio-record').last().screenshot({ path: `${process.env.SHOT_DIR}/returned-live-${language}.png` });
+    }
+  });

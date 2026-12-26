@@ -135,6 +135,19 @@ function testingWords(t: NonNullable<StripFacts['built']>['test']): Words {
   return t.done === 0 ? { key: 'strip.fact.testAsking' } : { key: 'strip.fact.testing', vars };
 }
 
+/** A finished test's result in the header's words, or null without counts: the header's fact, and what a return says of the version's last test. */
+export function testCount(t: Pick<TestFacts, 'passed' | 'of' | 'failed' | 'ungraded' | 'untested'>): Words | null {
+  if (t.passed === null || t.of === null) return null;
+  const none = ungradedOf({ passed: t.passed, of: t.of, failed: t.failed, ungraded: t.ungraded });
+  if (none !== null) return ungradedWords(none, t.of, 'fact');
+  // cases a limit stopped before their verdict are not graded: counted apart, never as tests that did not pass
+  // (gradedCounts.ts's rule, inline: this file has no imports)
+  const untested = t.untested ?? 0, graded = t.failed === null || t.failed === undefined ? t.of - untested : t.passed + t.failed;
+  const rest = restWords(t.of - untested - graded, untested);
+  return rest.length > 0 ? { key: 'strip.fact.testsGraded', vars: { passed: t.passed, graded }, tail: rest }
+    : { key: 'strip.fact.tests', vars: { passed: t.passed, of: t.of } };
+}
+
 /** What exists, in at most two short facts (never the designer's words). The header's Go live menu says the built version's with it. */
 export function existsOf(f: StripFacts): Words[] {
   const out: Words[] = [];
@@ -154,16 +167,7 @@ export function existsOf(f: StripFacts): Words[] {
     // a test none of whose questions ran, or a version the test world cannot build: not tested, never "0 of N" or "being tested"
     // a test that graded nothing says why (testWords.ts); an older host's not_run without a reason reads as before, "could not run"
     else if (t.state === 'not_run') out.push(t.of !== null ? ungradedWords(t.ungraded ?? 'could_not_run', t.of, 'fact') : { key: 'strip.fact.notTestable' });
-    else if (t.passed !== null && t.of !== null && ungradedOf({ passed: t.passed, of: t.of, failed: t.failed, ungraded: t.ungraded }) !== null)
-      out.push(ungradedWords(ungradedOf({ passed: t.passed, of: t.of, failed: t.failed, ungraded: t.ungraded })!, t.of, 'fact'));
-    else if (t.passed !== null && t.of !== null) {
-      // cases a limit stopped before their verdict are not graded: counted apart, never as tests that did not pass
-      // (gradedCounts.ts's rule, inline: this file has no imports)
-      const untested = t.untested ?? 0, graded = t.failed === null || t.failed === undefined ? t.of - untested : t.passed + t.failed;
-      const rest = restWords(t.of - untested - graded, untested);
-      out.push(rest.length > 0 ? { key: 'strip.fact.testsGraded', vars: { passed: t.passed, graded }, tail: rest }
-        : { key: 'strip.fact.tests', vars: { passed: t.passed, of: t.of } });
-    }
+    else { const count = testCount(t); if (count) out.push(count); }
     // a stop the person would not guess (the checker's model provider declined): said beside the count, as the Quality tab says it
     const stop = t.state === 'passed' || t.state === 'issues' || t.state === 'not_run' ? stopWords(t.stop) : null;
     if (stop && !f.built.improving) out.push(stop);

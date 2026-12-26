@@ -192,7 +192,8 @@ function BlueprintView({ data, loading, error, refresh, working, workspaceId, ad
       {workspaceId && <Link className="blueprint-try" to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/try`}>{t('blueprint.tryIt')}</Link>}</div>}
     {working && <p role="status" className="blueprint-working"><span aria-hidden="true" />{t('blueprint.working')}</p>}
     {working && runId && <LiveTiles key={runId} runId={runId} report={report} />}
-    <p className="blueprint-readiness">{t('blueprint.ready', { ready: data.ready_count })}</p>
+    {/* a built version, returned to or not, is no longer getting ready to be built; the count is for a design that waits for its build */}
+    {data.steps.find(step => step.key === 'build')?.state !== 'verified' && <p className="blueprint-readiness">{t('blueprint.ready', { ready: data.ready_count })}</p>}
     {data.attention_count > 0 && <p>{t(data.attention_count === 1 ? 'blueprint.attention.one' : 'blueprint.attention', { count: data.attention_count })}</p>}
     <ul aria-label={t('blueprint.missing')} className="blueprint-missing">{data.missing.map(item => <li key={item}><span dir="auto" className="bidi-auto">{
       /^model:/i.test(item) ? friendlyModelsIn(host.missing(item)) : advanced || !/^guardrails:/i.test(item) ? host.missing(item)
