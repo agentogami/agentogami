@@ -281,14 +281,15 @@ class ClientRequestWriter:
                 return None   # nothing new from the client since the last request: the cases it has stay
             read = 0
         new = messages[read:]   # Only the messages new since the writer last read the client's words
-        # A sentence whose question left a blank is read once more (`unanswerable_quotes`), after the new words and with cases of its
-        # own in the request, so what the client says now never loses its question to what they said before
+        # A sentence whose question left a blank is read once more (`unanswerable_quotes`), with cases of its own in the request, so what the
+        # client says now never loses its question to what they said before. Everything they said since goes with it, in the order it was
+        # said: sent after the new words, or without those in between, a rule they had changed read as their latest word
         again = unanswerable_quotes(events)
         again = again and unanswerable_quotes(events, await self.taken_out(principal, workspace_id))
         again = [quote for quote in again if any(writer.says(text, quote) for text in messages[:read])][:writer.WRITER_CASES]
-        reread = tuple(dict.fromkeys(text for text in messages[:read] if any(writer.says(text, quote) for quote in again)))
-        asked = (*new, *reread)
-        reread = reread[:max(0, writer.read_count(asked) - len(new))]   # one past the writer's window waits for the next build
+        start = next((at for at, text in enumerate(messages[:read]) if any(writer.says(text, quote) for quote in again)
+                      and writer.read_count(messages[at:]) == len(messages) - at), read)   # one whose newer words do not fit is not sent
+        reread, asked = messages[start:read], messages[start:]
         again = [quote for quote in again if any(writer.says(text, quote) for text in reread)]
         if not writer.quotable(asked):   # nothing new the client said could be quoted (a new document alone is not): no request
             return None
@@ -298,15 +299,15 @@ class ClientRequestWriter:
         timeout = min(WRITER_TIMEOUT_S, left - STAGING_MARGIN_S)
         if room <= 0 or timeout <= 0:
             return None
-        covered = [case['quote'] for case in answerable if case.get('quote')]
+        covered = [case['quote'] for case in recorded if case.get('quote') and case['quote'] not in again]
         # The workspace's first request may fill its room; a later one writes a few
         at_most = writer.FIRST_CASES if not recorded else writer.WRITER_CASES + len(again)
         brief = writer.brief_for(asked, documents, covered=covered, at_most=at_most)
         if any(payload.get('words_sha256') == brief.evidence_sha256 and writer.DROPPED_MANY not in (payload.get('dropped') or ())
-               for payload in events[-1:]):
+               and (payload.get('again') or []) == again for payload in events[-1:]):
             # The same unread words and documents as the last request are not asked again until the client says or gives
             # something new (the released rule's bound on a writer that misquotes every time); room the client freed since a
-            # request that ran out of it is something new
+            # request that ran out of it is something new, and so is a sentence to read again
             return None
         # Beside their words only values for the questions, so none is left blank; which words are new is decided without them
         examples = await self.example_values(principal, workspace_id)
