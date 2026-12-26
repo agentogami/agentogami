@@ -293,7 +293,9 @@ class QualityEvaluation:
             with store.writer(workspace_id):   # the designer's evidence log (05.37), None when no draft exists
                 return read_coverage_inputs(store,workspace_id)
         evidence=await asyncio.to_thread(read)
-        return await coverage(self.units,actor,workspace_id,tiles,evidence)
+        from agentogami.hosts.build_approval import returned_builds
+        builds=await asyncio.to_thread(returned_builds,self.products,actor,workspace_id)
+        return await coverage(self.units,actor,workspace_id,tiles,evidence,builds)
 
     async def report_card(self,actor,workspace_id,evaluation_id,*,configured_tiles=()):
         """The owner's report card of one stored evaluation (see _card)."""
@@ -435,18 +437,19 @@ async def stale_versions(uow,products,principal,wid,named,approval_id,committed_
     instructions, knowledge, profile, audience) serves the committed one too: a card that changed only the self-test cap leaves
     nothing the set or the world was written for, and 's applicability is still rechecked at admission. An unpublished version
     is the set read's own named refusal, not this one."""
-    from agentogami.hosts.build_approval import build_keys_of, build_numbers, build_spec_refs, version_approvals
+    from agentogami.hosts.build_approval import build_keys_of, build_numbers, build_spec_refs, returned_builds, version_approvals
     known,found=None,[]
     for kind,name,version in named:
         served=await version_approvals(uow.session,principal.client_id,principal.tenant_id,wid,kind,version)
         if not served or approval_id in served:
             continue
         if known is None:
-            known=await asyncio.to_thread(lambda:(*build_numbers(products,principal,wid),build_spec_refs(products,principal,wid)))
-        numbers,current,refs=known
+            known=await asyncio.to_thread(lambda:(*build_numbers(products,principal,wid),build_spec_refs(products,principal,wid),
+                                                  returned_builds(products,principal,wid)))
+        numbers,current,refs,own=known
         built={served_by:await build_keys_of(uow.session,principal.client_id,principal.tenant_id,wid,served_by)
                for served_by in sorted(served)}
-        if any(refs.get(key)==committed_ref for keys in built.values() for key in keys):
+        if any(key in own or refs.get(key)==committed_ref for keys in built.values() for key in keys):
             continue   # an earlier card of the same agent: the set and the world were written for exactly this agent
         old=sorted((numbers[key],served_by) for served_by,keys in built.items() for key in keys if numbers.get(key) is not None)
         if old and current is not None and old[-1][0]==current:
@@ -464,16 +467,17 @@ async def earlier_build_kinds(kernel,products,authority,principal,wid):
     published again for it): which of the workspace's CURRENT test set and test world ('set', 'fixture') serve only an earlier
     build, by the admission's own rule (`stale_versions`), so the Next move names publishing them before eval_run. A projection:
     () with no committed build or no current versions; the caller treats an exception as unread."""
-    from agentogami.hosts.build_approval import build_approval, committed_build_keys
+    from agentogami.hosts.build_approval import build_approval, committed_build_keys, returned_builds
     from agentogami.hosts.build_task import current_fixture_pin, current_set_pin
     found=await asyncio.to_thread(committed_build_keys,products,principal,wid,client_root=kernel.client.root)
     if found is None:
         return ()
+    builds=await asyncio.to_thread(returned_builds,products,principal,wid)
     scope=QualityScope(client_id=principal.client_id,tenant_id=principal.tenant_id,workspace_id=wid,subject_id=principal.subject_id)
     async with kernel.host.units(scope_of(principal)) as uow:
         approval=await build_approval(uow,principal,wid,found[2],authority=authority)
-        pins=(('set','set',await current_set_pin(uow.session,scope)),
-              ('fixture','test world',await current_fixture_pin(uow.session,scope)))
+        pins=(('set','set',await current_set_pin(uow.session,scope,builds)),
+              ('fixture','test world',await current_fixture_pin(uow.session,scope,builds)))
         stale=await stale_versions(uow,products,principal,wid,tuple((kind,name,pin.version_id) for kind,name,pin in pins
                                                                     if pin is not None),approval.approval_id,found[1]['spec_ref'])
     return tuple(kind for kind,*_ in stale)
@@ -670,6 +674,7 @@ class _BoundEvaluation:
         build, and the workspace's current approved set and test world, the only ones the admission accepts (P10). Given pins are
         kept as they are (the admission checks them as before). A pin that cannot be named exactly is a named refusal."""
         from agentogami.capabilities.quality.evaluation import PINS
+        from agentogami.hosts.build_approval import returned_builds
         from agentogami.hosts.build_task import current_fixture_pin, current_set_pin
         authority=self.live(action)
         given=bound_args(action.prepared)
@@ -686,15 +691,16 @@ class _BoundEvaluation:
             named['agent_version']=proof[0].model_dump(mode='json')
         scope=QualityScope(client_id=principal.client_id,tenant_id=principal.tenant_id,workspace_id=wid,
                            subject_id=principal.subject_id)
+        builds=await asyncio.to_thread(returned_builds,self.host.products,principal,wid)
         async with self.host.units(scope_of(principal)) as uow:
             if given.get('set_version') is None:
-                pinned=await current_set_pin(uow.session,scope)
+                pinned=await current_set_pin(uow.session,scope,builds)
                 if pinned is None:
                     raise QualityRefused('evaluation: the workspace has no approved test set that can be named exactly; stage '
                                          'and approve one for the committed build first',code='no_test_set')
                 named.update(set_version=pinned.version_id,set_sha256=pinned.sha256)
             if given.get('fixture_version') is None:
-                world=await current_fixture_pin(uow.session,scope)
+                world=await current_fixture_pin(uow.session,scope,builds)
                 if world is None:
                     raise QualityRefused('evaluation: the workspace has no approved test world that can be named exactly; '
                                          'stage and approve one for the committed build first',code='no_test_world')
@@ -1034,7 +1040,10 @@ class _BoundEvaluation:
                 from agentogami.hosts.quality_recheck import tested_build
                 whole=shortfall(min(cap['amount'],task['spend_limit']),len(scheduled),cap['currency'],SELF_TEST_CAP_DEFAULT,
                                 named=getattr(self.host,'named_self_test_cap',None),floor=floor,repeated=len(repeated))
-                if whole is None and proof is not None and await tested_build(uow.session,scope,proof[0]):
+                from agentogami.hosts.committed_build import deployments_of
+                same=() if proof is None else await asyncio.to_thread(lambda:deployments_of(
+                    self.host.products.owned(run.principal,request.workspace_id).status(request.workspace_id),proof[0]))
+                if whole is None and await tested_build(uow.session,scope,*same):
                     # RF-21 review round 3: what is short is what is left of the window's one cap, not the card's cap
                     from agentogami.hosts.autopilot import short_window_text
                     raise QualityRefused(short_window_text(cap,window_left,len(scheduled),floor=floor,repeated=len(repeated)),
@@ -1146,11 +1155,13 @@ class _BoundEvaluation:
                 raise QualityRefused('evaluation '+NO_BUILD,code='no_committed_build')
             from agentogami.hosts.build_task import current_fixture_pin, current_set_pin
             from agentogami.hosts.current_set_cases import current_set_case_versions
-            pinned=await current_set_pin(uow.session,scope)
-            if pinned is None or not await current_set_case_versions(uow.session,scope):   # or every question of it was taken out
+            from agentogami.hosts.build_approval import returned_builds
+            builds=await asyncio.to_thread(returned_builds,self.host.products,run.principal,workspace_id)
+            pinned=await current_set_pin(uow.session,scope,builds)
+            if pinned is None or not await current_set_case_versions(uow.session,scope,builds):   # or every question of it was taken out
                 raise QualityRefused('evaluation: the workspace has no approved test set that can be named exactly; '
                                      'publish one for the committed build first',code='no_test_set')
-            world=await current_fixture_pin(uow.session,scope)
+            world=await current_fixture_pin(uow.session,scope,builds)
             if world is None:
                 raise QualityRefused('evaluation: the workspace has no approved test world that can be named exactly; '
                                      'publish one for the committed build first',code='no_test_world')
@@ -1162,15 +1173,18 @@ class _BoundEvaluation:
                     raise QualityRefused('evaluation build approval changed before commit',code='build_approval_changed')
                 op_id,key=promised_test.promised_op_id(run.run_id),promised_test.promised_key(run.run_id)
                 op_digest=promised_test.promised_digest(run_id=run.run_id,scope=scope,request=request,approval_id=approved.approval_id)
-                from agentogami.capabilities.quality.build_carry import carry_unchanged
-                await carry_unchanged(uow.session,scope,(('set',pinned.version_id,pinned.sha256),
-                    ('fixture',world.version_id,world.sha256)),approval_id=approved.approval_id,carried_by=op_id)
             elif weekly is None:
                 op_id,key=quality_route.route_op_id(run.run_id),quality_route.route_key(run.run_id)
                 op_digest=quality_route.route_digest(run_id=run.run_id,scope=scope,request=request)
             else:
                 op_id,key=weekly_start.weekly_op_id(run.run_id),weekly_start.weekly_key(run.run_id)
                 op_digest=weekly_start.weekly_digest(run_id=run.run_id,scope=scope,request=request,slot=weekly['slot'])
+            if promised is not None or builds:
+                # A version the person returned to that never had a set or a world of its own takes the workspace's, under its own build's approval
+                from agentogami.capabilities.quality.build_carry import carry_unchanged
+                approved=await self.build_approval(uow,run.principal,workspace_id)
+                await carry_unchanged(uow.session,scope,(('set',pinned.version_id,pinned.sha256),
+                    ('fixture',world.version_id,world.sha256)),approval_id=approved.approval_id,carried_by=op_id)
             # The policy's decision on `eval_run` for this owner and this run: the same function, tool spec, scope and policy that
             # `_admit` applies to the dispatched call (design 10.3: policy adds an approval, never removes one; a control pauses a
             # write; a run scope or an owner without the tool cannot start it). There is no tool call here, so the call it decides

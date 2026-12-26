@@ -728,6 +728,7 @@
   "host.versions.model": "Un modelo con el que se creó esta versión ya no está configurado aquí, así que no se puede restaurar. Pide a Brain que la cree de nuevo.",
   "host.versions.tool": "Una herramienta de esta versión ya no puede funcionar aquí, así que no se puede restaurar. Pide a Brain que la cree de nuevo.",
   "host.versions.reviewer": "No hay nadie asignado para confirmar una acción de esta versión, así que no se puede restaurar. Pide a Brain que la cree de nuevo.",
+  "host.versions.noCard": "Esta versión no se creó a partir de una tarjeta de creación que hayas aprobado, así que no se puede probar. Pide a Brain que la cree de nuevo.",
   "host.reason.source": "Añadir u omitir la fuente: {name}",
   "host.reason.sourceRemovable": "Introduce la clave en la tarjeta de {name} o pide a Brain que elimine esa conexión",
   "host.reason.sourceUntestable": "Omitir la fuente, no se puede probar aquí: {name}",

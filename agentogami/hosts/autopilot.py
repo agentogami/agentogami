@@ -488,15 +488,16 @@ async def loop_ahead(units, evaluation, products, client_root, principal, wid):
 
 async def committed_window(kernel, products, principal, wid, *, strict=False):
     """(Window, approval id, the approval's manifest, Facts) of the owned committed build's window, or None when there is no
-    committed build, its approval cannot be proven, or that approval bound no window. `strict` (the wake): a committed build that
+    committed build, its approval cannot be proven, or that approval bound no window. Nor for a version the person returned to: a return
+    is their choice of that version, never an order to go on changing it. `strict` (the wake): a committed build that
     cannot be read now (a busy workspace writer) raises `WindowUnreadable` instead of reading as "no window"."""
     import asyncio
-    from agentogami.hosts.build_approval import UNPROVEN, build_approval, committed_build_keys
+    from agentogami.hosts.build_approval import UNPROVEN, build_approval, committed_build_keys, is_return
     from agentogami.kernel.policy import scope_of
     from agentogami.capabilities.quality.service import QualityRefused
     try:
         found = await asyncio.to_thread(committed_build_keys, products, principal, wid, client_root=kernel.client.root)
-        if found is None:
+        if found is None or is_return(found[2]):
             return None
         keys = found[2]
         async with kernel.host.units(scope_of(principal)) as uow:
@@ -854,7 +855,7 @@ async def _start_wake(kernel, products, task, evaluation_id):
         from agentogami.hosts.quality_starter import evaluation_superseded
         async with kernel.host.units(Scope.system(task['client_id'])) as uow:
             if await evaluation_superseded(uow.session, products, principal, job.claim.scope, approval_id,
-                                           client_root=kernel.client.root):
+                                           client_root=kernel.client.root, target=job.claim.request.agent_version):
                 return None      # the result of an earlier build
     if await _spoken_since(kernel, task, session, evaluation_id, principal.subject_id):
         return None      # the client (or a turn) already spoke after the self-test ended: that turn read it; no second one

@@ -779,6 +779,24 @@ test('a 403 shows the host\'s sentence as well', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('a self-test is started by the signed-in owner');
 });
 
+// The person returned to a version whose own build they approved on no card. The button stays a button, and the refusal says what to do.
+const NO_CARD = 'This version was not built from a build card you approved, so it cannot be tested. Ask the Brain to build it again.';
+for (const [stored, again, sentence] of [
+  ['en', AGAIN, NO_CARD],
+  ['fa', 'اجرای دوبارهٔ خودآزمایی', 'این نسخه از روی کارت ساختی که شما تأیید کرده باشید ساخته نشده است، پس نمی‌توان آن را آزمود. از مغز بخواهید آن را دوباره بسازد.'],
+] as const) {
+  test(`a version returned to without an approved build keeps its report and says why it cannot be tested (${stored})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), stored);
+    await rerunHost(page, { answers: () => ({ status: 409, json: { detail: NO_CARD } }) });
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const button = page.getByRole('button', { name: again, exact: true });
+    await button.click();
+    await expect(page.getByRole('alert')).toHaveText(sentence);
+    await expect(button).toBeEnabled();
+    if (process.env.KSHOTS_DIR) await page.screenshot({ path: `${process.env.KSHOTS_DIR}/returned-version-no-card-${stored}.png` });
+  });
+}
+
 test('in Persian the button and the cost line are the exact Persian strings', async ({ page }) => {
   await rerunHost(page);
   await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));

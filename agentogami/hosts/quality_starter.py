@@ -153,13 +153,14 @@ def evaluation_source_ended(status, generation, claim):
     return generation == claim.generation and RunStatus(status) in SOURCE_ENDED
 
 
-async def evaluation_superseded(conn, products, principal, scope, approval_id, *, client_root):
+async def evaluation_superseded(conn, products, principal, scope, approval_id, *, client_root, target=None):
     """P11: whether the build the job was admitted under is no longer the workspace's committed build: its build approval
     is none of the current committed build's own brain.build_agent operations' (a rebuild committed another build, or
     nothing is committed). A permanent fact, so the job is closed as `superseded` instead of retried forever. A build
-    record that cannot be read proves nothing (False: retried)."""
+    record that cannot be read proves nothing (False: retried). A version the person returned to stands on that same approval under a
+    reference of its own, so there `target` (the job's own) decides too: a test of the version as it was deployed before is over."""
     from agentogami.capabilities.quality.service import QualityRefused
-    from agentogami.hosts.build_approval import BUILD_TOOL, committed_build_keys
+    from agentogami.hosts.build_approval import BUILD_TOOL, committed_build_keys, is_return
     wid = scope.workspace_id
     try:
         found = await asyncio.to_thread(committed_build_keys, products, principal, wid, client_root=client_root)
@@ -176,7 +177,13 @@ async def evaluation_superseded(conn, products, principal, scope, approval_id, *
     current = (await conn.execute(select(ops.c.approval_id).where(ops.c.client_id == scope.client_id,
         ops.c.tenant_id == scope.tenant_id, ops.c.tool == BUILD_TOOL, ops.c.status == 'succeeded',
         ops.c.resource_key == f'brain:workspace:{wid}', ops.c.idempotency_key.in_(found[2])))).scalars().all()
-    return approval_id not in set(current)
+    if approval_id not in set(current):
+        return True
+    if target is None or target == found[0] or not is_return(found[2]):
+        return False
+    from agentogami.capabilities.quality import candidate_rows
+    record = await candidate_rows.by_ref(conn, scope, target)
+    return record is None or record.request.base != found[0]
 
 
 def _same_request(args, request):
@@ -971,7 +978,7 @@ class QualityCaseStarter:
             raise GuardViolation('evaluation is not closed')
         # P11: a job whose build is no longer the committed one is closed as superseded (checked again here, locked)
         closed = (await evaluation_superseded(uow.session, self.products, source.principal, self.scope,
-                      self.job.claim.approval_id, client_root=self.source.client.root)
+                      self.job.claim.approval_id, client_root=self.source.client.root, target=self.request.agent_version)
                   if self.close_reason == 'superseded' else evaluation_closed(task, self.source.clock()))
         if not closed:
             raise GuardViolation('evaluation is not closed')
