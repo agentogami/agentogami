@@ -93,7 +93,7 @@ test('an owner sends a copy by email; the recipient accepts, owns a separate cop
   await expect(untestedCard.getByText(/up to \$\d/)).toBeVisible();
   await shot(untested, '04-untested-copy-dark-en');
   await untestedCard.getByRole('button', { name: 'Test this copy', exact: true }).click();
-  await expect(untestedCard.getByText('of 3 test questions passed', { exact: false })).toBeVisible({ timeout: 180_000 });
+  await expect(untestedCard).toContainText('4 of 4 test questions passed', { timeout: 180_000 });
   await shot(untested, '05-untested-copy-tested-dark-en');
   await untested.context().close();
 
@@ -101,7 +101,8 @@ test('an owner sends a copy by email; the recipient accepts, owns a separate cop
   await senderPage.goto(`/workspaces/${workspace}/studio`);
   await say(senderPage, 'Run the self-test', 'Self-test admitted.');
   await senderPage.goto(`/workspaces/${workspace}/agent/design`);
-  await expect(senderPage.getByText('The self-test has finished: 3 of 3 passed.', { exact: false })).toBeVisible({ timeout: 120_000 });
+  // the result where it stays: the notice of a finished test goes once the Brain has reported on it
+  await expect(senderPage.getByRole('region', { name: 'Test report', exact: true })).toContainText('4 of 4 test questions passed', { timeout: 120_000 });
   const faContext = await context(browser, senderCookies, 'light', 'fa');
   const faPage = await faContext.newPage();
   dialog = await homeCopyDialog(faPage);
