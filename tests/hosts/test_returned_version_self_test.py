@@ -306,8 +306,9 @@ def test_a_test_of_the_version_as_it_was_deployed_before_is_closed_and_not_tried
     run_async(scenario())
 
 
-def test_a_return_starts_no_test_by_itself_and_a_version_not_returned_to_reads_only_its_own_build(brain_api_db, brain_client, tmp_path):
-    from agentogami.hosts.autopilot import committed_window
+def test_a_return_starts_no_test_by_itself_and_a_version_not_returned_to_reads_only_its_own_build(
+        brain_api_db, brain_client, tmp_path, monkeypatch):
+    from agentogami.hosts import autopilot
     from agentogami.hosts.promised_test import outlook
     settings, client, products, wid, shared, source = _agent(brain_api_db, tmp_path, brain_client, [CASE], _changed, Text('Built again.'))
     who = _who(settings.client_id)
@@ -327,7 +328,13 @@ def test_a_return_starts_no_test_by_itself_and_a_version_not_returned_to_reads_o
             assert len(first) == len(second) == 1 and first != second and returned_builds(products, who, wid) == ()
             await _return_to(api, wid, 1, 'back-to-1')
             assert returned_builds(products, who, wid) == first and set(first) < set(keys()) and not set(second) & set(keys())
-            assert await outlook(kernel, who, wid) == (None, False) and await committed_window(kernel, products, who, wid) is None
+            assert await outlook(kernel, who, wid) == (None, False), 'no test is said to be about to start'
+
+            async def bound(*args):
+                raise AssertionError('the window of that build is not opened again')
+            with monkeypatch.context() as watched:
+                watched.setattr(autopilot, 'bound_manifest', bound)
+                assert await autopilot.committed_window(kernel, products, who, wid) is None
             await _pass(kernel)
             assert await _jobs(kernel, wid) == [], 'the owner starts it'
     run_async(scenario())

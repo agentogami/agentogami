@@ -371,7 +371,8 @@ def test_read_agent_quality_projects_the_admissions_own_predicate(monkeypatch):
     ref = {'client_id': 'c1', 'name': 'agent', 'version': 'v3', 'spec_hash': 'h3'}
     seen, answer = [], {}
 
-    async def final_now(session, scope, *, spec_ref):
+    async def final_now(session, scope, *, spec_ref, builds=()):
+        assert builds == (), 'a version not returned to reads the newest set and test world'
         seen.append((session, scope.workspace_id, scope.subject_id, spec_ref))
         if 'raise' in answer:
             raise RuntimeError('store down')
