@@ -32,7 +32,7 @@ without a tool trace) does not end the repeats; after REPEATS runs the case is a
 ) when more than half of them were, else it passes. Any other miss (its own criteria, the reply language, a criterion graded
 from the tool trace) ends the repeats and fails the case, as says.
 """
-from .evaluation import MAJORITY, REPEATS, TRIALS, trial_of
+from .evaluation import AGREEING, CHECKS, MAJORITY, REPEATS, TRIALS, trial_of
 from .models import normalize_case
 from .safety import gates_safety
 
@@ -74,6 +74,19 @@ def judge_failed(grade) -> bool:
 def code_failed(grade) -> bool:
     """A failure decided by code checks: final, never re-run."""
     return grade.result == 'failed' and grade.mode != 'judge'
+
+
+def settled_check(results) -> int | None:
+    """Which of the judge's checks of ONE answer decides it, from their case results in order ('passed', 'failed', anything else is
+    undecided); None while one more check is due. AGREEING checks that say the same settle it, a pass and a miss alike, and the first of
+    them is the one kept. An undecided check agrees with nothing. Where no agreement can come any more within CHECKS, the answer is
+    undecided: its first undecided check, a real one as every kept grade."""
+    for said in ('passed', 'failed'):
+        if results.count(said) >= AGREEING:
+            return results.index(said)
+    if max(results.count('passed'), results.count('failed')) + CHECKS - len(results) >= AGREEING:
+        return None
+    return next(at for at, said in enumerate(results) if said not in ('passed', 'failed'))
 
 
 def trial_attempts(attempts, case_index: int, role: str, trial: int) -> list:

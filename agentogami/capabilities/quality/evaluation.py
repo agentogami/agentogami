@@ -23,6 +23,10 @@ MAX_SCHEDULED_CASES = MAX_SET_CASES + len(safety_pack())
 TRIALS = 3
 MAJORITY = TRIALS // 2 + 1
 MAX_RETRY = 2 * TRIALS - 1
+# One answer is checked by the judge until AGREEING checks say the same, at most CHECKS of them, all inside one judge attempt
+# (`trials.settled_check`). PROPOSED (docs/REFERENCE-PARAMETERS.md "Self-test cap").
+CHECKS = 3
+AGREEING = 2
 # A case that checks a rule or
 # a must-not (`trials.repeated_case`) runs REPEATS times and passes only when every run passes. Each run is a trial of the journal
 # above, so REPEATS is at most TRIALS (no new slot, no migration). PROPOSED (docs/REFERENCE-PARAMETERS.md "Self-test cap").

@@ -130,7 +130,7 @@ def test_an_answer_with_no_text_and_a_normal_finish_is_still_asked_once_more(bra
             report = await _drive(kernel, job, products, judge)
             assert judge.judged[0] == judge.judged[1], 'the first judge request was asked once more'
             judges = _judge_rows(await _journal(kernel, job))
-            assert len(judge.judged) == len(judges) + 1, (judge.judged, len(judges))
+            assert len(judge.judged) == len(judges) + 1 + len(QUESTIONS), (judge.judged, len(judges))   # every question is checked twice
             assert all(item.grade.result == 'passed' for item in judges), [item.grade.evidence for item in judges]
             assert report.report.get('incomplete_reason') is None
             assert not [item for item in report.report['cases'] if item['evidence'][:1] == [NOT_JUDGED]]

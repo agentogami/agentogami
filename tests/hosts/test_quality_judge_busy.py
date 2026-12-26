@@ -111,7 +111,7 @@ def test_a_busy_judge_preflight_is_run_again_and_consumes_no_judge_try(brain_api
                 (item.claim.case_index, item.claim.retry, item.grade.result, item.grade.evidence) for item in judges]
             [attempt] = [item for item in judges if item.claim.case_index == _index(job, JUDGED)]
             assert (attempt.grade.result, attempt.grade.mode) == ('passed', 'judge')
-            assert len(asked) == 1, 'the judge was asked once: the busy refusal asked nothing'
+            assert len(asked) == 2, 'two checks that agree: the busy refusal asked nothing'
             result = {item['id']: item['result'] for item in report.report['cases']}
             assert result[job.claim.schedule[_index(job, JUDGED)]] == 'passed'
     run_async(scenario())
@@ -234,7 +234,7 @@ def test_an_invalid_verdict_is_re_judged_once_and_the_second_verdict_counts(brai
                             key=lambda item: item.claim.retry)
             assert [(item.claim.retry, item.grade.result) for item in judged] == [(0, 'invalid'), (1, 'passed')]
             assert judged[0].grade.evidence == (NO_JUDGE_VERDICT,)
-            assert len(asked) == 3
+            assert len(asked) == 4   # two answers without a verdict, then two checks that agree
             result = {item['id']: item['result'] for item in report.report['cases']}
             assert result[job.claim.schedule[_index(job, JUDGED)]] == 'passed'
     run_async(scenario())

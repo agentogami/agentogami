@@ -114,7 +114,8 @@ def test_eval_cases_use_target_runtime_and_sandbox_only_for_code(brain_api_db, b
             judge_attempts = [item for item in journal if item.claim.role == 'judge']
             # D3: one provider request per judge attempt, but an answer with text and no verdict is asked once more inside
             # its attempt: the broken case's two attempts (the rerun included) ask twice each.
-            assert len(judges) == len(judge_attempts) + 2
+            # The judged case and the undecided one are each checked twice.
+            assert len(judges) == len(judge_attempts) + 2 + 2
             # Exactly the cases code checks left undecided are judged (the safety pack's included), the
             # sensitive one excepted; the judge reruns only the invalid one.
             undecided = {i for (i, role), items in by.items() if role == 'case' and _needs_judge(items[-1].grade)}
@@ -144,7 +145,7 @@ def test_eval_cases_use_target_runtime_and_sandbox_only_for_code(brain_api_db, b
             # Gateway accounting (T04.98i): each judge run has exactly its judge-role reservations, settled.
             assert {row['role'] for row in reservations} == {'judge'}
             assert {row['run_id'] for row in reservations} == {item.run_id for item in judge_attempts}
-            assert len(reservations) == len(judge_attempts) + 2
+            assert len(reservations) == len(judge_attempts) + 2 + 2
             assert all(row['actual'] is not None for row in reservations)
             # The deployment's judge only (the claim's, `EvaluationClaim.judge`): the set's own pin names another served model,
             # and a new self-test is graded by the judge the deployment names now
@@ -387,7 +388,7 @@ def test_a_judge_answer_with_no_text_is_asked_once_more_then_cannot_tell(brain_a
                 report = await QualityEvaluationDriver(kernel, job, products=products).run(http_client=http)
             journal = await _journal(kernel, job)
             attempts = [item for item in journal if item.claim.role == 'judge']
-            assert attempts and len(judged) == 2 * len(attempts), 'each judge attempt asks once more, then stops'
+            assert attempts and len(judged) == 2 * len(attempts) + 2, 'each check asks once more, then stops; the case not of the safety set has two'
             for item in attempts:
                 assert (item.grade.result, item.grade.mode) == ('indeterminate', 'judge'), item.grade
                 assert any(NO_TEXT in text for text in item.grade.evidence), item.grade.evidence
@@ -433,7 +434,7 @@ def test_a_judge_that_refuses_once_is_asked_again_and_its_second_answer_counts(b
                 report = await QualityEvaluationDriver(kernel, job, products=products).run(http_client=http)
             judged = [item for item in await _journal(kernel, job)
                       if item.claim.role == 'judge' and item.claim.case_index == _index(job, JUDGED)]
-            assert len(asked) == 2, 'the refusal was asked again, once'
+            assert len(asked) == 3, 'the refusal was asked again, once, and is no check: two checks agree'
             [attempt] = judged
             assert (attempt.grade.result, attempt.grade.mode, attempt.claim.retry) == ('passed', 'judge', 0)
             for body in asked:

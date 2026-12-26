@@ -532,7 +532,7 @@ def judged_grade(case, evidence, *, settings, verdict, extra=0, omitted=0, cut=0
 # attempt of ITS trial (W2: retry = 2 x trial + rerun) finished undecided by code checks (98-J reserve_attempt). Its run is admitted through
 # the SAME TaskStarter claim path as a case (QualityCaseStarter: owner, source approval, task, quality
 # root and target fences; TaskStarter stays the sole accountant, so the journal's usage and the aggregate
-# cap count the judge). Runtime.run_body executes exactly one judge-role, tools-off gateway request under
+# cap count the judge). Runtime.run_body executes the checks (`_checked`), judge-role, tools-off gateway requests under
 # the run's lease (budget fenced on run/generation/segment; the 04.91 judge_request binding and stamp) and
 # ends the run COMPLETED with a non-oracle marker of the verdict text (review F1; the verdict is journal-only). The judge run never assembles or runs the target agent and
 # stores no message; its input is a fixed text, never the oracle.
@@ -970,7 +970,9 @@ class QualityJudgeStarter(_starter_base()):
         case = self
 
         async def body(deps):
-            verdicts.append(await case._judge(deps, request, model))
+            verdicts.append(await case._checked(deps, request, model, lambda verdict: judged_grade(
+                case.protected_case, evidence, settings=case.settings, verdict=verdict,
+                extra=request.extra, omitted=request.omitted, cut=request.cut).result))
             return verdicts[-1][1]
 
         run_id = await self.start()
@@ -1080,8 +1082,23 @@ class QualityJudgeStarter(_starter_base()):
         from agentogami.contracts import RunStatus
         return status is RunStatus.LIMIT_REACHED and rerun_of(self.retry) == 0   # W2: the first judge attempt of its trial
 
+    async def _checked(self, deps, request, model, result_of):
+        """The verdict that decides this answer (`_judge`'s own pair): checks one after another, each read by `result_of`, until two
+        agree (`trials.settled_check`). One check for a case that gates safety (one observed violation fails, never outvoted). A check
+        that gave no verdict ends the attempt, as a single one does."""
+        from agentogami.capabilities.quality.safety import gates_safety
+        from agentogami.capabilities.quality.trials import settled_check
+        checks, results = [], []
+        while True:
+            checks.append(await self._judge(deps, request, model))
+            if checks[-1][0] is None or gates_safety(self.protected_case):
+                return checks[-1]
+            results.append(result_of(checks[-1][0]))
+            if (kept := settled_check(results)) is not None:
+                return checks[kept]
+
     async def _judge(self, deps, request, model):
-        """The one judge-role, tools-off request under the run's lease: (verdict or None, output text)."""
+        """One check: a judge-role, tools-off request under the run's lease: (verdict or None, output text)."""
         from pydantic_ai import RunContext
         from pydantic_ai.models import ModelRequestContext
         from pydantic_ai.usage import RunUsage

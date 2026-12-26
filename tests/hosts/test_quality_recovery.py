@@ -553,14 +553,14 @@ def test_open_judge_attempts_settle_on_resume_and_never_loop(window, brain_api_d
             elif window == 'judge_crash':
                 assert [(item.claim.retry, item.grade.result) for item in judges] == [(0, 'invalid'), (1, 'passed')]
                 assert judges[0].grade.world is None and judges[0].usage.held.amount == 0
-                assert judged['n'] == 1  # the crashed judge run sent nothing; the rerun judged once
+                assert judged['n'] == 2  # the crashed judge run sent nothing; the rerun's two checks
                 assert result[job.claim.schedule[index]] == 'passed' and report.phase == 'completed'
             else:
                 crashed_judge = judges[0]
                 assert (crashed_judge.grade.result, crashed_judge.grade.world) == ('invalid', None)
                 assert crashed_judge.usage.held.amount > 0  # the unknown judge cost is never dropped
                 assert [(item.claim.retry, item.grade.result) for item in judges] == [(0, 'invalid'), (1, 'passed')]
-                assert judged['n'] == 2  # the killed judge request, then the rerun's
+                assert judged['n'] == 3  # the killed judge request, then the rerun's two checks
                 assert result[job.claim.schedule[index]] == 'passed' and report.phase == 'completed'
                 assert report.report['usage']['held']['amount'] >= crashed_judge.usage.held.amount
     run_async(scenario())

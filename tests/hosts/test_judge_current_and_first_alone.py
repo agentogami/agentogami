@@ -173,7 +173,8 @@ def test_with_four_slots_the_other_judges_start_after_the_first_verdict(brain_ap
     found = _evaluation(brain_api_db, brain_client, tmp_path, watched)
     assert first['peak_before'] == 1, first
     judges = [item for item in found['journal'] if item.claim.role == 'judge']
-    assert len(judges) == len(provider.models) and all(item.grade.result == 'passed' for item in judges)
+    twice = sum(item['source'] != 'safety' for item in found['report'].report['cases'])   # a safety case is checked once
+    assert len(provider.models) == len(judges) + twice and all(item.grade.result == 'passed' for item in judges)
     assert found['report'].report.get('incomplete_reason') is None
     rows = [item for item in found['report'].report['cases'] if item['source'] != 'safety']
     assert rows and all(item['result'] == 'passed' for item in rows), [(item['result'], item['evidence'][:1]) for item in rows]

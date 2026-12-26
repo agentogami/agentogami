@@ -23,13 +23,13 @@ QUESTION = 'Is the order done?'
 
 
 def _judging(target, verdicts, seen):
-    """The judge's replies: the JUDGED case gets `verdicts` in turn, every other case cannot_tell."""
+    """The judge's replies: the JUDGED case's trials get `verdicts` in turn, said by both checks of the trial; every other case cannot_tell."""
     async def judging():
         sent = target.requests[-1]
         if QUESTION not in sent.body.decode():
             return verdict(('cannot_tell', 'The evidence does not say.'), sent=sent)
         seen['judged'] += 1
-        result = verdicts[seen['judged'] - 1]
+        result = verdicts[(seen['judged'] - 1) // 2]
         reason = 'The answer says "Done".' if result == 'passed' else 'The answer "Done" does not say the order is done.'
         return verdict((result, reason), sent=sent)
     return judging
@@ -67,7 +67,7 @@ def test_a_judge_decided_failure_runs_more_trials_each_judged_in_its_own_trial(v
             async with httpx.AsyncClient(transport=target) as http:
                 report = await QualityEvaluationDriver(kernel, job, products=products).run(http_client=http)
             journal = await _journal(kernel, job)
-            assert _mine(journal, index) == slots and seen['judged'] == len(verdicts)
+            assert _mine(journal, index) == slots and seen['judged'] == 2 * len(verdicts)
             cases = {trial_of(item.claim.retry): item for item in journal
                      if item.claim.case_index == index and item.claim.role == 'case'}
             judges = {trial_of(item.claim.retry): item for item in journal
@@ -258,7 +258,7 @@ def test_a_crash_mid_trial_resumes_from_the_journal_and_never_replays_the_uncert
             assert (await _runs(kernel, [interrupted.run_id]))[interrupted.run_id]['status'] == 'cancelled'
             assert rerun.claim.session_id not in {interrupted.claim.session_id, mine[('case', 0)].claim.session_id}
             assert judge.grade.world.run_id == rerun.run_id, 'trial 2 is judged on its rerun'
-            assert seen['asked'] == 3 and seen['judged'] == 2, 'the dead request is never sent again'
+            assert seen['asked'] == 3 and seen['judged'] == 4, 'the dead request is never sent again'
             row = {item['id']: item for item in report.report['cases']}[job.claim.schedule[index]]
             assert (row['result'], row['evidence'][-1]) == ('failed', 'confirmed: 0 of 2 trials passed')
             assert row['run_id'] == rerun.run_id
