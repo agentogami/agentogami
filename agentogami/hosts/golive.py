@@ -389,6 +389,11 @@ class GoLive:
                     'Wait a minute and try again; if it happens again, ask the person who runs the server.')
         return None
 
+    def refusal_at(self, rid) -> tuple[str, str | None] | None:
+        """(`_refusal`'s words, when its marker was written if it says) of a refused request, else None. Blocking."""
+        reason = self._refusal(rid)
+        return None if reason is None else (reason, (read_json(self._paths(rid)[2]) or {}).get('at'))
+
     def refusal_for(self, actor, wid, ref) -> str | None:
         """The refusal marker of the newest serve request for `ref` (a packaging or precheck refusal), or None. Blocking."""
         if not self.configured or ref is None:
