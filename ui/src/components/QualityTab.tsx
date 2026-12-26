@@ -21,6 +21,7 @@ import { SameVersionTest } from './SameVersionTest';
 import { StreamingMarkdown } from './ui/StreamingMarkdown';
 import { GroundingLines } from './GroundingLines';
 import { qualityRunReason } from './runWords';
+import './Fold.css';
 import './QualityTab.css';
 import '../chat/bidi.css';
 
@@ -275,7 +276,7 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
         <h4 dir="auto" className="bidi-auto">{offPurpose?.id === item.id ? t('quality.offPurpose.title', { question: `\u2068${item.name}\u2069` }) : item.name}</h4>
         <div className="quality-badges"><Badge mark tone="success">{t('checks.passed')}</Badge></div>
         {item.answer != null && <TestAnswer text={item.answer} />}</li>)}</ol></Card>}
-    <details className="quality-detail"><summary>{advanced ? t('quality.judged.title') : t('quality.judged.simple')}</summary>
+    <details className="fold quality-detail"><summary>{advanced ? t('quality.judged.title') : t('quality.judged.simple')}</summary>
       <ul>{gateKeys.map(key => key === 'safety' && safetyLine !== null && safetyLine !== 'ran' ? <li key={key}>{safetyLine}</li>
         : key === 'safety' && safetyMissed > 0 ? <li key={key}>{t('quality.gate.safetyKept', { n: num(safetyMissed) })}</li>
         // the gate leaves out what it does not hold against the agent (another judge, the fact check): the list above still names them
@@ -382,7 +383,7 @@ function Failure({ which, failure, advanced, notGraded = false, offPurpose = nul
         return <li key={line} dir="auto" className="bidi-auto">{own ? t(own.key as MessageKey, numbersIn(own.vars, num))
           : qualityRunReason(t, line) ?? plainReason(line)}</li>; })}{met.length > 0 && <li>{t('quality.whyLine.othersMet')}</li>}</ul></div>
     {/* the lines above name each tool in words; the call as it was made is for whoever connects the tools */}
-    {technical.length > 0 && <details className="quality-detail"><summary>{t('approval.request.details')}</summary>
+    {technical.length > 0 && <details className="fold quality-detail"><summary>{t('approval.request.details')}</summary>
       <ul>{technical.map(line => <li key={line} dir="ltr"><code>{line}</code></li>)}</ul></details>}
   </li>;
 }

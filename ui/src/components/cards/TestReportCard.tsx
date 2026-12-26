@@ -107,7 +107,7 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   // no answer failed, the rest was never graded: nothing to fix yet, never "Ask designer to fix"
   const onlyNotGraded = counts.notGraded > 0 && counts.failed === 0;
   const nothingToFix = counts.failed === 0 && (counts.notGraded > 0 || untested > 0);
-  // the rest by why it has no grade, from the stored reason of each question: what the test data holds nothing for stays so in a new test, an
+  // the rest by why it has no grade, from the stored reason of each question: what the test data held nothing for says nothing against the agent, an
   // action that waits for the person is expected, and a question without a verdict may get one
   const own = last && gates?.evaluation_id === last.evaluation_id ? last : null;
   const noData = Boolean(own?.untested?.length) && own!.untested!.every(item => caseLineWords(item.why)?.key === 'quality.whyLine.noTestData');

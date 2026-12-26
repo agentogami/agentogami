@@ -185,7 +185,8 @@ test('T05.10 native restore retries its committed receipt and reloads the restor
   await page.goto(`/workspaces/${encodeURIComponent(workspace)}/agent/versions`);
   await expect(page.getByText('Version 2 · built, not live yet', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Return to v1/ }).click();
-  const confirm = page.getByRole('button', { name: /Confirm.*restart the live agent from v1/ });
+  // the button names what every return does: this agent is not live, so there is no live agent to restart
+  const confirm = page.getByRole('button', { name: 'Confirm: return to version 1', exact: true });
   await confirm.click();
   // The current binding read can already show v1 even though the response was lost.
   await expect.poll(() => bodies.length).toBe(1);
