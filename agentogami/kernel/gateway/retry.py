@@ -14,7 +14,14 @@ The rule, on the role's chain `[main, *fallbacks]`:
 - an overloaded, server or timeout error retries the same model, and switches after its
   `SWITCH_AFTER`-th (2nd) failed attempt when a fallback is left (Hermes: a transport failure gets one
   retry first); with none left it is retried up to the 3rd attempt, then raised;
-- the wait is the provider's Retry-After when it gave one, else 2 s doubling, with jitter.
+- the wait is the provider's Retry-After when it gave one, else 2 s doubling, with jitter;
+- a wait above `LONGEST_WAIT_S` (5 s) is not taken while a fallback is left: any of these errors then switches at once. The rule is
+  the length of the wait and whether a model is left, never which provider asked or what its body said;
+- a model that did not start its answer within the attempt's first-token window (`unanswered`; `model.FIRST_TOKEN_S`) is not
+  asked again while a fallback is left: a second try would cost the reader the same silence.
+
+"A fallback is left" for these last two means one whose key is there (`GovernedModel._another_ready`): to leave a provider that
+asks for patience for a model that cannot be asked would end the run that patience saves.
 
 A relay's in-band upstream failure (`Transient.relayed_upstream`: anthropic's
 `upstream_error` event inside a 200 stream) with a fallback left switches after its `RELAYED_UPSTREAM_SWITCH_AFTER`-th (1st) failed
@@ -61,6 +68,11 @@ BACKOFF_MAX_S: Final = 60.0
 """Hermes `agent/turn_recovery.py:compute_error_backoff` (L1449): `jittered_backoff(retry_count,
 base_delay=2.0, max_delay=60.0)`."""
 
+LONGEST_WAIT_S: Final = 5.0
+"""The longest wait taken before a retry while another model of the chain can be asked: a longer one switches at once. A person's
+whole answer takes 2 to 5 s, so beyond it another provider has answered before this one may be asked again. Our own first
+backoff (2 to 3 s) is under it, so in practice the rule is about a provider's own Retry-After."""
+
 RELAYED_UPSTREAM_SWITCH_AFTER: Final = 1
 """Failed attempts on one model after which a relay's in-band upstream failure
 (`Transient.relayed_upstream`) switches to the next model, when one is left, with no wait. Live round 1: identical requests failed
@@ -85,10 +97,12 @@ class Step(enum.Enum):
     RAISE = "raise"
 
 
-def next_step(kind: str, failed_here: int, *, fallback_left: bool, relayed_upstream: bool = False) -> Step:
+def next_step(kind: str, failed_here: int, *, fallback_left: bool, relayed_upstream: bool = False, wait_s: float = 0.0,
+              unanswered: bool = False) -> Step:
     """The step after the `failed_here`-th failed attempt (1-based) on the current model, failed with a
     `Transient` of `kind`, when another model of the chain is (`fallback_left`) or is not left. `relayed_upstream` is the
-    `Transient`'s own: a relay's in-band upstream failure switches after `RELAYED_UPSTREAM_SWITCH_AFTER` attempts."""
+    `Transient`'s own: a relay's in-band upstream failure switches after `RELAYED_UPSTREAM_SWITCH_AFTER` attempts. `wait_s` is the
+    wait a retry would take, and `unanswered` says that the attempt was cut because its answer did not start."""
     # Pattern from hermes-agent@0a374d167 agent/turn_recovery.py (L1884-1908, `_should_fallback`: a rate
     # limit switches at once, a transport failure after `retry_count >= 2`; L1674-1677, the reason sets),
     # with changes: billing is `Fatal` and switches only to another account (`other_account`); a server error
@@ -98,6 +112,10 @@ def next_step(kind: str, failed_here: int, *, fallback_left: bool, relayed_upstr
         return Step.SWITCH
     if fallback_left and relayed_upstream and failed_here >= RELAYED_UPSTREAM_SWITCH_AFTER:
         return Step.SWITCH  # The relay's upstream failure is not retried on the same model while a fallback is left
+    # Hermes waits out a Retry-After of up to 600 s even with a fallback configured, except on a rate limit (`_should_fallback`,
+    # `compute_error_backoff`): one user at a terminal. Here a visitor is waiting, so the length of the wait decides.
+    if fallback_left and (unanswered or wait_s > LONGEST_WAIT_S):
+        return Step.SWITCH
     if failed_here < MAX_ATTEMPTS_PER_MODEL:
         return Step.RETRY
     return Step.RAISE
