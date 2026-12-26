@@ -6,6 +6,9 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: a lookup that fails in a self-test says why, in the report, to the checker and to the Brain: the test data holds no such table or
+  column, the test cannot run that query, the test itself had a fault, or the agent gave a value that cannot be used (a time without its
+  date). All of them had read "rows_not_approved", and the Brain took a gap in the test data for a tool to repair.
 - Fix: where the Brain is told only part of its agent's history of going live, it is also told where the client sees all of it: the Talk to
   Brain conversation shows a line for every change. The Brain had sent a client to a page that holds none of them.
 - Fix: the Brain is told whether the changes it reads about its agent (Go live, Stop, Start again) are all there were. With more, the

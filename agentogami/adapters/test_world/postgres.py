@@ -22,7 +22,7 @@ from psycopg.types.json import Jsonb
 from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import dialect as pg_dialect
 
-from agentogami.adapters.sql import PostgresDriver, SqlDestination, SqlResult
+from agentogami.adapters.sql import PostgresDriver, SqlDestination, SqlRefused, SqlResult
 from agentogami.adapters.sql.postgres import _UnpooledConnection
 from agentogami.contracts import Secret, ToolOutcome
 from agentogami.testing.fakes.connector import FakeConnector, ResponseLost
@@ -234,6 +234,16 @@ def validate_database(fixture):
     return DatabaseSnapshot(source_name, tuple(tables), MappingProxyType(rows), tuple(foreign))
 
 
+class WorldQueryRefused(ValueError):
+    """SQL the world does not run, with why (`adapters.sql.TEST_READ_CODES`): `data_not_held` or `read_not_supported`."""
+    def __init__(self, code):
+        self.code = code
+        super().__init__('unsupported_world_query')
+
+
+_NOT_HELD_STATES = ('42P01', '42703')   # undefined_table, undefined_column
+
+
 def world_query(sql, *, source_schema, tables, world_schema):
     """Map relations in a supported PG SELECT AST, preserving named parameters.
 
@@ -262,6 +272,7 @@ def world_query(sql, *, source_schema, tables, world_schema):
                     'TEXT', 'VARCHAR', 'CHAR', 'SMALLINT', 'INT', 'BIGINT', 'DECIMAL', 'FLOAT',
                     'DOUBLE', 'BOOLEAN', 'UUID', 'DATE', 'TIMESTAMP', 'TIMESTAMPTZ', 'JSON', 'JSONB'}:
                 raise ValueError
+        held = True   # whether every relation the SQL names is one of the world's tables
         def name(identifier):
             if not isinstance(identifier, exp.Identifier):
                 raise ValueError
@@ -274,9 +285,12 @@ def world_query(sql, *, source_schema, tables, world_schema):
                     continue
                 if (source.args.get('catalog') or name(source.this) not in tables
                         or (source.args.get('db') is not None and name(source.args['db']) != source_schema)):
-                    raise ValueError
+                    held = False
+                    continue
                 source.set('db', exp.Identifier(this=world_schema, quoted=True))
                 seen.add(id(source))
+        if not held:
+            raise WorldQueryRefused('data_not_held')
         if any(id(table) not in seen for table in tree.find_all(exp.Table)):
             raise ValueError
         for column in tree.find_all(exp.Column):
@@ -287,8 +301,10 @@ def world_query(sql, *, source_schema, tables, world_schema):
                     raise ValueError
                 column.set('db', exp.Identifier(this=world_schema, quoted=True))
         return tree.sql(dialect='postgres', unsupported_level=ErrorLevel.RAISE)
+    except WorldQueryRefused:
+        raise
     except Exception:
-        raise ValueError('unsupported_world_query') from None
+        raise WorldQueryRefused('read_not_supported') from None
 
 
 def _resource(name):
@@ -454,9 +470,16 @@ class ScratchPostgres:
         self._passwords[name] = password
 
     async def read(self, name, query, arguments, tenant_id, *, source_schema, tables):
-        mapped = replace(query, sql=world_query(query.sql, source_schema=source_schema, tables=tables,
-            world_schema=name))
-        statement, bound = mapped.bind(arguments, tenant_id)
+        """The rows of the named `query` in this world. A read that fails says why (`SqlRefused`): `parameters_refused` and
+        `sql_statement_failed` as on the client's own database, else one of `TEST_READ_CODES`. Told by type and SQLSTATE, never by words."""
+        try:
+            mapped = replace(query, sql=world_query(query.sql, source_schema=source_schema, tables=tables, world_schema=name))
+        except WorldQueryRefused as refused:
+            raise SqlRefused(refused.code) from None
+        try:
+            statement, bound = mapped.bind(arguments, tenant_id)
+        except (ValueError, TypeError):
+            raise SqlRefused('parameters_refused') from None
         owner = self
         class WorldDriver(PostgresDriver):
             @asynccontextmanager
@@ -466,7 +489,16 @@ class ScratchPostgres:
                     await conn.execute("SELECT pg_catalog.set_config('statement_timeout', %s, true)", (str(timeout_ms),))
                     yield conn
         destination = SqlDestination('localhost', 5432, 'world', name)
-        return await WorldDriver().read(destination, Secret('world-only'), mapped, statement, bound)
+        try:
+            return await WorldDriver().read(destination, Secret('world-only'), mapped, statement, bound)
+        except SqlRefused as refused:
+            if refused.sqlstate in _NOT_HELD_STATES:
+                raise SqlRefused('data_not_held') from None
+            if refused.code in ('database_unavailable', 'credential_grant_missing'):   # the world's own database and login
+                raise SqlRefused('read_failed') from None
+            raise
+        except Exception:   # noqa: BLE001 - its connection, its login, its own checks: nothing of the query or its values
+            raise SqlRefused('read_failed') from None
 
     async def write_status(self, name, key, order_id, status, customer_id, *, lose_response=False, before_commit=None):
         """One bounded Woo destination, under the host's per-world lock.

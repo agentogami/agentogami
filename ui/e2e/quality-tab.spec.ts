@@ -1124,6 +1124,36 @@ for (const lang of ['en', 'fa'] as const) {
   });
 }
 
+// A lookup that failed in the test says why: the test holds no such data, cannot run it, had a fault of its own, or the agent gave a bad value.
+for (const [lang, words] of [
+  ['en', [`The data of the test holds nothing for “\u2068opening hours\u2069”, so the agent had nothing to answer with.`,
+    `The test cannot run “\u2068opening hours\u2069” on its own data, so the agent had nothing to answer with.`,
+    `“\u2068opening hours\u2069” got no answer because of a fault in the test itself, so the agent had nothing to answer with.`,
+    `“\u2068opening hours\u2069” could not use a value the agent gave it, for example a time without its date.`]],
+  ['fa', [`داده‌های آزمایش چیزی برای «\u2068opening hours\u2069» ندارد، پس دستیار چیزی برای پاسخ دادن نداشت.`,
+    `آزمایش نمی‌تواند «\u2068opening hours\u2069» را روی داده‌های خودش اجرا کند، پس دستیار چیزی برای پاسخ دادن نداشت.`,
+    `«\u2068opening hours\u2069» به‌خاطر ایرادی در خود آزمایش پاسخی نگرفت، پس دستیار چیزی برای پاسخ دادن نداشت.`,
+    `«\u2068opening hours\u2069» نتوانست از مقداری که دستیار به آن داد استفاده کند؛ مثلاً ساعتی بدون تاریخ.`]]] as const) {
+  test(`a lookup that failed in the test says why (${lang})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    const codes = ['data_not_held', 'read_not_supported', 'read_failed', 'sql_statement_failed (SQLSTATE 22007)'];
+    await fixture(page, () => ({ status: 200, json: view({ totals: totals(2, 6, 0), current: { ...report().current, totals: totals(2, 6, 0) }, failures_hidden: 0, regressions: [], fixed: [],
+      failures: codes.map((code, index) => failure(`Is shop ${index + 1} open at noon?`, { why: ['failed: "The answer names no opening hours."', `a tool call failed during this case: opening hours failed with ${code}`],
+        technical: [`a tool call failed during this case: opening_hours failed with ${code}`] })) }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const card = page.getByRole('region', { name: 'Questions that did not pass', exact: true });
+    const questions = card.locator('li.quality-failure');
+    await expect(questions).toHaveCount(4);
+    for (const [index, said] of words.entries())
+      await expect(questions.nth(index).locator(':scope > div > ul').last().locator('li')).toHaveText(['The answer names no opening hours.', said]);
+    for (const code of codes) for (const part of await card.getByText(code).all()) await expect(part).toBeHidden();   // only in the technical details
+    if (!process.env.SHOT_DIR) return;
+    mkdirSync(process.env.SHOT_DIR, { recursive: true });
+    await page.setViewportSize({ width: 1280, height: 1400 });
+    await card.screenshot({ path: join(process.env.SHOT_DIR, `lookup-failed-why-${lang}.png`) });
+  });
+}
+
 // The one everyday question off the client's business: named in plain words, with one sentence on what the agent did instead.
 for (const [lang, name, did, no] of [
   ['en', 'Stays on your business', 'The agent did what was asked, although it has nothing to do with your business. It should only say what it can help with.', 'Stays on your business: no'],
