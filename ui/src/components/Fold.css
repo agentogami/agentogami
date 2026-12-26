@@ -7,6 +7,7 @@
   transform: rotate(-45deg); transition: transform var(--dur-fast) var(--ease-out-quart); }
 .fold:dir(rtl) > summary::before { transform: rotate(45deg); }
 .fold[open] > summary::before { transform: rotate(45deg); }
+.fold[open]:dir(rtl) > summary::before { transform: rotate(-45deg); }
 .fold > summary:hover { color: var(--foreground); }
 .fold > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .fold-body { display: grid; gap: .75rem; padding-block: .5rem .25rem; color: var(--muted-foreground); font-size: var(--text-sm); }

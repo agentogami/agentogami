@@ -21,6 +21,7 @@ The date records this development entry, not a publication date.
   to stop a run that had already ended.
 - Fix (Studio): the box with an approval's decisions no longer lies over the card's last lines when something loads after the card, such as
   the side panel, and makes it taller. A person who scrolled up stays where they are.
+- Fix (Studio): on a right-to-left page the arrow of an open fold points down; it had looked the same as a closed one's.
 - Fix (Studio): Advanced, Activity shows the first lines of a step's long input or result, and "Show the rest" opens the whole of it. A
   right-to-left text there runs right to left.
 - Fix (Studio): a question asked in one browser tab shows in the agent's other open tabs at once, with the Brain's answer, and one asked on
