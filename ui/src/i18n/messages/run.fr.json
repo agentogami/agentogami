@@ -185,6 +185,7 @@
   "run.step.resultPreview": "Aperçu du résultat",
   "selftest.running": "Test de votre agent : {done} cas sur {total}",
   "selftest.checking": "Test de votre agent : toutes les questions ont été posées. Les réponses sont en cours de vérification.",
+  "selftest.result": "Test de votre agent : toutes les réponses sont vérifiées. Le résultat est en cours de préparation.",
   "selftest.asking": "Test de votre agent : les questions sont posées.",
   "selftest.checkingCount": "Test de votre agent : toutes les questions ont été posées. Vérification des réponses : {done} sur {total} vérifiées.",
   "selftest.runningName": "Test de votre agent",

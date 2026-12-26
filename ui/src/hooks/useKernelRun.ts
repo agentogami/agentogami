@@ -22,11 +22,14 @@ type RunView = { result: RunResult | null; text: string; textBreak?: boolean; re
   failureReason: string | null;
   /** How old the run was (ms) when this page first saw an event of it: its own `ts`, not the page load. 0 until an event arrives. */
   headStartMs: number;
+  /** How long the finished turn worked (ms), by the host's own stamps of its events, less the time it waited for the person: every tab that
+   * followed it says the same. Null while it runs, and for a turn opened after it ended. */
+  tookMs: number | null;
   /** True only when this page's event stream carried the run to its end and held no record of a tool call (`toolRecords`): the stream
    * replays the durable events from the start, and every call leaves one of them, so the run used no tools. False when the page did
    * not see the end (a turn opened after it ended): then nothing is known. */
   noTools: boolean };
-const initial = (): RunView => ({ result: null, text: '', tools: [], loading: true, error: '', connection: 'connecting', checking: false, stopping: false, failure: null, failureReason: null, headStartMs: 0, noTools: false });
+const initial = (): RunView => ({ result: null, text: '', tools: [], loading: true, error: '', connection: 'connecting', checking: false, stopping: false, failure: null, failureReason: null, headStartMs: 0, tookMs: null, noTools: false });
 /** The durable events a tool call leaves: a read's audit, a refusal, or a write's admission and attempt. */
 const toolRecords = new Set<EventType>(['tool.audited', 'tool.denied', 'operation.admitted', 'operation.attempt']);
 
@@ -59,6 +62,7 @@ export function useKernelRun(workspaceId: string, runId: string, resultReader = 
     // The run's age when this page first saw it, less the time it waited for the person's approval before that (replayed events):
     // that wait is not work, and the live page does not count it either.
     let firstStamp: number | null = null, seenAt = 0, waitedBefore = 0, askedAt: number | null = null;
+    let lastStamp = 0, waited = 0, waitsSince: number | null = null;   // the same by the stamps alone, for the whole turn
     // E02 (e2e lane A re-test): when the connection is lost for good the page used to wait for "Retry connection" even after the
     // host was back. It now asks again by itself at growing gaps (1, 2, 4 ... at most 30 s; a hidden tab waits), and a connection
     // that opens starts the gaps again. The button stays for a person who does not want to wait.
@@ -90,7 +94,8 @@ export function useKernelRun(workspaceId: string, runId: string, resultReader = 
         terminal = runOutcome(result.status).terminal;
         if (terminal) { close(); closeTools('Run ended'); }
         const reason = typeof result.failure_reason === 'string' ? result.failure_reason : null;
-        setView(old => ({ ...old, result, loading: false, error: '', checking: false, failureReason: reason ?? old.failureReason,
+        const tookMs = terminal && firstStamp !== null ? Math.max(0, lastStamp - firstStamp - waited) : null;
+        setView(old => ({ ...old, result, tookMs, loading: false, error: '', checking: false, failureReason: reason ?? old.failureReason,
           text: terminal ? '' : old.text, stopping: !terminal && old.stopping,
           connection: terminal ? 'closed' : old.connection }));
         return result;
@@ -135,6 +140,9 @@ export function useKernelRun(workspaceId: string, runId: string, resultReader = 
         // The timer counts from the run's own start: the first event's `ts` (the stream replays from cursor zero on a reload).
         const stamp = Date.parse(event.ts);
         if (Number.isFinite(stamp)) {
+          lastStamp = Math.max(lastStamp, stamp);
+          if (name === 'approval.requested') waitsSince ??= stamp;
+          else if (name === 'approval.decided' && waitsSince !== null) { waited += Math.max(0, stamp - waitsSince); waitsSince = null; }
           if (firstStamp === null) { firstStamp = stamp; seenAt = Date.now(); }
           // An approval asked before this page opened: the wait up to the page opening is taken out of the age; once it is decided
           // before that moment, only the part that really ran is put back. One open ask at a time stands for any number of cards.

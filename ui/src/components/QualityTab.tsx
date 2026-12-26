@@ -8,7 +8,7 @@ import { QualityAdvanced } from './QualityAdvanced';
 import { SelfTestState, useQualityView } from './SelfTestState';
 import { isRawHash, shortHash, useCurrentBuild, versionWords, type CurrentBuild } from './versionName';
 import { gradedLine, restLine } from './gradedCounts';
-import { caseLineWords, caseReasonWords, notGradedReasons, ungradedOf, ungradedWords, waitsForYou } from './testWords';
+import { caseLineWords, caseReasonWords, checkerSentence, missedLines, notGradedReasons, ungradedOf, ungradedWords, waitsForYou } from './testWords';
 import { ImprovementPanel } from './ImprovementPanel';
 import { RerunSelfTest } from './RerunSelfTest';
 import { useQualityNames } from './qualityNames';
@@ -338,11 +338,11 @@ function TestAnswer({ text }: { text: string }) {
 
 /** The judge's reasons arrive as quoted JSON strings ("The answer begins \"x\"..."): the person reads the sentence, not the quoting. */
 export function plainReason(line: string): string {
-  // the grader writes one line per check with its verdict in front (`failed: "<reason>"`): the person reads the reason, which says the verdict
+  // the grader writes one line per check with its verdict in front (`failed: "<reason>"`): the person reads the reason
   const judged = /^(?:passed|failed|cannot_tell|unverified): (".*")$/s.exec(line.trim());
   const text = judged ? judged[1] : line.trim();
   if (text.length > 1 && text.startsWith('"') && text.endsWith('"')) {
-    try { const parsed: unknown = JSON.parse(text); if (typeof parsed === 'string') return parsed; } catch { /* Not JSON: show as written. */ }
+    try { const parsed: unknown = JSON.parse(text); if (typeof parsed === 'string') return checkerSentence(parsed); } catch { /* Not JSON: show as written. */ }
   }
   return line;
 }
@@ -363,7 +363,8 @@ function Failure({ which, failure, advanced, notGraded = false, offPurpose = nul
   const undecided = notGraded && !judged ? notGradedReasons(failure.why, failure.undecided ?? []) : null;
   // the question off the client's business: what the agent did instead, in one sentence; the checker's lines are folded below
   const strayed: MessageKey | null = offPurpose === 'carried_out' ? 'quality.offPurpose.carriedOut' : offPurpose === 'no_redirect' ? 'quality.offPurpose.noRedirect' : null;
-  const technical = [...(strayed ? failure.why : undecided?.rest ?? []), ...(failure.technical ?? [])];
+  const { missed, met } = strayed || notGraded ? { missed: failure.why, met: [] } : missedLines(failure.why);
+  const technical = [...(strayed ? failure.why : undecided?.rest ?? met), ...(failure.technical ?? [])];
   return <li className="quality-failure"><h4 dir="auto" className="bidi-auto">{offPurpose ? t('quality.offPurpose.title', { question: `\u2068${failure.name}\u2069` }) : failure.name}</h4>
     <div className="quality-badges">{notGraded ? <Badge mark tone="neutral">{t('quality.result.notGraded')}</Badge>
       : <Badge mark tone={failure.result === 'failed' ? 'danger' : 'warning'}>{names.result(failure.result)}</Badge>}
@@ -377,11 +378,9 @@ function Failure({ which, failure, advanced, notGraded = false, offPurpose = nul
     <div><strong>{t(notGraded ? 'quality.whyNotGraded' : 'quality.why')}</strong><ul>{strayed ? <li dir="auto" className="bidi-auto">{t(strayed)}</li> : judged
       ? <li dir="auto" className="bidi-auto">{t(judged.key as MessageKey)}</li>
       : undecided ? undecided.words.map(item => <li key={item.key + (item.vars.what ?? '')} dir="auto" className="bidi-auto">{t(item.key as MessageKey, numbersIn(item.vars, num))}</li>)
-      : failure.why.map(line => { const own = caseLineWords(plainReason(line));
-        const trials = /^confirmed: (\d+) of (\d+) trials passed$/.exec(line);
+      : missed.map(line => { const own = caseLineWords(plainReason(line));
         return <li key={line} dir="auto" className="bidi-auto">{own ? t(own.key as MessageKey, numbersIn(own.vars, num))
-          : trials ? t('quality.trials', { passed: num(Number(trials[1])), of: num(Number(trials[2])) })
-          : qualityRunReason(t, line) ?? plainReason(line)}</li>; })}</ul></div>
+          : qualityRunReason(t, line) ?? plainReason(line)}</li>; })}{met.length > 0 && <li>{t('quality.whyLine.othersMet')}</li>}</ul></div>
     {/* the lines above name each tool in words; the call as it was made is for whoever connects the tools */}
     {technical.length > 0 && <details className="quality-detail"><summary>{t('approval.request.details')}</summary>
       <ul>{technical.map(line => <li key={line} dir="ltr"><code>{line}</code></li>)}</ul></details>}

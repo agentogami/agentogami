@@ -134,7 +134,7 @@ export function KeptTrace({ trace }: { trace: FinishedTrace }) {
  * Server-redacted previews and raw tool names show only in Advanced: the one switch in the user menu (05.27).
  * `waiting` is true while an approval card is open for this run: the saved status can lag a moment behind the card (M1, e2e lane B),
  * so the line follows the card as well as the status, and the timer stops with it. */
-export function RunActivity({ tools, status, connected, checking, waiting = false, headStartMs = 0, brain = false, readTotal, fold, traceSlot, sourceCount,
+export function RunActivity({ tools, status, connected, checking, waiting = false, headStartMs = 0, tookMs = null, brain = false, readTotal, fold, traceSlot, sourceCount,
   noTools = false, onTrace }: {
   tools: LiveTool[]; status: string; connected: boolean; checking: boolean; waiting?: boolean;
   /** The page saw this run end and no tool call in its events (`useKernelRun`'s `noTools`): a completed answer's trace says it used none. */
@@ -150,6 +150,8 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
   brain?: boolean;
   /** How old the run already was when this page first saw it (ms), so a reload does not restart the clock. */
   headStartMs?: number;
+  /** How long the finished run worked by the host's stamps (ms): said instead of what this page saw, so every tab says one time. */
+  tookMs?: number | null;
   /** Where the finished run's "How it answered" goes: under the answer (Try it). Left out, it stays here; null, the place is not ready yet.
    * One RunActivity either way, so its clock and its marks are not lost when the turn ends. */
   traceSlot?: HTMLElement | null;
@@ -247,9 +249,9 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
     return () => window.clearTimeout(timer);
   }, [brain, working, status]);
   const avatarState = celebrating ? 'done' : working ? (streaming ? 'speaking' : 'thinking') : 'idle';
-  // The finished trace: the working time this page saw (a time it never saw, a turn opened after it ended, is left out rather than shown
+  // The finished trace: the turn's own time, else the working time this page saw (a time it never saw, a turn opened after it ended, is left out rather than shown
   // as 0); "used no tools" only for a completed run whose end and every tool record the page saw.
-  const seenMs = activeMs + headStartMs;
+  const seenMs = tookMs ?? activeMs + headStartMs;
   const traceTime = seenMs >= 1000 ? seenMs / 1000 : undefined;
   const none = noTools && tools.length === 0 && status === 'completed';
   const finished = mode === 'ended' && status === 'completed';

@@ -15,6 +15,14 @@ The date records this development entry, not a publication date.
   are not drawn; and the task list is asked once per load, turn start and turn end. The side panel keeps the result of the test before,
   marked so, while a newer test runs; the "self-test has finished" notice goes once the Brain's report of that test is in the conversation;
   and User Chats asks nobody to choose a conversation when none is listed.
+- Fix (Studio): a finished self-test says what happened by its kind. Questions the test data holds nothing for are said as that, and that a
+  new test will not change it; a question without a grade may get one in a new test, unless its action waits for the person; only a test
+  that stopped early "could not finish". The Tests page no longer speaks of accepting a risk, which nothing asks for. The test report of a
+  live version says that the version stays live. The reasons under a question that did not pass are the points it missed, in sentences.
+- Fix (Studio): the test report card stays from the press to the new result, no card says "being tested" once the header has the result,
+  and the last phase of a test reads "every answer is checked, putting the result together".
+- Fix (Studio): the report is read once after a self-test ends and once when the Tests page opens (it was three times). A finished turn says
+  one working time in every tab. An empty filter in User Chats says only that nothing matches it.
 - Fix (Studio): a running self-test says what its count counts: "asking the questions" while none is done, then "checking the answers: 4
   of 10 checked". It showed "0 of 10" and then "checking the answers" without a number. A live agent's header says a self-test that runs
   on it.

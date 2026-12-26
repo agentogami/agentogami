@@ -9,7 +9,7 @@ import { CraneMark } from '@agentogami/brand';
 import { useAuth } from '../../hooks/useAuth';
 import { useText, type MessageKey } from '../../i18n';
 import { builtState } from '../builtState';
-import { builtTestLine, notRunLine } from '../gradedCounts';
+import { builtTestLine, notRunLine, testStopped } from '../gradedCounts';
 import { useHostText, useNumber } from '../hostPhrases';
 import { liveRefusal, LiveRefusalNote, routeLine, routeRefusedStart } from '../LivePanel';
 import { keptNote } from '../liveErrorLine';
@@ -19,6 +19,7 @@ import { useDesignerWorking } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
 import { useGoLive, useGoLiveInHeader } from './useGoLive';
 import { Badge, Button, IconTile } from '../ui/primitives';
+import { useTestedCard } from '../../hooks/useHeaderTest';
 import { useAgentLimits } from '../../hooks/useAgentLimits';
 import { useLiveSlot } from '../../hooks/useLiveSlot';
 import { LiveSlotNote } from '../LiveSlotNote';
@@ -42,7 +43,8 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
   const host = useHostText();
   // the one click and Start again: the same action the agent page header's Go live menu uses (useGoLive)
   const action = useGoLive(workspaceId, { follow: true });
-  const { card, spec, live, serving, improved, linkNotice, busy, error } = action;
+  const { spec, live, serving, improved, linkNotice, busy, error } = action;
+  const card = useTestedCard(workspaceId, action.card);
   // in the agent page the header holds the one primary go-live control; this card's button is the same action, as a secondary
   const primary = useGoLiveInHeader() ? 'secondary' : 'primary';
   const build = useCurrentBuild(workspaceId);
@@ -90,7 +92,7 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
   const counts = test.passed !== null && test.of !== null ? { passed: test.passed, of: test.of } : null;
   // cases a limit stopped before their verdict are not graded: never "things to improve" to fix when no answer failed
   const builtLine = (kind: 'issues' | 'passed') => builtTestLine(t, num, kind, { ...counts!, failed: card.gates?.failed ?? test.failed,
-    untested: card.gates?.untested ?? test.untested ?? 0, ungraded: test.ungraded });
+    untested: card.gates?.untested ?? test.untested ?? 0, ungraded: test.ungraded, stopped: testStopped(card.gates, test) });
   const testLine = state === 'improving' ? t('review.built.improving') : state === 'changed' ? t('review.built.changed') : state === 'testing' ? t('review.built.testing') : state === 'starting' ? t('review.built.starting') : state === 'finishing' ? t('review.built.finishing')
     : state === 'untested' ? t(onAskTest ? 'review.built.untestedAsk' : 'review.built.untested')
     : state === 'not_run' ? test.of !== null ? notRunLine(t, num, test.ungraded, test.of) : t('review.built.notTestable')

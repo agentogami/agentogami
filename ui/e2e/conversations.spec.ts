@@ -518,7 +518,8 @@ for (const lang of ['en', 'fa'] as const) test(`a stopped agent's chats that can
   await page.reload();
   // its own try-outs are the platform's, so they are still listed, and the Test chip knows when there are none
   await chip(page, 'Test').click();
-  await expect(page.getByRole('heading', { name: none, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing matches these filters.', exact: true })).toBeVisible();   // the filter has none; the rest is not known
+  await expect(page.getByText(none, { exact: true })).toHaveCount(0);
   tests = [A];
   await page.reload();
   await expect(rows(page)).toHaveCount(1);
@@ -615,8 +616,8 @@ test('T05.58d loading, empty (with and without a filter), error with Retry, and 
   await expect(rows(page)).toHaveCount(1);
   // A filter with no match: a different line, and a way back.
   await tab(page).getByLabel('Search', { exact: true }).fill('nothing');
-  await expect(page.getByRole('heading', { name: 'No conversations yet', exact: true })).toBeVisible();
-  await expect(page.getByText('Nothing matches these filters.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing matches these filters.', exact: true })).toBeVisible();
+  await expect(page.getByText('No conversations yet')).toHaveCount(0);   // there are some, or there may be: only the filter is known
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(tab(page).getByLabel('Search', { exact: true })).toHaveValue('');

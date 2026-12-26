@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { readReview, testOf } from '../api/designerFlowClient';
-import { readAgain } from '../api/readAgain';
 import { designerClient } from '../api/designerClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { testOpen, useHeaderTest } from '../hooks/useHeaderTest';
+import { useSameReport } from '../hooks/useSameReport';
 import { useSelfTestWake } from '../hooks/useSelfTestEnd';
 import { pressWaits, useSelfTestPress } from '../store/selfTestPress';
 import { useText, type MessageKey } from '../i18n';
@@ -115,12 +115,8 @@ export function SelfTestNotice({ workspaceId, latestRunId, reporting, reported, 
   const report = quality.data?.report;
   // When a test has just ended the two reads arrive one after the other: a report the review card does not name is the test before's.
   const named = review.data?.gates?.evaluation_id ?? null;
-  const other = report && named !== null && named !== report.evaluation_id ? `${named}:${report.evaluation_id}` : null;
-  useEffect(() => {
-    if (other === null) return;
-    for (const key of ['quality', 'designer-review']) void readAgain(cache, [key, revision, workspaceId]);
-  }, [other, cache, revision, workspaceId]);
-  const finished = other === null ? report ?? null : null;   // every stored report is a finished self-test, with or without cases that have no result
+  useSameReport(workspaceId, named, report?.evaluation_id);
+  const finished = report && (named === null || named === report.evaluation_id) ? report : null;   // every stored report is a finished self-test, with or without cases that have no result
   // cases with no verdict (a limit stopped them, or the checker could not judge them), counted as the header and the report count them
   // (gradedCounts.ts): "4 of 4 graded tests passed · 13 not graded", never the stopped cases alone ("9 could not be graded")
   const counts = finished ? gradedCounts(finished.totals.passed, finished.totals.of, finished.totals.failed, finished.untested?.length ?? 0) : null;

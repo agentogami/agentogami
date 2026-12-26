@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { readReview, testOf } from '../api/designerFlowClient';
-import { readAgain } from '../api/readAgain';
 import { ApiFixError, getApiAuthRevision } from '../api/client';
 import { startEvaluation } from '../api/qualityClient';
 import type { QualityView } from '../api/generated';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { testOpen, useHeaderTest } from '../hooks/useHeaderTest';
+import { useSameReport } from '../hooks/useSameReport';
 import { markPress, pressWaits, useSelfTestPress } from '../store/selfTestPress';
 import { useLanguage, useText } from '../i18n';
 import { Button } from './ui/primitives';
@@ -58,12 +58,7 @@ export function RerunSelfTest({ workspaceId, view, variant = 'primary' }: { work
   const report = view.report;
   // The test this page watched has ended: the review names a newer report than the one shown, so the quality view is read again, once per report.
   const newest = review.data?.gates?.evaluation_id ?? null;
-  const readFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (!newest || newest === report?.evaluation_id || readFor.current === newest) return;
-    readFor.current = newest;
-    void readAgain(cache, ['quality', revision, workspaceId]);
-  }, [newest, report?.evaluation_id, cache, revision, workspaceId]);
+  useSameReport(workspaceId, newest, report?.evaluation_id ?? null);
   // A test that starts by itself is due first and running next, said by two reads: when nothing is due any more, only a review read made after
   // that says whether it runs now. Until it has answered (or failed) the button stays away.
   const due = Boolean(view.self_test_due || (review.data && testOf(review.data).due));

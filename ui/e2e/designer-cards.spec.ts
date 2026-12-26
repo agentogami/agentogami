@@ -311,7 +311,7 @@ test(' spec review: what the fact check objected to is listed as part of the rep
   await page.goto('/e2e/designer-cards.html?card=review');
   const region = page.getByRole('region', { name: 'Review your agent' });
   await expect(region.getByRole('list', { name: 'Answers the fact check objected to' }).getByRole('listitem')).toHaveText([
-    `Test question ${DAY4}: the check quoted ${SAID}. Its reason: ${WHY}`]);
+    `Test question ${DAY4}: the check quoted ${SAID} Its reason: ${WHY}`]);
   await expect(region.getByRole('button', { name: 'Go live', exact: true })).toBeEnabled();
   await expect(region.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
   await shotOf(region, 'd693-review-en-1280');
