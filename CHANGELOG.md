@@ -25,6 +25,8 @@ The date records this development entry, not a publication date.
   to Brain conversation. The Build record says when a stopped agent was stopped, and its Start again works.
 - Fix: the Brain is told when its agent went live and was stopped, and by whom, from the platform's own records: the state now and the
   last three changes with their times. It knew only the state now, so after a Stop it took back a report that had been right.
+- Fix (Studio): on the review card, "Show more" under a long value no longer changes the column widths. At some widths the table
+  flickered between two layouts without end.
 - Fix (Studio): Chat and Work wait until the current run's status is known, and say so when that read fails or takes long. A click just after the page opened asked
   to stop a run that had already ended.
 - Fix (Studio): the box with an approval's decisions no longer lies over the card's last lines when something loads after the card, such as
