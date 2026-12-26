@@ -404,7 +404,7 @@ for (const step of ['built', 'live'] as const) {
     const state = await journeyHost(page, step);
     await open(page, state, step);
     const report = page.getByRole('region', { name: 'Test report' }).first();
-    await expect(report).toContainText('or ask the Brain to fix what failed');
+    await expect(report).toContainText(step === 'live' ? 'this version stays live whatever it found. You can ask the Brain to fix what failed' : 'or ask the Brain to fix what failed');
     await page.waitForTimeout(500);
     expect(state.posts).toEqual([]);                                          // nothing starts by itself after the report
     await report.getByRole('button', { name: 'Ask Brain to fix' }).click();
