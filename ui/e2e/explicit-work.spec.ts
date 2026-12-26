@@ -5,6 +5,11 @@ import { viewAs } from './view-as';
 // Quick win 4 (UI review 2026-11-29): the Chat | Work switch is an Advanced-view control, so these journeys start in Advanced.
 test.beforeEach(async ({ page }) => { await viewAs(page, 'advanced'); });
 
+// Try goes on with a run's chat only once the host's record of that chat shows the run as its last turn, so what the agent is sent
+// next is what the person sees. A page opened on a run therefore reads this before it offers to run the request again.
+const tryChat = (session: string, question: string) => ({ source: 'test', state: { state: 'ok' }, conversation: {
+  session_id: session, source: 'test', truncated: false, total_turns: 1, turns: [{ run_id: 'chat', question, answer: '', state: 'done' }] } });
+
 for (const designer of [false, true]) test(`T05.31 ${designer ? 'designer' : 'agent'} uses only a validated retained request`, async ({ page }) => {
   const workspace = 'ws_123456789abc';
   const session = `${designer ? 'brain' : 'agent'}:${workspace}`;
@@ -24,7 +29,8 @@ for (const designer of [false, true]) test(`T05.31 ${designer ? 'designer' : 'ag
       posts.push(route.request().postDataJSON());
       return route.fulfill({ status: 202, json: { run_id: 'work' } });
     }
-    return route.fulfill({ json: path.endsWith('/brain/transcript') ? { session_id: session, latest_run_id: 'chat', messages: [] }
+    return route.fulfill({ json: path.includes('/conversations/test/') ? tryChat(session, original.input)
+      : path.endsWith('/brain/transcript') ? { session_id: session, latest_run_id: 'chat', messages: [] }
       : path.endsWith('/mode') ? { session_id: session, selected_mode: route.request().method() === 'PUT' ? 'work' : 'chat', updated_at: null }
       : path.endsWith('/status') ? { workspace_id: workspace, client_agent_id: 'agent' }
       : path.endsWith('/composition') ? { report: { ok: false, refusals: [], composition: null, validation: null } }
@@ -36,18 +42,21 @@ for (const designer of [false, true]) test(`T05.31 ${designer ? 'designer' : 'ag
   const explicit = page.getByRole('button', { name: 'Switch to Work and run', exact: true });
   await expect(explicit).toBeEnabled();
   expect(posts).toEqual([]);
+  // The turn has been read: Try says Done, and Brain folds a finished turn that asks for nothing into its run summary.
+  const turnRead = designer ? page.getByRole('group', { name: 'Run summary' }).getByText('Saved', { exact: true })
+    : page.getByRole('status').filter({ hasText: 'Done' });
   for (const invalid of [null, { ...original, run_id: 'other' }, { ...original, session_id: 'other' },
     { ...original, mode: 'work' }, { ...original, input: '' }, { ...original, attachment_refs: ['bad'] },
-    { ...original, attachment_refs: Array(5).fill('a'.repeat(32)) }]) {
+    { ...original, attachment_refs: Array(9).fill('a'.repeat(32)) }]) {
     projected = invalid;
     await page.reload();
-    await expect(page.getByRole('status').filter({ hasText: 'Done' })).toBeVisible();
-    await expect(explicit).toHaveCount(0);
+    await expect(turnRead).toBeVisible();
+    await expect(explicit, JSON.stringify(invalid)).toHaveCount(0);
     expect(posts).toEqual([]);
   }
   projected = original; output = { required_capability: 'tasks', input: 'model replacement' };
   await page.reload();
-  await expect(page.getByRole('status').filter({ hasText: 'Done' })).toBeVisible();
+  await expect(turnRead).toBeVisible();
   await expect(explicit).toHaveCount(0);
   output = result.output;
   await page.reload();
@@ -85,7 +94,8 @@ for (const designer of [false, true]) for (const refusal of ['busy', 'uncertain'
       return route.fulfill({ status: 202, json: { run_id: latest } });
     }
     if (path.endsWith('/runs/competing')) { competingRead = true; await competing; }
-    return route.fulfill({ json: path.endsWith('/brain/transcript') ? { session_id: session, latest_run_id: latest, messages: [] }
+    return route.fulfill({ json: path.includes('/conversations/test/') ? tryChat(session, input)
+      : path.endsWith('/brain/transcript') ? { session_id: session, latest_run_id: latest, messages: [] }
       : path.endsWith('/mode') ? { session_id: session, selected_mode: 'work', updated_at: null }
       : path.endsWith('/status') ? { workspace_id: workspace, client_agent_id: 'agent' }
       : path.endsWith('/composition') ? { report: { ok: false, refusals: [], composition: null, validation: null } }
