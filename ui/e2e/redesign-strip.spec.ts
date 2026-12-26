@@ -213,6 +213,18 @@ test('before its first read answers, the strip of a built agent says nothing, ne
   await expect(strip(page).locator('.status-strip-line')).toContainText('testing 12 of 40');
 });
 
+test('when its first read fails, the strip does not stay loading for ever', async ({ page }) => {
+  await journeyHost(page, 'built');
+  // registered after the journey host, so it answers first: the host cannot say where this agent stands
+  await page.route(url => url.pathname.endsWith(`/${WS}/next`), route => route.fulfill({ status: 404, json: { detail: 'The agent is unavailable.' } }));
+  const refused = page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/${WS}/next`));
+  await page.goto(design);
+  await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
+  await refused;
+  // nothing is known of the agent and nothing is on its way, so nothing is shown: no loading box, and no "Draft" either
+  await expect(page.locator('.status-strip')).toHaveCount(0);
+});
+
 test('a live agent stopped at its day limit: the strip says so with the amount and the time, offers words for the designer only, and clears once it answers again', async ({ page }) => {
   await page.clock.install();
   const state = await journeyHost(page, 'live');

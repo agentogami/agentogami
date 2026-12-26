@@ -141,7 +141,7 @@ test('T05.10 native Versions reads current design and complete stored diff after
   for (let visit = 0; visit < 2; visit++) {
     if (visit) await page.reload();
     await expect(page.getByRole('heading', { name: 'Versions', exact: true })).toBeVisible();
-    await expect(page.getByText('v2 · LIVE', { exact: true })).toBeVisible();
+    await expect(page.getByText('Version 2 · built, not live yet', { exact: true })).toBeVisible();
     await expect(page.getByText('memory · knowledge', { exact: true })).toBeVisible();
     await expect(page.getByText('Change v1 → v2', { exact: true })).toBeVisible();
     await expect(page.getByText('4 changes', { exact: true })).toBeVisible();   // knowledge added, web_search removed, temperature, the instructions
@@ -183,17 +183,17 @@ test('T05.10 native restore retries its committed receipt and reloads the restor
   });
   await page.addInitScript(token => localStorage.setItem('agentogami_token', token), process.env.RESTORE_NATIVE_TOKEN!);
   await page.goto(`/workspaces/${encodeURIComponent(workspace)}/agent/versions`);
-  await expect(page.getByText('v2 · LIVE', { exact: true })).toBeVisible();
+  await expect(page.getByText('Version 2 · built, not live yet', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Return to v1/ }).click();
   const confirm = page.getByRole('button', { name: /Confirm.*restart the live agent from v1/ });
   await confirm.click();
   // The current binding read can already show v1 even though the response was lost.
   await expect.poll(() => bodies.length).toBe(1);
-  await expect(page.getByText('v1 · LIVE', { exact: true })).toBeVisible();
+  await expect(page.getByText('Version 1 · built, not live yet', { exact: true })).toBeVisible();
   expect(committed).toMatchObject({ rolled_back_to: 1, profile: 'assist', conversation: 'retained' });
   // Reload starts with the committed native read, not a successful-response cache.
   await page.reload();
-  await expect(page.getByText('v1 · LIVE', { exact: true })).toBeVisible();
+  await expect(page.getByText('Version 1 · built, not live yet', { exact: true })).toBeVisible();
   const retry = await page.request.post(`${prefix}/spec/rollback`, {
     headers: { Authorization: `Bearer ${process.env.RESTORE_NATIVE_TOKEN!}` }, data: bodies[0],
   });
@@ -227,7 +227,7 @@ test('T05.29 native operator scope controls routes, tenant data, named links and
   await expect(page.getByRole('link', { name: 'Operator helper', exact: true })).toBeVisible();
   expect(await page.locator('body').innerText()).not.toContain('Foreign operator private agent');
   await page.screenshot({ path: info.outputPath('native-operator-overview.png'), fullPage: true });
-  for (const [path, name] of [['overview', 'Overview'], ['tenants', 'Your account'], ['usage', 'Usage & spend'], ['models', 'Models']]) {
+  for (const [path, name] of [['overview', 'Overview'], ['tenants', 'Your account'], ['usage', 'Usage & spend'], ['models', 'Models and keys']]) {
     await page.getByRole('navigation', { name: 'Operator sections' }).getByRole('link', { name, exact: true }).click();
     await page.reload();
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();

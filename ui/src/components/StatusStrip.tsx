@@ -340,7 +340,9 @@ export function StatusStrip({ workspaceId, onFill, goLiveInHeader = false }: { w
   }
   // Before the first read of this agent answers, nothing is known of it: an empty strip, never "Draft · nothing is built yet" of an
   // agent whose version is built (a page opened or reloaded while its self-test ran showed that for a moment)
-  if (!read && facts.signedIn && !facts.outOfCredits) return <div className="status-strip" role="region" aria-label="Where things stand" aria-busy="true" />;
+  // A first read that failed is not on its way: no strip then, never one that stays loading (nothing asks again by itself, nextPace.ts).
+  if (!read && facts.signedIn && !facts.outOfCredits) return one.isError ? null
+    : <div className="status-strip" role="region" aria-label="Where things stand" aria-busy="true" />;
   const root = `/workspaces/${encodeURIComponent(workspaceId)}/agent/`;
   function jump(target: Target) {
     if (jumpToCard(target)) return;
