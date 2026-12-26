@@ -8,6 +8,7 @@ import type { CurrentSpec, SpecDiff, SpecDiffIds } from "../../api/generated";
 import { readImprovementHistory, type ImprovementHistory } from "../../api/improvementClient";
 import { Button } from "../ui/primitives";
 import { useLiveView } from "../LivePanel";
+import { useAgentNext } from "../StatusStrip";
 import { Chip, ErrBox, Group } from "./common";
 import { ClampedText } from "../ClampedText";
 import { useText, type MessageKey } from "../../i18n";
@@ -44,9 +45,10 @@ function placeOf(view: LiveView): "live" | "starting" | "other" | "stopped" | "n
  * The guided flow is still two-step here — arm, then a consequence-explicit
  * confirm — per the red-team ruling that "one-click return" is a promise
  * about the flow, not about skipping the safety machinery. */
-export function OpsChanges({ wsId }: { wsId: string }) {
+export function OpsChanges({ wsId, onAsk }: { wsId: string; onAsk?: (request: string) => void }) {
   const t = useText();
   const num = useNumber();
+  const host = useHostText();
   const qc = useQueryClient();
   const revision = useApiAuthRevision();
   const [error, setError] = useState("");
@@ -56,7 +58,10 @@ export function OpsChanges({ wsId }: { wsId: string }) {
     oldAgentId?: string | null;
     notRestored: string[];
     conversation?: string;
+    atOnce: string[];
   } | null>(null);
+  /** the version the checks refused to return to: the advice in the refusal then has its button */
+  const [refused, setRefused] = useState<number | null>(null);
   const [armed, setArmed] = useState<number | null>(null);
   // one request key per armed target: a network retry replays the SAME id
   // (the ledger dedupes); a new target arms a new id
@@ -86,6 +91,7 @@ export function OpsChanges({ wsId }: { wsId: string }) {
   const reread = () => Promise.all([
     qc.invalidateQueries({ queryKey: ["spec-current", wsId] }),
     qc.invalidateQueries({ queryKey: ["golive", revision, wsId] }),
+    qc.invalidateQueries({ queryKey: ["agent-next", revision, wsId] }),
   ]);
   const rollback = useMutation({
     mutationFn: (to: number) => api.rollback(wsId, to, requestId.current.id),
@@ -98,9 +104,11 @@ export function OpsChanges({ wsId }: { wsId: string }) {
         oldAgentId: out.superseded_agent_id,
         notRestored: out.not_restored ?? [],
         conversation: out.conversation,
+        atOnce: out.at_once ?? [],
       });
       setArmed(null);
       setError("");
+      setRefused(null);
     },
     onSettled: (_out, failed) => {
       // failed gates emit no SSE (verified server behavior) — refetch is
@@ -109,7 +117,10 @@ export function OpsChanges({ wsId }: { wsId: string }) {
       qc.invalidateQueries({ queryKey: ["ws-status", wsId] });
       qc.invalidateQueries({ queryKey: ["agents"] });
     },
-    onError: (e) => setError(e instanceof ApiFixError ? e.message : String(e)),
+    onError: (e, to) => {
+      setError(e instanceof ApiFixError ? e.message : String(e));
+      setRefused(e instanceof ApiFixError && e.status === 400 ? to : null);
+    },
   });
 
   const version = current.data?.version ?? null;
@@ -119,10 +130,13 @@ export function OpsChanges({ wsId }: { wsId: string }) {
   const live = liveView.isError ? undefined : liveView.data;
   const isLive = live !== undefined && isVersionLive(live);
   const chip = version === null ? "" : live === undefined ? t("version.number", { n: num(version) })
-    : t(isLive ? "versions.liveChip" : live.status === "stopped" && live.current ? "versions.stoppedChip" : "versions.builtChip", { version: num(version) });
+    : t(isLive ? "versions.liveChip" : live.status === "stopped" ? (live.current ? "versions.stoppedChip" : "versions.builtStoppedChip") : "versions.builtChip", { version: num(version) });
   const place = live !== undefined ? placeOf(live) : null;
   const before = place === "live" || place === "other" ? "live" : place === "stopped" || place === "notLive" ? place : null;
   const cards = current.data?.resolved?.enabled_cards ?? [];
+  // the returned version's own last self-test, from the read the header is drawn from; nothing is said while there is none
+  const built = useAgentNext(wsId).data?.built ?? null;
+  const tested = rolled && built?.version === rolled.to && built.test?.passed != null && built.test.of ? built.test : null;
   // versions that appear on either side of any diff artifact
   const versions = Array.from(
     new Set(
@@ -156,9 +170,18 @@ export function OpsChanges({ wsId }: { wsId: string }) {
           {place && ` ${t(`versions.rolled.at.${place}` as MessageKey)}`}
           {rolled.conversation === "carried_over" && ` ${t("versions.rolled.carried")}`}
           {rolled.conversation === "left_behind" && ` ${t("versions.rolled.newConv")}`}
+          {tested && ` ${t("versions.rolled.tested", { passed: num(tested.passed!), of: num(tested.of!) })}`}
+          {rolled.atOnce.length > 0 && <div dir="auto" className="bidi-auto">{t("versions.rolled.atOnce", { list: rolled.atOnce.join(", ") })}</div>}
+          {rolled.notRestored.some((k) => k !== "conversation") && (
+            <div>
+              {t("versions.rolled.onlyDesign", { list: rolled.notRestored
+                .filter((k) => k !== "conversation")
+                .map((k) => NOT_RESTORED.includes(k) ? t(`versions.notRestored.${k}` as MessageKey) : k)
+                .join(", ") })}
+            </div>
+          )}
           {rolled.oldAgentId && (
-            <>
-              {" "}
+            <div>
               {withParts(t("versions.rolled.previous"), { link: (
                 <Link
                   to={`/agents/${rolled.oldAgentId}`}
@@ -166,15 +189,6 @@ export function OpsChanges({ wsId }: { wsId: string }) {
                 >
                   {t("versions.rolled.transcript")}
                 </Link>) })}
-            </>
-          )}{" "}
-          {t("versions.rolled.reverify")}
-          {rolled.notRestored.some((k) => k !== "conversation") && (
-            <div>
-              {t("versions.rolled.onlyDesign", { list: rolled.notRestored
-                .filter((k) => k !== "conversation")
-                .map((k) => NOT_RESTORED.includes(k) ? t(`versions.notRestored.${k}` as MessageKey) : k)
-                .join(", ") })}
             </div>
           )}
         </div>
@@ -199,43 +213,42 @@ export function OpsChanges({ wsId }: { wsId: string }) {
           <div className="ops-row">
             {versions
               .filter((v) => v !== version)
-              .map((v) =>
-                armed === v ? (
-                  <Button
-                    key={v}
-                    variant="danger"
-                    onClick={() => rollback.mutate(v)}
-                    disabled={rollback.isPending}
-                  >
-                    {rollback.isPending
-                      ? t("versions.return.restoring")
-                      : t("versions.return.confirm", { v: num(v) })}
-                  </Button>
-                ) : (
-                  <Button
-                    key={v}
-                    onClick={() => {
-                      setArmed(v);
-                      requestId.current = { to: v, id: crypto.randomUUID() };
-                    }}
-                  >
-                    {t("versions.return.arm", { v: num(v) })}
-                  </Button>
-                ),
-              )}
+              .map((v) => (
+                <Button
+                  key={v}
+                  aria-expanded={armed === v}
+                  disabled={rollback.isPending}
+                  onClick={() => {
+                    setArmed(v);
+                    setError("");
+                    setRefused(null);
+                    requestId.current = { to: v, id: crypto.randomUUID() };
+                  }}
+                >
+                  {t("versions.return.arm", { v: num(v) })}
+                </Button>
+              ))}
           </div>
+          {/* what it does, read before the button that does it, and the way out beside it */}
           {armed != null && (
-            <p className="ops-note ops-warn">
-              {t("versions.return.explain", { v: num(armed) })}
-            </p>
-          )}
-          {armed != null && before && (
-            <p className="ops-note ops-warn">
-              {t(`versions.return.when.${before}` as MessageKey, { v: num(armed) })}
-            </p>
+            <div className="ops-callout ops-arm" role="group" aria-label={t("versions.return.confirm", { v: num(armed) })}>
+              <p>{t("versions.return.explain", { v: num(armed) })}</p>
+              {before && <p>{t(`versions.return.when.${before}` as MessageKey, { v: num(armed) })}</p>}
+              <div className="ops-row">
+                <Button variant="danger" onClick={() => rollback.mutate(armed)} disabled={rollback.isPending} aria-busy={rollback.isPending || undefined}>
+                  {rollback.isPending ? t("versions.return.restoring") : t("versions.return.confirm", { v: num(armed) })}
+                </Button>
+                <Button disabled={rollback.isPending} onClick={() => { setArmed(null); setError(""); setRefused(null); }}>{t("ui.cancel")}</Button>
+              </div>
+            </div>
           )}
           <p className="ops-note">{t("versions.return.verified")}</p>
-          <ErrBox text={error} />
+          <ErrBox text={host.phrase(error)} />
+          {refused != null && onAsk && (
+            <div className="ops-row">
+              <Button variant="ai" onClick={() => onAsk(t("versions.return.rebuildRequest", { v: num(refused) }))}>{t("versions.return.rebuild")}</Button>
+            </div>
+          )}
         </Group>
       )}
     </div>

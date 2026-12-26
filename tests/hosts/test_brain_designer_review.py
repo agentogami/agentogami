@@ -767,3 +767,38 @@ def test_the_deliver_click_asks_the_plans_live_slot_and_a_refusal_records_no_cli
         done = await flow.deliver(alice, wid, DeliverBody(spec_hash=V1.spec_hash, request_id='d1'))
         assert done.deliver.clicked and seen == [wid, wid, 'after']
     state_db.run(scenario)
+
+
+def test_the_self_test_of_a_version_counts_again_after_a_return_to_it(state_db, owned, monkeypatch):
+    """An owner built version 1 (tested) and version 2 (tested), and returned to version 1: the page said "not tested yet". A return
+    commits the version under a reference of its own, so its report named another build. The version's own last self-test is its test;
+    a build that is no return never takes the test of another."""
+    from types import SimpleNamespace
+    from agentogami.hosts.brain import _earlier_build, _latest_evaluation
+    products, store, wid, alice = owned
+    back = V1.model_copy(update={'version': 'r1', 'spec_hash': 'hash-r1'})
+    committed(monkeypatch, store, wid, back)
+
+    def receipts(third):
+        rows = {'build-1': (1, 'd1', V1), 'build-2': (2, 'd2', V2), third: (1, 'd1', back)}
+        with store.writer(wid):
+            store._write_status(wid, {**store.status(wid), 'spec_ref': back.model_dump(mode='json'), 'build_keys': {
+                key: {'version': number, 'spec_hash': made, 'spec_ref': ref.model_dump(mode='json')} for key, (number, made, ref) in rows.items()}})
+
+    async def scenario(engine):
+        pins = pins_of(wid)
+        _, first, _ = await evaluate(engine, pins, V1, {1: 'failed'})
+        _, second, _ = await evaluate(engine, pins, V2)
+        flow = flow_of(engine, products, alice, Facts())
+        kernel = SimpleNamespace(host=SimpleNamespace(engine=engine), clock=None)
+        receipts('build-3')
+        assert (await flow.review(alice, wid)).test.state == 'none', 'an ordinary build is not tested by the test of another'
+        receipts('restore:r')
+        card = await flow.review(alice, wid)
+        assert (card.gates.evaluation_id, card.test.state, card.test.passed, card.test.of) == (first.evaluation_id, 'issues', 12, 13)
+        assert card.gates.gates['regressions'], 'nothing it would replace: the committed build is this very version'
+        assert {1: V1, 2: V2} == {number: ref for number, ref in flow.evaluation._earlier_builds(alice, wid) if ref != back}
+        facts = await _latest_evaluation(kernel, products, alice, wid)
+        assert facts['evaluation_id'] == first.evaluation_id, 'the Brain reads the same test as the page'
+        assert (await _earlier_build(kernel, products, alice, wid))['evaluation_id'] == second.evaluation_id
+    state_db.run(scenario)

@@ -152,6 +152,8 @@ async def read_history(kernel, store, principal, wid) -> ImprovementHistory:
                 evaluation_reports.c.tenant_id == principal.tenant_id,
                 evaluation_reports.c.workspace_id == wid))).all()
         newest = {}
+        from agentogami.contracts import SpecRef
+        from agentogami.hosts.committed_build import deployments_of
         from agentogami.hosts.quality_evaluation import shown_case_name   # A withheld check is never quoted
         for row in sorted(rows, key=lambda item: (item.report.get('completed_at') or '', item.evaluation_id)):
             for case in row.report.get('cases') or ():
@@ -162,7 +164,9 @@ async def read_history(kernel, store, principal, wid) -> ImprovementHistory:
                 newest[json.dumps(pinned, sort_keys=True) if isinstance(pinned, dict) else None] = row.report
         for value in built_specs.values():
             ref = value.get('spec_ref') if isinstance(value, dict) else None
-            report = newest.get(json.dumps(ref, sort_keys=True)) if isinstance(ref, dict) else None
+            # of a version the person returned to, the report of its own build stands until a later one
+            report = next((found for item in (deployments_of(status, SpecRef.model_validate(ref)) if isinstance(ref, dict) else ())
+                           if (found := newest.get(json.dumps(item.model_dump(mode='json'), sort_keys=True))) is not None), None)
             if report is not None and isinstance(value.get('spec_version'), int):
                 results[value['spec_version']] = {case['id']: case.get('result') for case in report.get('cases') or ()
                                                   if case.get('id')}

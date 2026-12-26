@@ -257,30 +257,41 @@ def test_t0510_restore_act_version_forces_assist_without_pruning_policy(api_db, 
     on_the_host(root, scenario())
 
 
+ACTIONS = ('write-under-assist', 'approval-under-assist')
+
+
 @pytest.mark.postgres
-def test_t0510_restore_the_policy_refuses_for_any_other_reason_is_refused_by_name(api_db, tmp_path_factory, monkeypatch):
-    """The profile fallback is only for the deployment's approval rules. Any other refusal of the restored design by today's
-    composition rules refuses the restore, under its named reason, and changes nothing."""
-    root = restore_client(tmp_path_factory.mktemp('r'), act=True, approval=True)
+@pytest.mark.parametrize('assist, own, act, words', [
+    ((*ACTIONS, 'tool-not-approved'), (), True, "Today's rules for agents refuse this version"),
+    (('tool-not-approved',), (), True, "Today's rules for agents refuse this version"),
+    (ACTIONS, ('tools-import',), True, 'A tool of this version can no longer run here'),
+    (ACTIONS, ACTIONS[:1], True, "Today's rules for agents refuse this version"),
+    (ACTIONS, (), False, "Today's rules for agents refuse this version"),
+    (('model-unresolved',), (), True, 'A model this version was built with is no longer set up here'),
+], ids=['other-rule-beside', 'other-rule-alone', 'refused-under-its-own-profile-too', 'an-action-refused-under-its-own-profile',
+        'recorded-as-assist', 'model-gone'])
+def test_t0510_restore_the_policy_refuses_for_any_other_reason_is_refused_by_name(api_db, tmp_path_factory, monkeypatch, assist, own, act, words):
+    """The fallback to the version's own profile is only for the rules a build itself is prepared as `act` for, only for a version
+    that was not built as `assist`, and only when nothing refuses it there. Any other refusal of the restored design by today's
+    composition rules refuses the restore, in plain words, under its named reason, and changes nothing."""
+    root = restore_client(tmp_path_factory.mktemp('r'), act=act, approval=act)
     async def scenario():
         async with serving(settings_for(api_db, root.parent, root), root) as api:
-            _, store, wid, actor, _, _, _ = await versions(api, root, act=True, tool=True)
+            _, store, wid, actor, _, _, _ = await versions(api, root, act=act, tool=act)
             composer = api.kernel._spec_routes.composer
             real = composer.validate
 
             def refusing(spec):
                 from agentogami.validation_reports import Refusal
-                report = real(spec)
-                if spec.profile.value != 'assist':
-                    return report   # the version's own profile would compose: only the ASSIST candidate carries another refusal
-                return report.model_copy(update={'refusals': (*report.refusals, Refusal(
-                    rule='tool-not-approved', where='tools', message='no'))})
+                rules = assist if spec.profile.value == 'assist' else own
+                return real(spec).model_copy(update={'refusals': tuple(Refusal(rule=rule, where='tools', message='no') for rule in rules)})
             monkeypatch.setattr(composer, 'validate', refusing)
             before = store.status(wid)
             refused = await api.client.post(f'/api/workspaces/{wid}/spec/rollback', headers=ALICE,
                 json={'to': 1, 'request_id': 'other-refusal'})
             assert refused.status_code == 400, refused.text
-            assert refused.headers['x-refusal-reason'] == 'policy_rejects' and 'cannot be restored' in refused.json()['detail']
+            assert refused.headers['x-refusal-reason'] == 'policy_rejects'
+            assert refused.json()['detail'].startswith(words) and refused.json()['detail'].endswith('Ask the Brain to build it again.')
             assert store.status(wid) == before and store.recall_result(wid, 'other-refusal') is None
     on_the_host(root, scenario())
 
@@ -634,7 +645,7 @@ def test_t0510_restore_cancel_does_not_release_guard_before_thread_commit(api_db
 
 @pytest.mark.postgres
 @pytest.mark.parametrize('fault, expected', [('current', 400), ('missing', 400), ('provenance', 400),
-    ('card', 400), ('archive', 409), ('malformed', 422)])
+    ('card', 400), ('archive', 409), ('malformed', 422), ('colleague', 404), ('stranger', 404)])
 def test_t0510_restore_refuses_before_confirmation(api_db, tmp_path_factory, monkeypatch, fault, expected):
     root = restore_client(tmp_path_factory.mktemp('r'))
 
@@ -660,7 +671,8 @@ def test_t0510_restore_refuses_before_confirmation(api_db, tmp_path_factory, mon
             elif fault == 'archive':
                 monkeypatch.setattr(type(store), 'recover_agent_archives', lambda *args:
                     {'pending': 1, 'faults': [], 'finalized': [], 'aborted': 0})
-            response = await api.client.post(f'/api/workspaces/{wid}/spec/rollback', headers=ALICE, json=body)
+            response = await api.client.post(f'/api/workspaces/{wid}/spec/rollback', json=body,
+                headers={'colleague': BOB, 'stranger': CAROL}.get(fault, ALICE))
             assert response.status_code == expected, response.text
             assert store.status(wid) == before
             assert store.recall_result(wid, 'refused-restore') is None

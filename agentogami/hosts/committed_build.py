@@ -43,6 +43,28 @@ def current_receipts(status):
     return {key: row for key, row in receipts.items() if row.get('manifest_sha256') == pointer}
 
 
+def deployments_of(status, ref):
+    """`ref`, and when it is a version the person returned to (its receipt is a restore's), every other SpecRef that same version was
+    committed as: its own build and each earlier return to it. A return commits the version under a reference of its own, so what was
+    recorded about the version before (its self-test, its Go live) names one of these. Any other build names only itself."""
+    rows = [(key, row) for key, row in (status.get('build_keys') or {}).items() if isinstance(row, dict) and row.get('spec_ref')]
+    own = ref.model_dump(mode='json')
+    returned = next((row for key, row in rows if key.startswith('restore:') and row['spec_ref'] == own), None)
+    if returned is None:
+        return (ref,)
+    return tuple(dict.fromkeys((ref, *(SpecRef.model_validate(row['spec_ref']) for _, row in rows
+                                       if (row.get('version'), row.get('spec_hash')) == (returned.get('version'), returned.get('spec_hash'))))))
+
+
+def tested_as(status):
+    """The SpecRefs (as stored) whose test reports are the current version's own, when it is one the person returned to; () for any
+    other build, where the newest report is read and its page says which version it is of."""
+    if not status.get('spec_ref'):
+        return ()
+    refs = deployments_of(status, SpecRef.model_validate(status['spec_ref']))
+    return tuple(ref.model_dump(mode='json') for ref in refs) if len(refs) > 1 else ()
+
+
 def read_historical_build(store, wid, principal, status, version, *, client_root):
     """A version's original committed compilation, explicitly NOT current authority.
 

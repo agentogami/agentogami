@@ -67,6 +67,8 @@ export type LiveView = {
   knowledge_chunks: number | null;
   can_stop: boolean;
   can_start: boolean;
+  /** when the person pressed Stop, while the agent is stopped. Absent or null: not stopped, or a host that predates it. */
+  stopped_at?: string | null;
   /** Gap 3: refreshing the knowledge of an agent that is live on the current build is a Start of that same build (the host keeps
    * the previous version serving and brings it back on a failure). `can_refresh`: valid now. `refresh`: one in flight (`running`) or one
    * that failed and the previous version serves again with its own knowledge (`reverted`), or serves again but its knowledge could not be
@@ -134,7 +136,7 @@ export function validLive(value: unknown): value is LiveView {
     && (v.team_chat === null || v.team_chat === undefined || v.team_chat === 'ready' || v.team_chat === 'off' || v.team_chat === 'restart_needed')
     && validRoute(v.route)
     && (v.failure_reason === undefined || v.failure_reason === null || FAILURE_REASONS.includes(v.failure_reason as string))
-    && text(v.refusal_code ?? null)
+    && text(v.refusal_code ?? null) && text(v.stopped_at ?? null)
     && text(v.refusal_cause ?? null)
     && (v.still_serving === null || v.still_serving === undefined
       || (typeof v.still_serving === 'object' && typeof (v.still_serving as Record<string, unknown>).version === 'string'));

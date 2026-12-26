@@ -519,6 +519,13 @@ test('a question without a grade gives one plain reason, and no code or tool id 
   }
 });
 
+test('a stopped agent reads as stopped also while the current version was never live: the line says both, and offers Go live', () => {
+  const step = nextStep({ ...base, built: built({ version: 1 }), live: serving({ status: 'stopped', current: false, version: 2, canStart: false }) });
+  assert.equal(step.state, 'stopped');
+  assert.equal(step.happening.key, 'strip.stoppedReady');
+  assert.equal(step.action.target, 'golive');
+});
+
 test('an agent the person stops is "stopping" until it is stopped: never a finished turn, and nothing asks for a click', () => {
   const facts = { ...base, trouble: 'failed', built: built({ clicked: true, canGoLive: false }), live: serving({ status: 'stopping' }) };
   assert.deepEqual(openCards(facts), []);

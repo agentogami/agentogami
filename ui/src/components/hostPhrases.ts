@@ -17,6 +17,10 @@ export const isolate = (text: string): string => (text === '' ? '' : `⁨${text}
  * are the host's own: the English message with the same key must equal the sentence (the unit test checks it). */
 export const fixedSentences: ReadonlyArray<readonly [english: string, key: MessageKey]> = [
   ['Describe what you need.', 'host.describe'],
+  ["Today's rules for agents refuse this version, so it cannot be restored. Ask the Brain to build it again.", 'host.versions.policy'],
+  ['A model this version was built with is no longer set up here, so it cannot be restored. Ask the Brain to build it again.', 'host.versions.model'],
+  ['A tool of this version can no longer run here, so it cannot be restored. Ask the Brain to build it again.', 'host.versions.tool'],
+  ['Nobody is set to confirm an action of this version, so it cannot be restored. Ask the Brain to build it again.', 'host.versions.reviewer'],
   ['Your purpose is drafted.', 'host.purpose.drafted'],
   ['Your purpose is confirmed.', 'host.purpose.confirmed'],
   ['Confirmation must match the current saved needs. You confirm your purpose once, together with the build, on the build card.', 'host.purpose.explainPending'],

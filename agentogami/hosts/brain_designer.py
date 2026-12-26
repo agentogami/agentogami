@@ -455,9 +455,10 @@ def first_draft(facts: LearnFacts, *, built: bool) -> DraftOffer | None:
                   'Questions about anything outside the pages read may be answered wrongly'])
 
 
-async def latest_evaluation_id(units, actor, wid, spec_ref, given_up=frozenset()):
+async def latest_evaluation_id(units, actor, wid, spec_ref, given_up=frozenset(), earlier=()):
     """The newest evaluation job of this workspace for exactly this SpecRef (admitting operation time), or None. `given_up`: tests nothing
-    drives any more; one of them without a report is passed over, so it never hides the result of the test before it."""
+    drives any more; one of them without a report is passed over, so it never hides the result of the test before it. `earlier`: the
+    other SpecRefs of the same version, when it is one the person returned to (`committed_build.deployments_of`): its own tests count."""
     scope = QualityScope(client_id=actor.client_id, tenant_id=actor.tenant_id, workspace_id=wid,
         subject_id=actor.subject_id)
     # W1: a job the Quality tab's route admitted has no operation (hosts/quality_route.py): the admission time of its host-made
@@ -478,11 +479,11 @@ async def latest_evaluation_id(units, actor, wid, spec_ref, given_up=frozenset()
                                        ~func.coalesce(switched_off, False))
             .order_by(func.coalesce(operations.c.created_at, runs.c.created_at).desc().nulls_last(),
                       evaluation_jobs.c.evaluation_id))).mappings().all()
-    wanted = spec_ref.model_dump(mode='json')
+    wanted = [ref.model_dump(mode='json') for ref in (spec_ref, *earlier)]
     for row in rows:
         if row['evaluation_id'] in given_up and row['phase'] in ('admitted', 'running'):
             continue
-        if (((row['claim'] or {}).get('request') or {}).get('agent_version')) == wanted:
+        if (((row['claim'] or {}).get('request') or {}).get('agent_version')) in wanted:
             return row['evaluation_id']
     return None
 
@@ -610,7 +611,14 @@ class DesignerFlow:
     async def _newest_test(self, actor, wid, spec_ref):
         """The evaluation the card reads its result from; one the scanner gave up on is not it (`_running_self_test` leaves it out too)."""
         stalled = self.evaluation.given_up()
-        return await latest_evaluation_id(self.units, actor, wid, spec_ref, **({'given_up': stalled} if stalled else {}))
+        earlier = await asyncio.to_thread(self._deployments, actor, wid, spec_ref)
+        return await latest_evaluation_id(self.units, actor, wid, spec_ref, **({'given_up': stalled} if stalled else {}),
+                                          **({'earlier': earlier} if earlier else {}))
+
+    def _deployments(self, actor, wid, spec_ref):
+        """The other SpecRefs of a version the person returned to, () for any other build."""
+        from agentogami.hosts.committed_build import deployments_of
+        return deployments_of(self.evaluation.products.owned(actor, wid).status(wid), spec_ref)[1:]
 
     async def _gates(self, actor, wid, spec_ref):
         """The stored report card of this exact spec, or None while no finished evaluation exists for it."""
@@ -678,6 +686,10 @@ class DesignerFlow:
                     gates = gates.model_copy(update={'eligible': False, 'failing': ['Accept the carried test results']})
             approval = await self._approvals.state(actor, wid, spec_ref)
             deliver = await self._delivery.state(actor, wid, spec_ref)
+            if not deliver.approved and (before := await asyncio.to_thread(self._live_before, actor, wid, spec_ref)) is not None:
+                # A version the person returned to, that they had approved and put live before: it is live, starting or stopped, never a
+                # new version that waits for its first Go live
+                approval, deliver = await self._approvals.state(actor, wid, before), await self._delivery.state(actor, wid, before)
             fact = await asyncio.to_thread(self._live_fact, actor, wid, spec_ref) if deliver.approved else None
             live = bool(fact is not None and fact.live)
             stopped = deliver.approved and not live and await asyncio.to_thread(self._stopped_by_owner, actor, wid, spec_ref)
@@ -731,12 +743,30 @@ class DesignerFlow:
         except (WorkspaceError, ValueError, KeyError, TypeError, OSError):
             return None
 
+    def _live_before(self, actor, wid, spec_ref):
+        """The earlier SpecRef under which the person put this version live, when they returned to it (`delivery_receipt.live_before`),
+        else None; None too while another version still serves and no record starts this one: its own Go live is then the way."""
+        from agentogami.hosts.delivery_receipt import live_before
+        from agentogami.hosts.live_fact import own_record, serving_of
+        try:
+            store = self.evaluation.products.owned(actor, wid)
+            before = live_before(store, wid, actor, spec_ref)
+            serving = None if before is None else serving_of(self.golive, wid)
+            if serving is not None and serving.serving is not None and not own_record(store, wid, actor, spec_ref):
+                return None
+            return before
+        except (WorkspaceError, ValueError, KeyError, TypeError, OSError):
+            return None
+
     def _stopped_by_owner(self, actor, wid, spec_ref) -> bool:
         """Whether the person's newest recorded serving decision on this build is Stop. The ledger only: the deployer's state
-        stays `stopped` until it takes up a newer Start, which is the owner's decision already. Unreadable is not said."""
-        from agentogami.hosts.live_fact import stop_requested
+        stays `stopped` until it takes up a newer Start, which is the owner's decision already. Unreadable is not said. A version
+        returned to while nothing serves has no decision of its own: the agent stays stopped until they start it."""
+        from agentogami.hosts.live_fact import own_record, stop_requested
         try:
-            return stop_requested(self.evaluation.products.owned(actor, wid), wid, actor, spec_ref)
+            store = self.evaluation.products.owned(actor, wid)
+            return stop_requested(store, wid, actor, spec_ref) or (
+                self.golive is not None and self.golive.configured and not own_record(store, wid, actor, spec_ref))
         except (WorkspaceError, ValueError, KeyError, TypeError, OSError):
             return False
 

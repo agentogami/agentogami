@@ -1,5 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
-import { host as agentHost, live, liveNow, wid } from './agent-page-fixtures';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { host as agentHost, live, liveNow, review, wid } from './agent-page-fixtures';
+import { nextOf } from './next-fixture';
 import { journeyHost, moveTo, WS } from './journey-fixtures';
 
 // Studio defects the final end-to-end pass found (usage units, the version card, settings limits, plural counts, the public page's
@@ -133,9 +136,22 @@ async function returnToFirst(page: Page, before: unknown, after: unknown, langua
   await page.route(at('spec-diffs/v1-v2'), route => route.fulfill({ json: { from: 1, to: 2, cards: { added: [], removed: [] }, dials: { changed: [] },
     system_prompt_changed: true, evidence: {} } }));
   await page.route(at('spec/rollback'), route => { returned = true; return route.fulfill({ json: { rolled_back_to: 1, agent_id: 'agent-new',
-    superseded_agent_id: null, not_restored: ['conversation', 'memory'], conversation: 'retained' } }); });
+    superseded_agent_id: 'agent-before', at_once: ['File a task'], not_restored: ['conversation', 'workspace_files', 'memory'], conversation: 'retained' } }); });
+  // the header's own read: the version returned to, with the result of its own self-test
+  await page.route(at('next'), route => route.fulfill({ json: { ...nextOf(wid, { live: returned ? after : before, version: returned ? 1 : 2,
+    review: review({ test: { state: 'issues', passed: returned ? 9 : 13, of: returned ? 10 : 13, failed: returned ? 1 : 0 } }) }) } }));
   await page.goto(`/workspaces/${wid}/agent/settings`);
   return page.locator('.ops-stack');
+}
+/** One picture of `part` for the pull request, only when SHOT_DIR names a folder. */
+async function shot(page: Page, part: Locator, name: string) {
+  const dir = process.env.SHOT_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1280, height: 2400 });   // the page scrolls inside itself: tall enough to hold the whole part
+  await part.screenshot({ path: join(dir, `${name}.png`) });
+  if (size) await page.setViewportSize(size);
 }
 const second = { name: 'orders', version: 'v2', spec_hash: 'b'.repeat(64) }, first = { name: 'orders', version: 'v1', spec_hash: 'a'.repeat(64) };
 const RETURNS = [
@@ -143,21 +159,21 @@ const RETURNS = [
     explain: 'Your agent is not live, and going back does not put it live.', says: 'It is not live. You decide when to put it live.', chip: 'Version 1 · built, not live yet' },
   { state: 'a stopped agent', before: liveNow({ status: 'stopped', version: second, can_stop: false, can_start: true }),
     after: liveNow({ status: 'stopped', version: second, current: false, can_stop: false, can_start: false }),
-    explain: 'Your agent is stopped, and going back does not start it.', says: 'Your agent stays stopped until you put this version live.', chip: 'Version 1 · built, not live yet' },
+    explain: 'Your agent is stopped, and going back does not start it.', says: 'Your agent stays stopped until you put this version live.', chip: 'Version 1 · built, your agent is stopped' },
   { state: 'a live agent, to a version that was live before', before: liveNow({ version: second }), after: live({ status: 'starting', version: first, still_serving: second, can_stop: true }),
-    explain: 'If version 1 has been live before, the server puts it live again in place of the live version. If not, the live version keeps answering until you put version 1 live.',
+    explain: 'If version 1 has been live before, the server puts it live again in place of the live version, and the chat may not answer for about 20 seconds while it switches. If not, the live version keeps answering until you put version 1 live.',
     says: 'The server is putting it live now.', chip: 'Version 1 · built, not live yet' },
   { state: 'a live agent, to a version that was never live', before: liveNow({ version: second }), after: liveNow({ version: second, current: false }),
-    explain: 'If version 1 has been live before, the server puts it live again in place of the live version. If not, the live version keeps answering until you put version 1 live.',
+    explain: 'If version 1 has been live before, the server puts it live again in place of the live version, and the chat may not answer for about 20 seconds while it switches. If not, the live version keeps answering until you put version 1 live.',
     says: 'It is not live yet. The version that was live keeps answering until you put this one live.', chip: 'Version 1 · built, not live yet' },
   { state: 'a live agent whose server was quick', before: liveNow({ version: second }), after: liveNow({ version: first }),
-    explain: 'If version 1 has been live before, the server puts it live again in place of the live version. If not, the live version keeps answering until you put version 1 live.',
+    explain: 'If version 1 has been live before, the server puts it live again in place of the live version, and the chat may not answer for about 20 seconds while it switches. If not, the live version keeps answering until you put version 1 live.',
     says: 'It is live now.', chip: 'Version 1 · live' },
 ];
 for (const item of RETURNS) test(`Settings, a return to an earlier version says what becomes of ${item.state}`, async ({ page }) => {
   const versions = await returnToFirst(page, item.before, item.after);
   await versions.getByRole('button', { name: 'Return to v1…', exact: true }).click();
-  await expect(versions).toContainText('This makes version 1 the current design again. Only the design goes back');
+  await expect(versions).toContainText('This makes version 1 the current design again, and the Brain makes your next change on it. Only the design goes back');
   await expect(versions).toContainText(item.explain);
   await expect(versions).not.toContainText('restarts the live agent');
   await versions.getByRole('button', { name: 'Confirm: return to version 1', exact: true }).click();
@@ -166,12 +182,81 @@ for (const item of RETURNS) test(`Settings, a return to an earlier version says 
   await expect(versions).not.toContainText('rebuilt and serving');
 });
 
+test('Settings, a return is explained before its button, can be cancelled, and is told in plain words', async ({ page }) => {
+  const versions = await returnToFirst(page, RETURNS[0].before, RETURNS[0].after);
+  await versions.getByRole('button', { name: 'Return to v1…', exact: true }).click();
+  const asked = versions.getByRole('group', { name: 'Confirm: return to version 1' });
+  await expect(asked).toContainText('the Brain makes your next change on it');
+  const confirm = asked.getByRole('button', { name: 'Confirm: return to version 1', exact: true });
+  const above = await asked.getByText('This makes version 1 the current design again').boundingBox(), button = await confirm.boundingBox();
+  expect(above!.y + above!.height).toBeLessThanOrEqual(button!.y);
+  await asked.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(versions).toContainText('Version 2 · built, not live yet');
+  await versions.getByRole('button', { name: 'Return to v1…', exact: true }).click();
+  await shot(page, versions, 'return-asked');
+  await confirm.click();
+  await expect(versions).toContainText('Its last test: 9 of 10 questions passed.');
+  await expect(versions).toContainText('As in this version, these actions run without asking you first: File a task.');
+  await expect(versions).toContainText("Only the design went back. These stay as they are now: the agent's files, what it remembers.");
+  await expect(versions.getByRole('link', { name: 'read that conversation →' })).toHaveAttribute('href', '/agents/agent-before');
+  await expect(versions).not.toContainText(/re-verified|eval set|Advanced ›|transcript|destroyed|\.versions/);
+  await shot(page, versions, 'returned');
+});
+
+for (const [language, sentence, button, start] of [
+  ['en', 'A tool of this version can no longer run here, so it cannot be restored.', 'Ask the Brain to build it again', 'Please build version 1 of my agent again'],
+  ['fa', 'یکی از ابزارهای این نسخه دیگر اینجا کار نمی‌کند', 'از مغز بخواهید آن را دوباره بسازد', 'لطفاً نسخهٔ ۱ دستیارم را دوباره بساز']] as const)
+  test(`Settings, a refused return says why and its advice opens the conversation with the request (${language})`, async ({ page }) => {
+    const versions = await returnToFirst(page, live({ status: 'not_live' }), null, language);
+    await page.route(url => url.pathname === `/api/workspaces/${wid}/spec/rollback`, route => route.fulfill({ status: 400, headers: { 'X-Refusal-Reason': 'policy_rejects' },
+      json: { detail: 'A tool of this version can no longer run here, so it cannot be restored. Ask the Brain to build it again.' } }));
+    await versions.getByRole('button', { name: language === 'en' ? 'Return to v1…' : 'بازگشت به نسخهٔ ۱…', exact: true }).click();
+    await versions.getByRole('button', { name: language === 'en' ? 'Confirm: return to version 1' : 'تأیید: بازگشت به نسخهٔ ۱', exact: true }).click();
+    await expect(versions).toContainText(sentence);
+    await shot(page, versions, `refused-${language}`);
+    await versions.getByRole('button', { name: button, exact: true }).click();
+    await expect(page.locator('#agent-brain-pane textarea')).toHaveValue(new RegExp(`^${start}`));
+  });
+
+// A stopped agent's Build record said "Not live yet", and its Start again was greyed out with no reason beside it.
+for (const language of ['en', 'fa'] as const) test(`the Build record says that a stopped agent is stopped, and Start again starts it (${language})`, async ({ page }) => {
+  if (language === 'fa') await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  const stopped = liveNow({ status: 'stopped', can_stop: false, can_start: true, stopped_at: '2026-12-20T09:30:00+00:00' });
+  const posts = await agentHost(page, { live: stopped, current: { version: 1, resolved: null },
+    review: review({ approval: { approved: true, rejected: false, event_id: 'e1' }, deliver: { clicked: true, event_id: 'e2', available: false, reasons: [] }, can_approve: false }) });
+  await page.goto(`/workspaces/${wid}/agent/advanced/build`);
+  const where = page.getByRole('region', { name: 'Where it works' });
+  await expect(where).toContainText(language === 'en' ? 'Stopped on Dec 20, 2026' : 'متوقف شد');
+  await expect(where).not.toContainText(language === 'en' ? 'Not live yet' : 'هنوز فعال نیست');
+  const start = page.getByRole('button', { name: language === 'en' ? 'Start again' : 'راه‌اندازی دوباره', exact: true });
+  await expect(start).toBeEnabled();
+  await shot(page, page.locator('.spec-review'), `build-record-stopped-${language}`);
+  await start.click();
+  await expect.poll(() => posts.filter(path => path.startsWith(`/api/workspaces/${wid}/designer/live`))).toHaveLength(1);
+});
+
+// After a Stop, a version that was never live is current: the header said "Built, ready to go live" and nothing of the stop.
+test('the header of a stopped agent says that it is stopped, also while the version returned to waits for its first Go live', async ({ page }) => {
+  await agentHost(page, { live: liveNow({ status: 'stopped', version: second, current: false, can_stop: false, can_start: false }), current: { version: 1, resolved: null },
+    review: review({ test: { state: 'issues', passed: 9, of: 10, failed: 1 }, approval: { approved: true, rejected: false, event_id: 'e1' },
+      deliver: { clicked: false, event_id: null, available: true, reasons: [] }, can_approve: false }) });
+  await page.goto(`/workspaces/${wid}/agent/use`);
+  const strip = page.getByRole('region', { name: 'Where things stand' });
+  await expect(strip).toContainText('Stopped');
+  await expect(strip).toContainText('Your agent is stopped. This version is ready to go live');
+  await expect(strip).toContainText('9 of 10');
+  await expect(strip).not.toContainText(/not tested|not built yet/);
+  await expect(page.getByRole('button', { name: 'Review and go live', exact: true })).toBeVisible();
+  await shot(page, page.getByRole('region', { name: 'Agent page' }), 'header-stopped');
+});
+
 test('Settings, a return while the live state cannot be read claims nothing about it', async ({ page }) => {
   const versions = await returnToFirst(page, liveNow({ version: second }), null);
   await versions.getByRole('button', { name: 'Return to v1…', exact: true }).click();
   await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/live`, route => route.fulfill({ status: 503, json: { error: 'Try again.' } }));
   await versions.getByRole('button', { name: 'Confirm: return to version 1', exact: true }).click();
-  await expect(versions).toContainText('Version 1 is the current design again. Not yet re-verified');
+  await expect(versions).toContainText('Version 1 is the current design again. Its last test: 9 of 10 questions passed.');
   await expect(versions).toContainText('The current designVersion 1Change the design');
   await expect(versions).not.toContainText(/· live|not live|stopped/);
 });
@@ -180,8 +265,10 @@ test('Settings in Persian: a return on a stopped agent says that it stays stoppe
   const versions = await returnToFirst(page, RETURNS[1].before, RETURNS[1].after, 'fa');
   await versions.getByRole('button', { name: 'بازگشت به نسخهٔ ۱…', exact: true }).click();
   await expect(versions).toContainText('دستیار شما متوقف است و بازگشت آن را راه نمی‌اندازد.');
+  await shot(page, versions, 'return-asked-fa');
   await versions.getByRole('button', { name: 'تأیید: بازگشت به نسخهٔ ۱', exact: true }).click();
   await expect(versions).toContainText('نسخهٔ ۱ دوباره طراحی کنونی است. دستیار شما متوقف می‌ماند تا وقتی این نسخه را فعال کنید.');
+  await shot(page, versions, 'returned-fa');
 });
 
 test('Settings in Persian says built, not live, before the first Go live', async ({ page }) => {

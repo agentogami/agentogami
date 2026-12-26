@@ -115,7 +115,7 @@ export function AgentHomeCard({ agent, onRefresh, children, copyEnabled = false,
         <Button disabled={busy} onClick={() => setEditing(false)}>{t('ui.cancel')}</Button></div>
     </form> : <div className="home-agent-foot">
       {agent.status === 'needs_you' && <Link className="home-agent-link" to="/inbox">{t('home.review')}</Link>}
-      {stopped && <Link className="home-agent-link" to={`/workspaces/${encodeURIComponent(agent.workspace_id)}/agent/use`}>{t('strip.do.startAgain')}</Link>}
+      {stopped && needs !== 'golive' && <Link className="home-agent-link" to={`/workspaces/${encodeURIComponent(agent.workspace_id)}/agent/use`}>{t('strip.do.startAgain')}</Link>}
       <Button variant="quiet" aria-label={`Rename ${agent.name}`} onClick={() => { setName(agent.name); setError(false); setEditing(true); }}>{t('home.rename')}</Button>
       {copyEnabled && !builder && agent.version !== null && <Button variant="quiet" onClick={() => setCopying(true)}>{t('home.copy')}</Button>}
     </div>}

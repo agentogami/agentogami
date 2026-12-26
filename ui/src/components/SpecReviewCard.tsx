@@ -62,8 +62,9 @@ export function nameRefs(text: string, refs: ReadonlyArray<readonly [ref: string
  * designer, and nothing here deploys: on a server that serves agents the host's deployer starts the agent after the
  * click, and the live panel below shows what it read back. A changed spec shows a fresh, unapproved card. */
 export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = true, rawRecord = false }: { workspaceId: string; onAsk?: (text: string) => void; attached?: ReadonlyArray<string>;
-  /** Studio redesign slice 3: false where the conversation's cards hold the decisions (Go live, the approval, Start again, Skip, the copy's
-   * clicks); this card then only informs, and says where to decide, so a decision is never in two places. */
+  /** Studio redesign slice 3: false where the conversation's cards hold the decisions (Go live, the approval, Skip, the copy's
+   * clicks); this card then only informs, and says where to decide, so a decision is never in two places. Start again is no decision
+   * on a version: it is offered wherever the stopped agent is shown, and works from each of them. */
   decisions?: boolean;
   /** True on Settings › Advanced › Build record, where the person explicitly opened the raw technical record regardless of Simple/Advanced view. */
   rawRecord?: boolean }) {
@@ -200,6 +201,11 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   const builtDetail = state === 'improving' ? t('review.built.improving') : state === 'changed' ? t('review.built.changed') : state === 'testing' ? t('review.built.testing') : state === 'starting' ? t('review.built.starting') : state === 'finishing' ? t('review.built.finishing') : state === 'untested' ? t('review.built.untested')
     : state === 'not_run' ? test.of !== null ? notRunLine(t, num, test.ungraded, test.of) : t('review.built.notTestable')
     : state === 'issues' && !counts ? t('review.built.issuesBare') : counts ? builtLine(state === 'issues' ? 'issues' : 'passed') : '';
+  const stoppedWords = (at: string | null) => {
+    const when = new Date(at ?? NaN);
+    return Number.isNaN(when.getTime()) ? t('agent.live.summaryStopped')
+      : t('agent.live.summaryStoppedAt', { when: when.toLocaleString(language === 'en' ? undefined : language, { dateStyle: 'medium', timeStyle: 'short' }) });
+  };
   const tryLink = `/workspaces/${encodeURIComponent(workspaceId)}/agent/try`;
   const elsewhere = <p className="spec-review-note">{t('card.decideInTalk')}</p>;
   const approvalLine = card.approval.approved ? <p role="status"><Badge mark tone="success">{t('review.approved')}</Badge></p>
@@ -257,7 +263,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         {liveNow ? <><p role="status"><Badge mark tone="success">{t('review.goLiveDone')}</Badge></p>
           {keptNote(live.data) && <LiveReason view={live.data!} role="alert" />}</>
           : <div className="spec-review-requested" data-card={live.data?.status === 'failed' ? 'golive' : undefined}>
-            {liveState && !offServer ? <GoLiveState workspaceId={workspaceId} view={liveState} busy={busy !== '' || !decisions} onStart={() => void restart(liveState)} />
+            {liveState && !offServer ? <GoLiveState workspaceId={workspaceId} view={liveState} busy={busy !== ''} onStart={() => void restart(liveState)} />
               : <div role="status"><p><Badge>{t(offServer ? 'review.goLiveRequestedOff' : 'review.goLiveRequested')}</Badge></p>
                 {offServer && <p>{t('review.goLiveOff')}</p>}</div>}</div>}
         <p><Link to={tryLink}>{t('review.try')}</Link></p>
@@ -320,7 +326,9 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         <p dir="auto" className="bidi-auto">{isLive
           ? t(build.number !== null && live.data.current ? 'agent.live.summaryLive' : 'agent.live.summaryLiveBare',
             { n: num(build.number ?? 0), site: live.data.snippet ? t('agent.live.siteYes') : t('agent.live.siteNo') })
-          : t('agent.live.summaryNot')}</p>
+          // the live view's own words: a stopped agent was live, so it is never "not live yet"
+          : live.data.status === 'stopped' ? stoppedWords(live.data.stopped_at ?? null)
+          : live.data.status === 'not_live' ? t('agent.live.summaryNot') : t(`live.status.${live.data.status}` as MessageKey)}</p>
         <Link to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/use`}>{t('agent.live.manage')}</Link>
       </section>}
 

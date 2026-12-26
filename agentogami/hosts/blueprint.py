@@ -16,7 +16,7 @@ from brain.designer_destination import read_draft
 from brain.ext.workspace import WorkspaceError
 from brain.graded import graded
 from agentogami.hosts.buildspec_validation import cap_floor_gap, read_buildspec_validation
-from agentogami.hosts.committed_build import read_committed_build
+from agentogami.hosts.committed_build import deployments_of, read_committed_build
 from agentogami.hosts.inbox import read_inbox
 from agentogami.hosts.knowledge_routes import job_view
 from agentogami.hosts.purpose_confirmation import _needs as purpose_needs
@@ -113,7 +113,9 @@ def _capture(kernel, products, principal, wid):
         if status.get('spec_ref'):
             try:
                 _, ref, manifest = read_committed_build(store, wid, principal, status, client_root=kernel.client.root)
-                build = {'ref': ref.model_dump(mode='json'), 'source_hash': manifest['source_hash']}
+                # `refs`: the build, and for a version the person returned to, that same version as it was committed before
+                build = {'ref': ref.model_dump(mode='json'), 'source_hash': manifest['source_hash'],
+                         'refs': [item.model_dump(mode='json') for item in deployments_of(status, ref)]}
                 # (amends ), lane A D6: the owner's approval of the build card IS the purpose confirmation (the
                 # card shows the purpose line). It confirms the CURRENT purpose only while the card's line is the current
                 # S1, and only when the owner approved that exact spec (never a peer's decision or a session-grant build):
@@ -281,13 +283,14 @@ async def _test_step(units, quality, principal, wid, build, changed):
     if quality is None or build is None or changed:
         return none
     try:
-        evaluation_id = await latest_evaluation_id(units, principal, wid)
+        refs = build.get('refs') or [build['ref']]
+        evaluation_id = await latest_evaluation_id(units, principal, wid, refs)
         if evaluation_id is None:
             return none
         card = await quality.report_card(principal, wid, evaluation_id)
     except (GuardViolation, NotFound, ValueError):
         return none
-    if card['pins']['agent_spec_ref'] != build['ref']:
+    if card['pins']['agent_spec_ref'] not in refs:
         return BlueprintStep(key='test', state='unavailable', summary='The latest test report is for a different version.')
     totals = card['totals']
     if totals['of'] and int(totals.get('invalid') or 0) >= totals['of']:
@@ -409,7 +412,8 @@ async def read_blueprint(kernel, products, credentials, approvals, principal, wi
                 (f' · {composition.spend.per_run} {composition.spend.currency} per run' if composition.spend.per_run is not None else ''),
             'model': f'{len(check.models)} model roles · ' + ' · '.join(sorted({role.model for role in check.models.values()}))}
     source = check.source_hash if check else None
-    changed = bool(build and (build['source_hash'] != source or build['ref']['spec_hash'] != (check.spec_hash if check else None)))
+    changed = bool(build and (build['source_hash'] != source or (check.spec_hash if check else None) not in
+                              [item['spec_hash'] for item in build['refs']]))
     said = None if floor is None else FLOOR_SUMMARY.format(cap=floor[0], least=floor[1], currency=floor[2])
     for key in ('actions', 'guardrails', 'model'):
         if key == 'guardrails' and said is not None:

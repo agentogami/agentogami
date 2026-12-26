@@ -23,6 +23,7 @@ from agentogami.capabilities.quality.models import QualityScope, digest
 from agentogami.contracts import GuardViolation, Principal
 from agentogami.hosts.case_words import failure_words
 from agentogami.hosts.current_set_cases import current_set, current_set_case_versions
+from agentogami.hosts.committed_build import tested_as
 from agentogami.hosts.report_card_routes import _expected, latest_evaluation_id, quality_evaluation
 from agentogami.kernel.policy import scope_of
 
@@ -69,7 +70,8 @@ def _lines(raw):
     return tuple(str(line)[:MAX_WHY_CHARS] for line in (raw or ())[:MAX_WHY])
 
 
-async def read_case_list(kernel, actor, workspace_id) -> CaseList:
+async def read_case_list(kernel, actor, workspace_id, of=()) -> CaseList:
+    """`of`: `report_card_routes.latest_evaluation_id`'s, so the list shows the results of the report the page is about."""
     scope = QualityScope(client_id=actor.client_id, tenant_id=actor.tenant_id, workspace_id=workspace_id,
         subject_id=actor.subject_id)
     units = kernel.host.units
@@ -81,7 +83,7 @@ async def read_case_list(kernel, actor, workspace_id) -> CaseList:
     pool = {digest(item['case']): item['case'] for item in approved}
     set_version = None if current is None else current[0].version_id
     settings = None if current is None or not isinstance(current[1].get('settings'), dict) else current[1]['settings']
-    evaluation_id = await latest_evaluation_id(units, actor, workspace_id)
+    evaluation_id = await latest_evaluation_id(units, actor, workspace_id, of)
     tested = {}
     if evaluation_id is not None:
         from agentogami.capabilities.quality import evaluation_rows
@@ -132,7 +134,8 @@ def case_list_router(kernel, products, authenticator):
     @router.get('/cases', response_model=CaseList)
     async def cases(workspace_id: str, principal: owner):
         try:
-            return await read_case_list(kernel, principal, workspace_id)
+            status = await asyncio.to_thread(lambda: products.owned(principal, workspace_id).status(workspace_id))
+            return await read_case_list(kernel, principal, workspace_id, tested_as(status))
         except (GuardViolation, ValueError):
             raise HTTPException(409, 'the quality cases are unavailable') from None
 

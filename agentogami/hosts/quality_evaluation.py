@@ -37,7 +37,7 @@ from agentogami.kernel.policy.evaluation import _evaluate
 from agentogami.kernel.policy.revisions import current_revision
 from agentogami.kernel.runtime.workspace_reads import verified_workspace
 from agentogami.kernel.state.repositories import ApprovalRepository, OperationRepository, in_scope
-from agentogami.hosts.committed_build import read_committed_build
+from agentogami.hosts.committed_build import deployments_of,read_committed_build
 from agentogami.hosts import quality_route
 from agentogami.hosts.product import principal_binding
 from agentogami.hosts.task_execution import TaskExecutionAuthority
@@ -258,13 +258,16 @@ class QualityEvaluation:
         from agentogami.contracts import SpecRef
         store=self.products.owned(actor,workspace_id)
         with store.writer(workspace_id):
-            built=store.status(workspace_id).get('built_specs') or {}
+            status=store.status(workspace_id)
         found=[]
-        for value in built.values():
+        # the receipts too: a return puts its own build in the place of the version's first one, whose report still stands
+        for value in (*(status.get('built_specs') or {}).values(),*(status.get('build_keys') or {}).values()):
             try:
-                found.append((int(value['spec_version']),SpecRef.model_validate(value['spec_ref'])))
+                item=(int(value['spec_version'] if 'spec_version' in value else value['version']),SpecRef.model_validate(value['spec_ref']))
             except (KeyError,TypeError,ValueError):
                 continue
+            if item not in found:
+                found.append(item)
         return sorted(found,key=lambda item:item[0],reverse=True)
 
     async def configured_tiles(self,actor,workspace_id):
@@ -327,6 +330,9 @@ class QualityEvaluation:
             evaluated=request.agent_version
             if build is not None and (build.client_id,build.name)!=(evaluated.client_id,evaluated.name):
                 raise GuardViolation('the evaluated agent is not the workspace agent')
+            if build is not None and build!=evaluated and evaluated in await asyncio.to_thread(
+                    lambda: deployments_of(store.status(workspace_id),build)):
+                build=evaluated   # the build is this very version, which the person returned to: there is nothing it would replace
             previous=build if build is not None and build!=evaluated else None
             # P97f: with no report of an earlier version on identical pins, the newest earlier build's report that ran any of this
             # report's cases is the baseline for those cases (the brain stages a new case set at every rebuild)
