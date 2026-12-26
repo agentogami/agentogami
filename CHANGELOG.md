@@ -6,6 +6,8 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the Brain is told whether the changes it reads about its agent (Go live, Stop, Start again) are all there were. With more, the
+  line names the first one and counts those it leaves out; the Brain had told a longer history as one unbroken time live.
 - Fix: the Brain is told when its agent went live and was stopped, and by whom, from the platform's own records: the state now and the
   last three changes with their times. It knew only the state now, so after a Stop it took back a report that had been right.
 - Fix (Studio): a return to an earlier version says what becomes of the agent. The page claimed that the version is live again for every agent; now a stopped agent is said to stay stopped, an agent that is not live to stay so, and a live one to serve the returned version only when it was live before.

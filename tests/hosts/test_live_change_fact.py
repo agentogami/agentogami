@@ -20,6 +20,7 @@ from tests.hosts.test_quality_named_risk import principal
 
 V1, V2 = (ref.model_copy(update={'version': version}) for ref, version in ((SPEC, 'v1'), (SPEC2, 'v2')))
 SAYS = "Live state, from the platform's records (times in UTC): "
+WENT = 'the client pressed Go live for v1 at 2026-03-04 09:00 (live from 2026-03-04 09:02)'
 T0 = datetime(2026, 3, 4, 9, 0, tzinfo=timezone.utc)
 
 
@@ -47,6 +48,20 @@ def served(tmp_path, golive, owned, **deployer):
     return run(golive.view(owned[3], owned[2]))
 
 
+def stop(tmp_path, golive, owned, clock, minute):
+    clock(minute)
+    run(golive.stop(owned[3], owned[2], StopBody(request_id=f's{minute}')))
+    served(tmp_path, golive, owned)
+
+
+def start(tmp_path, golive, owned, clock, minute):
+    """Start again pressed at `minute`, serving a minute later."""
+    clock(minute)
+    run(golive.start(owned[3], owned[2], StartBody(request_id=f'a{minute}', origins=[])))
+    clock(minute + 1)
+    served(tmp_path, golive, owned)
+
+
 @pytest.fixture
 def live(tmp_path, owned, clock):  # noqa: F811
     """Go live pressed at 09:00, serving from 09:02."""
@@ -61,31 +76,40 @@ def live(tmp_path, owned, clock):  # noqa: F811
 
 def test_an_agent_that_was_live_and_was_stopped_by_the_person_says_both_times_and_who(tmp_path, owned, clock, live):  # noqa: F811
     products, store, wid, alice = owned
-    went = 'the client pressed Go live for v1 at 2026-03-04 09:00 (live from 2026-03-04 09:02)'
-    assert said(live, owned) == f'{SAYS}v1 is live. Last changes: {went}.'
+    assert said(live, owned) == f'{SAYS}v1 is live. All changes: {WENT}.'
     clock(65)
     run(live.stop(alice, wid, StopBody(request_id='s1')))
     served(tmp_path, live, owned)
-    assert said(live, owned) == f'{SAYS}v1 is stopped. Last changes: {went}; the client pressed Stop for v1 at 2026-03-04 10:05.'
+    assert said(live, owned) == f'{SAYS}v1 is stopped. All changes: {WENT}; the client pressed Stop for v1 at 2026-03-04 10:05.'
 
 
-def test_stop_start_and_stop_again_show_the_last_few_changes_oldest_first(tmp_path, owned, clock, live):  # noqa: F811
+def test_stop_start_and_stop_again_show_every_change_oldest_first(tmp_path, owned, clock, live):  # noqa: F811
     """The conversation the defect was seen in: what the Brain said between the changes reads as older than the newest one."""
     products, store, wid, alice = owned
-    clock(10)
-    run(live.stop(alice, wid, StopBody(request_id='s1')))
-    served(tmp_path, live, owned)
+    stop(tmp_path, live, owned, clock, 10)
     clock(20)
     run(live.start(alice, wid, StartBody(request_id='a1', origins=[])))
     assert said(live, owned).startswith(f'{SAYS}v1 is being started. '), 'the old state file is about the Stop'
     clock(21)
     served(tmp_path, live, owned)
-    clock(30)
-    run(live.stop(alice, wid, StopBody(request_id='s2')))
-    served(tmp_path, live, owned)
+    stop(tmp_path, live, owned, clock, 30)
     assert LIVE_CHANGES_SHOWN == 3
-    assert said(live, owned) == (f'{SAYS}v1 is stopped. Last changes: the client pressed Stop for v1 at 2026-03-04 09:10; the client pressed Start again for v1 at '
-                                 '2026-03-04 09:20 (live from 2026-03-04 09:21); the client pressed Stop for v1 at 2026-03-04 09:30.')
+    assert said(live, owned) == (f'{SAYS}v1 is stopped. All changes: {WENT}; the client pressed Stop for v1 at 2026-03-04 09:10; the client '
+                                 'pressed Start again for v1 at 2026-03-04 09:20 (live from 2026-03-04 09:21); the client pressed Stop for '
+                                 'v1 at 2026-03-04 09:30.'), 'the first and the newest three are the whole history: nothing lies between'
+
+
+def test_a_longer_history_says_how_many_changes_there_were_and_where_the_unlisted_ones_lie(tmp_path, owned, clock, live):  # noqa: F811
+    """The Brain joined the first Go live with the newest Stops as if the agent had been live all the time between them."""
+    stop(tmp_path, live, owned, clock, 4)
+    start(tmp_path, live, owned, clock, 4)
+    stop(tmp_path, live, owned, clock, 5)
+    start(tmp_path, live, owned, clock, 111)
+    stop(tmp_path, live, owned, clock, 113)
+    assert said(live, owned) == (
+        f'{SAYS}v1 is stopped. 6 changes in all. First: {WENT}. Next, not listed here: 1 Stop, 1 Start again. Newest 3: the client pressed Stop for v1 at '
+        '2026-03-04 09:05; the client pressed Start again for v1 at 2026-03-04 10:51 (live from 2026-03-04 10:52); the client pressed Stop '
+        'for v1 at 2026-03-04 10:53.')
 
 
 def test_a_go_live_stopped_before_the_agent_answered_does_not_borrow_the_later_starts_time(tmp_path, owned, clock):  # noqa: F811
@@ -99,7 +123,7 @@ def test_a_go_live_stopped_before_the_agent_answered_does_not_borrow_the_later_s
     run(golive.start(alice, wid, StartBody(request_id='a1', origins=[])))
     clock(6)
     served(tmp_path, golive, owned)
-    assert said(golive, owned) == (f'{SAYS}v1 is live. Last changes: the client pressed Go live for v1 at 2026-03-04 09:00; the client pressed '
+    assert said(golive, owned) == (f'{SAYS}v1 is live. All changes: the client pressed Go live for v1 at 2026-03-04 09:00; the client pressed '
                                    'Stop for v1 at 2026-03-04 09:01; the client pressed Start again for v1 at 2026-03-04 09:05 '
                                    '(live from 2026-03-04 09:06).')
 
@@ -166,9 +190,9 @@ def test_a_local_test_is_not_called_live_and_a_server_that_serves_no_agents_clai
     clock(2)
     served(tmp_path, golive, owned, provider_label='offline-smoke')
     pressed = 'the client pressed Go live for v1 at 2026-03-04 09:00'
-    assert said(golive, owned) == f'{SAYS}v1 runs as a local test only. Last changes: {pressed}.'
+    assert said(golive, owned) == f'{SAYS}v1 runs as a local test only. All changes: {pressed}.'
     nowhere = golive_of(tmp_path, products, alice, root=False)
-    assert said(nowhere, owned) == f'{SAYS}Last changes: {pressed}.'
+    assert said(nowhere, owned) == f'{SAYS}All changes: {pressed}.'
 
 
 @pytest.mark.parametrize('render', [render_phase_block, render_facts_block])
@@ -184,5 +208,5 @@ def test_a_going_back_and_an_unknown_version_number_read_plainly(tmp_path, owned
     click(store, wid, alice, odd)
     clock(5)
     record_spec_decision(store, wid, alice, V1, decision='confirm', request_id='golive-restore:r1', subject=SERVING_SUBJECT)
-    assert said(None, owned) == (f'{SAYS}Last changes: the client pressed Go live for the agent at 2026-03-04 09:00; '
+    assert said(None, owned) == (f'{SAYS}All changes: the client pressed Go live for the agent at 2026-03-04 09:00; '
                                  'the client went back to v1 at 2026-03-04 09:05.')

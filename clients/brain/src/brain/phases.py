@@ -434,11 +434,14 @@ _LIVE_NOW = {'live': 'is live', 'local': 'runs as a local test only', 'starting'
              'stop_failed': 'could not be stopped by the platform'}
 _LIVE_CHANGE = {'go_live': 'pressed Go live for {}', 'switch': 'switched to {}', 'stop': 'pressed Stop for {}', 'start': 'pressed Start again for {}',
                 'restore': 'went back to {}'}
+_LIVE_CLICK = {'go_live': 'Go live', 'switch': 'switch of version', 'stop': 'Stop', 'start': 'Start again', 'restore': 'going back'}
 
 
 def live_changes_fact(found, *, refused=False) -> str:
-    """Whether the agent is live now and its last changes, each with who made it and when (hosts/live_changes.live_changes): what
-    was said of it earlier reads as older than the change. `refused`: `_go_live_refused_fact` stands beside it and says why already."""
+    """Whether the agent is live now and its changes, each with who made it and when (hosts/live_changes.live_changes): what was said
+    of it earlier reads as older than the change. The line says that these are all, or how many lie unlisted after the first, so the
+    first Go live and the newest changes never read as one unbroken time live. `refused`: `_go_live_refused_fact` stands beside it and
+    says why already."""
     def named(version):
         return 'the agent' if version is None else f'v{version}'
 
@@ -457,8 +460,14 @@ def live_changes_fact(found, *, refused=False) -> str:
         if found.get('serving'):
             now += f"; {named(found['serving']['version'])} is still live"
         now += '. '
-    return ("Live state, from the platform's records (times in UTC): " + now
-            + 'Last changes: ' + '; '.join(change(item) for item in found['changes']) + '.')
+    shown, between = [change(item) for item in found['changes']], found['between']
+    if between:
+        left_out = ', '.join(f'{count} {_LIVE_CLICK[record]}' for record, count in between.items())
+        history = (f"{len(shown) + sum(between.values())} changes in all. First: {shown[0]}. Next, not listed here: {left_out}. "
+                   f"Newest {len(shown) - 1}: {'; '.join(shown[1:])}.")
+    else:
+        history = f"All changes: {'; '.join(shown)}."
+    return "Live state, from the platform's records (times in UTC): " + now + history
 
 
 def live_place_fact(place, *, home=False) -> str:
