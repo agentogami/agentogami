@@ -217,6 +217,7 @@
   "quality.failures.noneJudged": "لم يُقيَّم أي سؤال، فلم ينجح أي منها ولم يفشل.",
   "quality.earlierVersion": "هذه النتائج من إصدار أقدم، وليست من الإصدار الحالي.",
   "quality.testBefore": "يجري الآن اختبار ذاتي جديد. هذه نتائج الاختبار السابق له.",
+  "quality.testBeforeReading": "انتهى الاختبار الذاتي ويجري جلب نتائجه. حتى ذلك الحين، هذه نتائج الاختبار السابق.",
   "quality.result.failed": "لم ينجح",
   "quality.result.indeterminate": "تعذّر الحكم",
   "quality.result.invalid": "مشكلة في الاختبار",

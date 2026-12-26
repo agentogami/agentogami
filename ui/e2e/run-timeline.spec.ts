@@ -340,6 +340,7 @@ test('the working line counts the elapsed time, and its ticking timer is hidden 
     await page.goto(`/workspaces/${workspace}/try?run=native-run`);
     await events.connected(1);
     await page.clock.pauseAt(new Date('2026-10-21T09:00:02Z'));
+    events.emit('run.admitted', {}, 1, '2026-10-21T09:00:00Z');   // the host's stream starts with it: the time counts from its stamp
     events.start('t1', 'run_code');
     await expect(line(page)).toContainText('Running a script in the sandbox');
     const before = await line(page).textContent();

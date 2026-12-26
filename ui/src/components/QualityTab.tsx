@@ -73,14 +73,13 @@ export function QualityTab({ workspaceId, onAsk }: { workspaceId: string; onAsk:
     <ImprovementPanel workspaceId={workspaceId} onAsk={onAsk} />
     <SelfTestState selfTest={quality.data.self_test} />
     <RerunSelfTest workspaceId={workspaceId} view={quality.data} />
-    {before && <p className="quality-earlier" role="note">{t('quality.testBefore')}</p>}
-    {reading ? <Loader label={t('quality.loading')} /> : <>
-      {report === null
-        ? <EmptyState title={t('quality.noResults')} description={t('quality.noResultsText')} />
-        : <ReportCard report={report} workspaceId={workspaceId} />}
-      <Coverage tiles={report ? report.untested_tiles : coverage.untested_tiles}
-        settings={coverage.untested_evidence_settings} />
-    </>}
+    {/* the last result stays, marked, while a newer test runs and until the newer one's own result is read */}
+    {(before || (reading && report)) && <p className="quality-earlier" role="note">{t(before ? 'quality.testBefore' : 'quality.testBeforeReading')}</p>}
+    {report === null
+      ? reading ? <Loader label={t('quality.loading')} /> : <EmptyState title={t('quality.noResults')} description={t('quality.noResultsText')} />
+      : <ReportCard report={report} workspaceId={workspaceId} />}
+    <Coverage tiles={report ? report.untested_tiles : coverage.untested_tiles}
+      settings={coverage.untested_evidence_settings} />
     {advanced && <AdvancedScope><QualityAdvanced workspaceId={workspaceId} onAsk={onAsk} /></AdvancedScope>}
   </section>;
 }

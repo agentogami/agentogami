@@ -57,7 +57,10 @@ test('the strip shows the true state and one next step at every step, and its cl
       expect(state.posts, `${step}: the strip's click posted`).toEqual([]);
     }
     // The working line carries a clock that moves.
+    const opened = events.connections.length;
     await open(page, state, 'working');
+    await events.connected(opened + 1);
+    events.emit('run.admitted', {}, 1);   // the turn's first event: its time counts from there
     await expect(strip(page)).toContainText(/\d+s|\d+:\d\d/);
   } finally { await events.close(); }
 });
