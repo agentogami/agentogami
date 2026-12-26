@@ -183,6 +183,7 @@
   "run.step.resultPreview": "結果のプレビュー",
   "selftest.running": "エージェントをテスト中：{total}件中{done}件",
   "selftest.checking": "エージェントをテスト中：すべての質問が終わりました。回答を確認しています。",
+  "selftest.result": "エージェントをテスト中：すべての回答の確認が終わりました。結果をまとめています。",
   "selftest.asking": "エージェントをテスト中：質問しています。",
   "selftest.checkingCount": "エージェントをテスト中：すべての質問が終わりました。回答を確認中：{total}件中{done}件を確認済み。",
   "selftest.runningName": "エージェントをテスト中",

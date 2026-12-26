@@ -185,6 +185,7 @@
   "run.step.resultPreview": "Result preview",
   "selftest.running": "Testing your agent: {done} of {total} cases",
   "selftest.checking": "Testing your agent: every question was asked. The answers are being checked now.",
+  "selftest.result": "Testing your agent: every answer is checked. The result is being put together.",
   "selftest.asking": "Testing your agent: asking the questions.",
   "selftest.checkingCount": "Testing your agent: every question was asked. Checking the answers: {done} of {total} checked.",
   "selftest.runningName": "Testing your agent",

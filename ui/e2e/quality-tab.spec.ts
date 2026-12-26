@@ -972,10 +972,13 @@ for (const lang of ['en', 'fa'] as const) {
     await expect(card.getByText(lang === 'fa' ? 'چیزهایی برای بهتر شدن' : 'Things to improve', { exact: true })).toHaveCount(0);
     await expect(page.getByText(lang === 'fa' ? 'همه قبول شد' : 'Everything passed', { exact: true })).toHaveCount(0);
     const reasons = page.locator('.quality-failure').filter({ hasText: 'What are your opening hours?' }).locator('li');
-    await expect(reasons).toHaveText(['"We are open Monday to Friday." gives the hours. The verdict is passed.',
-      '"Call us for holidays." adds more than the weekday hours. The verdict is failed.',
-      lang === 'fa' ? '۰ از ۲ تلاش قبول شد.' : '0 of 2 tries passed.']);
-    for (const index of [0, 1, 2]) await expect(reasons.nth(index)).toHaveAttribute('dir', 'auto');
+    // why it did not pass: the point it missed, without the checker's own verdict words; the point it met is said apart, in one line
+    await expect(reasons).toHaveText(['"Call us for holidays." adds more than the weekday hours.',
+      lang === 'fa' ? '۰ از ۲ تلاش قبول شد.' : '0 of 2 tries passed.',
+      lang === 'fa' ? 'پاسخ در همهٔ موارد دیگری که بررسی شد درست بود.' : 'The answer met everything else that was checked.',
+      'passed: "\\"We are open Monday to Friday.\\" gives the hours. The verdict is passed."']);
+    await expect(reasons.nth(3)).toBeHidden();                            // in the technical details, folded
+    for (const index of [0, 1]) await expect(reasons.nth(index)).toHaveAttribute('dir', 'auto');
   });
 }
 

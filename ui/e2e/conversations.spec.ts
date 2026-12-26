@@ -615,8 +615,8 @@ test('T05.58d loading, empty (with and without a filter), error with Retry, and 
   await expect(rows(page)).toHaveCount(1);
   // A filter with no match: a different line, and a way back.
   await tab(page).getByLabel('Search', { exact: true }).fill('nothing');
-  await expect(page.getByRole('heading', { name: 'No conversations yet', exact: true })).toBeVisible();
-  await expect(page.getByText('Nothing matches these filters.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing matches these filters.', exact: true })).toBeVisible();
+  await expect(page.getByText('No conversations yet')).toHaveCount(0);   // there are some, or there may be: only the filter is known
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(tab(page).getByLabel('Search', { exact: true })).toHaveValue('');

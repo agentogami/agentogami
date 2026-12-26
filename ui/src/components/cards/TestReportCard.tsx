@@ -18,6 +18,7 @@ import { money } from '../money';
 import { RequestTestLines } from '../RequestTestLines';
 import { RerunSelfTest } from '../RerunSelfTest';
 import { SelfTestState, useQualityView } from '../SelfTestState';
+import { useAgentNext } from '../StatusStrip';
 import { useCurrentBuild } from '../versionName';
 import { Button, IconTile, Loader, TestRunBar } from '../ui/primitives';
 import './cards.css';
@@ -47,6 +48,9 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   const quality = useQualityView(workspaceId, card?.spec != null);
   const build = useCurrentBuild(workspaceId);
   const { open, before, reading } = useTestBefore(workspaceId, quality.data && (quality.data.report?.evaluation_id ?? null));
+  // this very version serves people now: there is no Go live left to speak of
+  const live = useAgentNext(workspaceId).data?.live;
+  const liveNow = live?.status === 'live' && live.current === true;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const inFlight = useRef(false);
@@ -128,8 +132,8 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
         ? `${t('card.test.ofRanPassed', { graded: num(counts.graded) })} · ${restLine(t, num, counts.notGraded, untested)}` : t('card.test.ofPassed', { of: num(of) })}</span></p>
       {/* red only for answers that failed (an older host sends no count: every case not passed, as before) */}
       <TestRunBar passed={passed} failed={gates?.failed ?? of - passed} total={of} />
-      <p className="talk-card-meta">{passed === of ? t('card.test.allGood') : !nothingToFix ? t('card.test.report')
-        : onlyNotGraded && testStopped(gates, test) ? t('card.test.notFinished') : restText}</p></>}
+      <p className="talk-card-meta">{passed === of ? t('card.test.allGood') : !nothingToFix ? t(liveNow ? 'card.test.reportLive' : 'card.test.report')
+        : onlyNotGraded && testStopped(gates, test) ? t(liveNow ? 'card.test.notFinishedLive' : 'card.test.notFinished') : restText}</p></>}
     {details && <details className="talk-card-details"><summary>{t('card.test.found')}</summary>
       <ClientRequestLines className="spec-review-requests" accepted={gates?.accepted_exceptions.includes('client_requests') ?? false} couldNotRun={untested}
         items={requests.map(item => ({ id: item.id, quote: item.quote, question: item.question ?? '', outcome: item.outcome,

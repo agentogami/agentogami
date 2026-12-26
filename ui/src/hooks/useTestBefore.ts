@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { readReview } from '../api/designerFlowClient';
-import { readAgain } from '../api/readAgain';
 import { useApiAuthRevision } from './useApiAuthRevision';
-import { useTestRuns } from './useHeaderTest';
+import { useHeaderTest, useTestRuns } from './useHeaderTest';
+import { readReportAfter } from './useSameReport';
 
 /** How the report on the page stands to the self-test that runs (`open`) or has just ended. `before`: a newer test runs beside it; the report that was here
  * while the test ran is the one before it, and one that arrives when it ends is its own, also while the header's read still says for a
@@ -13,6 +13,9 @@ export function useTestBefore(workspaceId: string, evaluation: string | null | u
   const revision = useApiAuthRevision();
   const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
   const open = useTestRuns(workspaceId, review.data);
+  const count = useHeaderTest(workspaceId).count ?? review.data?.self_test;
+  const test = useRef<string | null>(null);   // the self-test that runs, or ran last
+  if (open && count?.evaluation_id) test.current = count.evaluation_id;
   const cache = useQueryClient();
   const seen = useRef<string | null>(null);   // the report on the page while a test runs ('' for none)
   const [, setReadSince] = useState(0);
@@ -21,7 +24,7 @@ export function useTestBefore(workspaceId: string, evaluation: string | null | u
   useEffect(() => {
     if (open || seen.current === null) return;
     let left = false;
-    void readAgain(cache, ['quality', revision, workspaceId]).then(() => { if (!left) { seen.current = null; setReadSince(count => count + 1); } });
+    void readReportAfter(cache, ['quality', revision, workspaceId], test.current).then(() => { if (!left) { seen.current = null; setReadSince(count => count + 1); } });
     return () => { left = true; };
   }, [open, cache, revision, workspaceId]);
   return { open, before: open && same && Boolean(evaluation), reading: !open && same };

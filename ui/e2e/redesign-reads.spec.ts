@@ -264,3 +264,30 @@ test('the name, the status line and the conversation do not wait for the agents 
   await expect(page.getByText('I will look at your site and your return policy.')).toBeVisible();
   await expect(page.locator('.status-strip')).toContainText('live');
 });
+
+// The header, the review card and each part of the page that shows the result learn of the end of a test one after another, and each read the
+// report again: three reads within two seconds.
+test('the end of a self-test is followed by one read of the report', async ({ page }) => {
+  test.setTimeout(90_000);
+  const state = await journeyHost(page, 'testing');
+  const running = { ...state.review, gates: null, test: { state: 'running' }, self_test: { done: 19, total: 20, checking: true, evaluation_id: 'e2' } } as Record<string, any>;
+  state.review = running;
+  let report = testReport('e1', 18);
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: report }));
+  const seen = await count(page, 0.2);
+  const stream = await events(page, []);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/workspaces/${WS}/agent/design?sheet=tests`);
+  const card = page.getByRole('region', { name: 'Test report', exact: true });
+  await expect(card.locator('strong')).toHaveText('18', { timeout: 20_000 });
+  await page.waitForTimeout(3000);
+  const end = seen.now();
+  report = testReport('e2', 20);
+  state.review = { ...running, self_test: null, test: { state: 'passed', passed: 20, of: 20, failed: 0 },
+    gates: { evaluation_id: 'e2', report_sha256: 'r'.repeat(64), phase: 'completed', gates: {}, failing: [], eligible: true, accepted_exceptions: [], passed: 20, of: 20, failed: 0 } };
+  await expect(card.locator('strong')).toHaveText('20', { timeout: 20_000 });
+  await page.waitForTimeout(6000);
+  table('the end of a self-test', seen.reads.filter(read => read.at >= end));
+  expect(seen.of('quality', end)).toBe(1);
+  await stream.close();
+});

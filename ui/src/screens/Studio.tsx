@@ -985,7 +985,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   return <Card className={folded ? 'studio-turn-folded' : 'studio-msg studio-msg--designer'} aria-label={folded ? undefined : 'Brain response'}>
     {!folded && <p className="studio-who">{t('studio.designerName')}</p>}
     {(folded || (!idle && (!outcome.terminal || view.tools.length > 0))) && <RunActivity brain tools={view.tools} status={data.status}
-      connected={view.connection !== 'lost'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs} readTotal={readTotal}
+      connected={view.connection !== 'lost'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs} tookMs={view.tookMs} readTotal={readTotal}
       fold={folded ? { saved: outcome.saved ? <SavedBadge status={data.status} /> : null } : undefined} />}
     {!folded && (outcome.terminal || !['admitted', 'running', 'waiting_approval'].includes(data.status))
       && <p role="status" className="studio-status"><span>{statusWords(t, data.status, expired ? 'card_expired' : data.limit_reason, outcome.text)}</span> {outcome.saved && <SavedBadge status={data.status} />}</p>}

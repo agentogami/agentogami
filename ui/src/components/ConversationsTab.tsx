@@ -235,7 +235,7 @@ export function ConversationsTab({ workspaceId, onAsk }: { workspaceId: string; 
               : unsure && first?.signals !== true ? <EmptyState title={t(first?.signals === false ? 'conversations.unsure.off' : 'conversations.unsure.unknown')}
                 description={t(first?.signals === false ? 'conversations.unsure.offText' : 'conversations.unsure.unknownText')} />
               : unsure && inUse === 1 && filters.chip === 'all' ? <EmptyState title={t('conversations.unsure.empty')} description={t('conversations.unsure.emptyText')} />
-              : <EmptyState title={t('conversations.empty')} description={filtered ? t('conversations.emptyFiltered') : selfRun ? t('conversations.container.text') : t('conversations.emptyText')}>
+              : <EmptyState title={t(filtered ? 'conversations.emptyFiltered' : 'conversations.empty')} description={filtered ? undefined : selfRun ? t('conversations.container.text') : t('conversations.emptyText')}>
                 {filtered ? <Button onClick={clear}>{t('conversations.clear')}</Button>
                   // one way to make the first one: try the agent (its try-outs are listed here as Test)
                   : !selfRun && <Link className="ui-button ui-button--secondary" to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/try`}>{t('conversations.emptyTry')}</Link>}</EmptyState>)

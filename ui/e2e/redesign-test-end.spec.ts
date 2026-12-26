@@ -36,7 +36,7 @@ for (const language of LANGUAGES) test(`the line of a running self-test goes whe
   state.transcript = { ...transcript, messages: [...transcript.messages, result('ev-1'), result('ev-2')] };
   await page.reload();
   await expect(page.locator('.studio-record')).toHaveCount(2, { timeout: 15_000 });
-  await expect(strip(page)).toContainText(language === 'fa' ? 'بررسی' : 'checking the answers');   // the read is still the one from before the end
+  await expect(strip(page)).toContainText(language === 'fa' ? 'بررسی' : 'every answer is checked');   // the read is still the one from before the end
   await expect(page.locator('.selftest-progress')).toHaveCount(0);
   await shot(page, `test-result-line-${language}`);
 });
@@ -420,7 +420,7 @@ async function ended(page: Page, notGraded: string[], couldNotRun: string[], mor
   const report = testReport('ev-1', passed) as Record<string, any>;
   const totals = { ...report.report.totals, failed: 0, indeterminate: notGraded.length, invalid: couldNotRun.length };
   report.report = { ...report.report, totals, current: { ...report.report.current, totals },
-    failures: notGraded.map((why, n) => ({ id: `n${n}`, name: `Question n${n}`, result: 'indeterminate', source: 'client', tile: 'x', why: [why], before: null })),
+    failures: notGraded.map((why, n) => ({ id: `n${n}`, name: `Question n${n}`, result: 'indeterminate', source: 'client', tile: 'x', difficulty: 'normal', incomplete: false, mode: 'judge', before: 'none', why: [why], expected_kind: 'criteria', expected: [], answer: null })),
     untested: couldNotRun.map((why, n) => ({ id: `u${n}`, name: `Question u${n}`, why, passed_before: false })) };
   state.review = { ...state.review, test: { state: 'issues', passed, of: 20, failed: 0, untested: couldNotRun.length, stop_reason: more.incomplete_reason ?? null }, gates };
   await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: report }));
@@ -460,4 +460,21 @@ test('questions without a grade in a test that ran to its end: a new test may gr
 test('a test that stopped early still says that it could not finish', async ({ page }) => {
   const card = await ended(page, ['scheduled case has no result', 'scheduled case has no result'], [], { incomplete: 2, incomplete_reason: 'cap_reached' });
   await expect(card).toContainText(unfinished);
+});
+
+// "You can go live whatever it found" stood under the test of a version that was live.
+test('the report of a live version says that it stays live, never that one can go live', async ({ page }) => {
+  const state = await journeyHost(page, 'live');
+  const gates = gatesOf('ev-1', 18);
+  state.review = { ...state.review, test: { state: 'issues', passed: 18, of: 20, failed: 2 }, gates };
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: testReport('ev-1', 18) }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${agent}/design?sheet=tests`);
+  const card = page.getByRole('region', { name: 'Test report', exact: true });
+  await expect(card).toContainText('this version stays live whatever it found', { timeout: 15_000 });
+  await expect(card).not.toContainText('you can go live');
+  state.review = { ...state.review, test: { state: 'issues', passed: 18, of: 20, failed: 0 }, gates: { ...gates, failed: 0, incomplete: 2, incomplete_reason: 'cap_reached' } };
+  await page.reload();
+  await expect(card).toContainText('The test could not finish', { timeout: 15_000 });
+  await expect(card).not.toContainText('you can go live');
 });

@@ -14,11 +14,14 @@ const PHASES = {
     // none checked yet: no count of nought, the bare sentence
     [0, true, /checking the answers(?!:)/, 'Testing your agent: every question was asked. The answers are being checked now.'],
     [4, true, /checking the answers: 4 of 10 checked/, 'Testing your agent: every question was asked. Checking the answers: 4 of 10 checked.'],
+    // all checked, the result not written yet: a step on, never back to the bare sentence
+    [10, true, /every answer is checked, putting the result together/, 'Testing your agent: every answer is checked. The result is being put together.'],
   ],
   fa: [
     [0, false, /در حال پرسیدن پرسش‌ها/, 'در حال آزمایش دستیار شما: پرسش‌ها پرسیده می‌شوند.'],
     [0, true, /در حال بررسی پاسخ‌ها(?!:)/, 'در حال آزمایش دستیار شما: همهٔ پرسش‌ها پرسیده شدند. اکنون پاسخ‌ها بررسی می‌شوند.'],
     [4, true, /بررسی پاسخ‌ها: [4۴] از (10|۱۰) بررسی شد/, /همهٔ پرسش‌ها پرسیده شدند\. بررسی پاسخ‌ها: [4۴] از (10|۱۰) بررسی شد\./],
+    [10, true, /همهٔ پاسخ‌ها بررسی شد، نتیجه در حال آماده شدن است/, 'در حال آزمایش دستیار شما: همهٔ پاسخ‌ها بررسی شدند. اکنون نتیجه آماده می‌شود.'],
   ],
 } as const;
 

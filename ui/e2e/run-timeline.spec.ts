@@ -699,3 +699,23 @@ for (const [language, zero, running, done] of [['en', /\b0s\b/, 'In progress', '
     } finally { await events.close(); }
   });
 }
+
+// Two tabs that followed the same turn said "11 s" and "8.5 s": each had counted what it saw. The events carry the host's own stamps.
+test('a finished turn says its own time from the host\'s stamps, whenever the page joined, without the time it waited for the person', async ({ page }) => {
+  const state = await host(page);
+  const events = await stream(page, origin);
+  try {
+    await page.goto(`/workspaces/${workspace}/try?run=native-run`);
+    await events.connected(1);
+    const from = Date.now() - 60_000, at = (seconds: number) => new Date(from + seconds * 1000).toISOString();
+    events.emit('run.claimed', {}, 1, at(0));
+    events.start('t1', 'web_extract', 'https://bakery.example');
+    events.done('t1', 'web_extract', 3);
+    events.emit('approval.requested', {}, 2, at(5));
+    events.emit('approval.decided', {}, 3, at(25));
+    await expect(row(page, 'Read your website')).toBeVisible();
+    state.status = 'completed'; state.output = 'Your agent is ready.';
+    events.emit('run.completed', {}, 4, at(31));
+    await expect(trace(page)).toHaveText(/^How it answered · 1 step · 11 s$/);
+  } finally { await events.close(); }
+});

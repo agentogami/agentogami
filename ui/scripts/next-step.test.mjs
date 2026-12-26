@@ -214,7 +214,7 @@ test('a self-test the platform is about to start is said to be starting, never "
   assert.deepEqual(facts({ due: false }), ['strip.fact.builtN', 'strip.fact.notTested'], 'no test was promised, or it could not start');
   assert.deepEqual(facts({ state: 'passed', passed: 3, of: 3, due: true }), ['strip.fact.builtN', 'strip.fact.tests'], 'a finished test keeps its result');
   assert.deepEqual(facts({ state: 'running', done: 20, total: 21 }), ['strip.fact.builtN', 'strip.fact.testing']);
-  assert.deepEqual(facts({ state: 'running', done: 21, total: 21 }), ['strip.fact.builtN', 'strip.fact.testChecking']);
+  assert.deepEqual(facts({ state: 'running', done: 21, total: 21 }), ['strip.fact.builtN', 'strip.fact.testResult']);
   assert.deepEqual(facts({ state: 'running', done: 10, total: 14, checking: true }), ['strip.fact.builtN', 'strip.fact.testCheckingCount'], 'every question was asked, four answers wait: named with its count');
 });
 
@@ -532,7 +532,8 @@ test('a running self-test says what its numbers count in each phase', () => {
   // none checked yet: "0 of 10 checked" stood for some seconds and read as if nothing moved, so the count is said from the first one on
   assert.deepEqual(words({ done: 0, total: 10, checking: true }), { key: 'strip.fact.testChecking' });
   for (const done of [1, 4, 9]) assert.deepEqual(words({ done, total: 10, checking: true }), { key: 'strip.fact.testCheckingCount', vars: { done, total: 10 } });
-  assert.deepEqual(words({ done: 10, total: 10, checking: true }), { key: 'strip.fact.testChecking' });
+  // all checked: a step on from "9 of 10 checked", never back to the sentence of none checked
+  assert.deepEqual(words({ done: 10, total: 10, checking: true }), { key: 'strip.fact.testResult' });
 });
 
 // Walk of 2026-12-25: on a live agent the header said nothing of a self-test for its whole run.
@@ -545,4 +546,44 @@ test('a live agent says the self-test that runs on it, and nothing else of its l
   assert.deepEqual([testing.row, testing.state, testing.happening, testing.action], [quiet.row, quiet.state, quiet.happening, quiet.action]);
   assert.deepEqual(step({ ...test0, state: 'running' }).exists.map(item => item.key), ['strip.fact.liveN', 'strip.fact.testingBare']);
   assert.deepEqual(step({ ...test0, state: 'running', done: 0, total: 10 }).exists.map(item => item.key), ['strip.fact.liveN', 'strip.fact.testAsking']);
+});
+
+// Under a question that did not pass stood the engine's own words: "rule case: passed 3 of 3 runs …", "…; failed." and "555-0177..".
+test('how often a question was asked and what decided it is said in sentences', async () => {
+  const { caseLineWords } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  for (const [line, key, vars] of [
+    ['rule case: passed 1 of 2 runs; it passes only when all 3 pass', 'quality.whyLine.everyRun', { passed: '1', n: '2', of: '3' }],
+    ["rule case: passed 3 of 3 runs on its own criteria; the platform's fact check missed 2 of 3, a majority", 'quality.whyLine.factsMajority', { of: '3', missed: '2' }],
+    ["rule case: passed 3 of 3 runs on its own criteria; the platform's fact check missed 1 of 3, outvoted", 'quality.whyLine.factsOutvoted', { of: '3', missed: '1' }],
+    ['rule case: passed 3 of 3 runs', 'quality.trials', { passed: '3', of: '3' }],
+    ['confirmed: 0 of 2 trials passed', 'quality.trials', { passed: '0', of: '2' }],
+    ["confirmed: 2 of 3 trials passed; the client's request failed in 1 of 3", 'quality.whyLine.triesRequest', { passed: '2', of: '3', missed: '1' }],
+    ['not confirmed: self-test budget', 'quality.whyLine.firstResult', {}],
+    ['safety: a failure in any trial fails (1 of 2 trials passed)', 'quality.whyLine.safetyTries', { passed: '1', of: '2' }],
+    ["the client's request: the fact check missed in 2 of 3 trials", 'quality.whyLine.factsObjected', { missed: '2', of: '3' }],
+    ['3 passages omitted, grounding limited', 'quality.whyLine.shortened', {}],
+  ]) assert.deepEqual(caseLineWords(line), { key, vars }, line);
+  assert.equal(caseLineWords('The answer names another shop.'), null);
+});
+
+test("the checker's sentence loses the verdict word at its end and a second full stop, and nothing else", async () => {
+  const { checkerSentence } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  for (const [said, read] of [
+    ['It gives the number "555-0177"; passed.', 'It gives the number "555-0177"'],
+    ['It names no price; failed.', 'It names no price.'],
+    ['It names no price. Verdict: failed', 'It names no price.'],
+    ['It names no price, so the result is cannot_tell.', 'It names no price.'],
+    ['Call us on 555-0177..', 'Call us on 555-0177.'],
+    ['The payment failed.', 'The payment failed.'],
+    ['It says the check was not-passed.', 'It says the check was not-passed.'],
+    ['It stops in the middle...', 'It stops in the middle...'],
+    ['failed', 'failed'],
+  ]) assert.equal(checkerSentence(said), read);
+});
+
+test('the reasons of a question that did not pass are the points it missed; what it met is apart', async () => {
+  const { missedLines } = await import(pathToFileURL(resolve(directory, 'testWords.mjs')).href);
+  const met = 'passed: "It answers in English."', missed = 'failed: "It names no price."', tries = 'confirmed: 0 of 2 trials passed';
+  assert.deepEqual(missedLines([met, missed, tries]), { missed: [missed, tries], met: [met] });
+  assert.deepEqual(missedLines([met, tries]), { missed: [met, tries], met: [] }, 'no missed point: every line stays');
 });

@@ -236,8 +236,8 @@ test('the notice of a finished self-test stays while the page reads the conversa
 
 // A rebuilt agent: the page read its Tests page before the build, and that read still says nothing is due. The review card, which the page reads
 // again after a build, says the test is due: the line of its start came only when the test was over.
-for (const [lang, line, checking] of [['en', 'The self-test has started. It is part of the build you approved.', 'Testing your agent: every question was asked. The answers are being checked now.'],
-  ['fa', 'خودآزمایی آغاز شد. این بخشی از ساختی است که تأیید کردید.', 'در حال آزمایش دستیار شما: همهٔ پرسش‌ها پرسیده شدند. اکنون پاسخ‌ها بررسی می‌شوند.']] as const) {
+for (const [lang, line, checking] of [['en', 'The self-test has started. It is part of the build you approved.', 'Testing your agent: every answer is checked. The result is being put together.'],
+  ['fa', 'خودآزمایی آغاز شد. این بخشی از ساختی است که تأیید کردید.', 'در حال آزمایش دستیار شما: همهٔ پاسخ‌ها بررسی شدند. اکنون نتیجه آماده می‌شود.']] as const) {
   test(`a rebuilt agent: the open page says the self-test has started while it runs (${lang})`, async ({ page }) => {
     await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
     const host = new Host(); await host.serve(page);

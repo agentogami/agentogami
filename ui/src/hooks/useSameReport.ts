@@ -1,7 +1,21 @@
 import { useEffect } from 'react';
-import { useIsFetching, useQueryClient, type Query } from '@tanstack/react-query';
+import { useIsFetching, useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
 import { readAgain } from '../api/readAgain';
 import { useApiAuthRevision } from './useApiAuthRevision';
+
+/** The read of the report after a self-test ended, by that test: the header, the review card and every part of the page that shows the
+ * result learn of the end one after another, and share this one read. */
+const afterEnd = new WeakMap<Query, { evaluation: string; read: Promise<void> }>();
+
+export function readReportAfter(cache: QueryClient, queryKey: readonly unknown[], evaluation: string | null): Promise<void> {
+  const query = cache.getQueryCache().find({ queryKey });
+  if (!query || evaluation === null) return readAgain(cache, queryKey);
+  const asked = afterEnd.get(query);
+  if (asked?.evaluation === evaluation) return asked.read;
+  const read = readAgain(cache, queryKey);
+  afterEnd.set(query, { evaluation, read });
+  return read;
+}
 
 /** The two reads that were asked again because they named two reports, by the pair they named: once each, whoever noticed. */
 const asked = new WeakMap<Query, string>();
