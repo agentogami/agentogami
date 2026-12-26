@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -43,9 +44,10 @@ def test_t0531_native_browser_explicit_work_retains_request_and_model_count(api_
             if namespace == 'agent':
                 await bind_internal_agent(api, workspace)
                 default = await api.client.get(path, headers=ALICE)
-                assert default.status_code == 200 and default.json()['selected_mode'] == 'chat', default.text
-            else:
-                assert (await api.client.put(path, headers=ALICE, json={'selected_mode': 'chat'})).status_code == 200
+                # a built agent's try-out starts in Work, the mode its live chats run in
+                assert default.status_code == 200 and default.json()['selected_mode'] == 'work', default.text
+            # the journey is the step from Chat to Work, so it starts in Chat
+            assert (await api.client.put(path, headers=ALICE, json={'selected_mode': 'chat'})).status_code == 200
             app = create_app(api.kernel, await authenticator_for(api.kernel))
             with socket.socket() as listener:
                 listener.bind(('127.0.0.1', 0))
@@ -78,7 +80,11 @@ def test_t0531_native_browser_explicit_work_retains_request_and_model_count(api_
                     assert len(runs) == len(model.requests) == 2
                     assert {row['mode'] for row in runs} == {'chat', 'work'}
                     assert {row['input'] for row in runs} == {'Keep this exact request.\nPrepare the report.'}
-                    assert {row['session_id'] for row in runs} == {f'{namespace}:{workspace}'}
+                    # one conversation: the designer's is the workspace's, a try-out names its own ("Reset chat" starts another)
+                    sessions = {row['session_id'] for row in runs}
+                    assert len(sessions) == 1
+                    own = f'{namespace}:{workspace}' + (':[0-9a-f]{32}' if namespace == 'agent' else '')
+                    assert re.fullmatch(own, sessions.pop())
                     assert {row['status'] for row in runs} == {'completed'}
                     observations = json.loads(next((LANE / f'build/item0531-fix-native/{namespace}').rglob('observations.json')).read_text())
                     assert observations['ids'][1] == observations['ids'][2]
