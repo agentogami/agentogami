@@ -422,7 +422,7 @@ function NativeTurn({ workspaceId, runId, onRequestChanges, runParameter, onResu
     {/* Live, the steps stream in above the answer; once the turn is over they become "How it answered" under it (traceSlot). */}
     {/* A completed answer that used no tools still gets its trace when the page saw it end ("used no tools", its time, its sources). */}
     {!idle && !kept && (!outcome.terminal || view.tools.length > 0 || (data.status === 'completed' && view.noTools)) && <RunActivity tools={view.tools} status={data.status}
-      connected={view.connection !== 'lost'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs}
+      connected={view.connection !== 'lost'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs} tookMs={view.tookMs}
       traceSlot={traceSlot} sourceCount={cited?.length} noTools={view.noTools} onTrace={onTrace} />}
     {(outcome.terminal || !['admitted', 'running', 'waiting_approval'].includes(data.status))
       && <p role="status"><span>{statusWords(t, data.status, data.limit_reason, outcome.text)}</span> {outcome.saved && <SavedBadge status={data.status} />}</p>}

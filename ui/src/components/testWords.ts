@@ -97,6 +97,42 @@ const GAP_LINE = /^the platform could not run this case: the test world cannot a
 /** capabilities/quality/trials.py: a question asked several times whose test ended before every run. */
 const NOT_CONFIRMED_LINE = /^not confirmed: .+ \(rule case: (\d+) of (\d+) runs ran, all must pass\)$/s;
 
+/** capabilities/quality/trials.py: how often a question was asked and what decided it. */
+const EVERY_RUN_LINE = /^rule case: passed (\d+) of (\d+) runs; it passes only when all (\d+) pass$/;
+const EVERY_RUN_FACTS_LINE = /^rule case: passed \d+ of (\d+) runs on its own criteria; the platform's fact check missed (\d+) of \d+, (a majority|outvoted)$/;
+const TRIES_LINE = /^(?:confirmed: (\d+) of (\d+) trials passed|rule case: passed (\d+) of (\d+) runs)(?:; the client's request failed in (\d+) of \d+)?$/;
+const FIRST_RESULT_LINE = /^not confirmed: .+$/s;
+const SAFETY_TRIES_LINE = /^safety: a failure in any trial fails \((\d+) of (\d+) trials passed\)$/;
+const FACTS_LINE = /^the client's request: the fact check missed in (\d+) of (\d+) trials$/;
+const CUT_LINE = /^\d+ .+, grounding limited$/;
+
+function triesWords(line: string): { key: string; vars: Record<string, string> } | null {
+  const every = EVERY_RUN_LINE.exec(line);
+  if (every) return { key: 'quality.whyLine.everyRun', vars: { passed: every[1], n: every[2], of: every[3] } };
+  const facts = EVERY_RUN_FACTS_LINE.exec(line);
+  if (facts) return { key: facts[3] === 'outvoted' ? 'quality.whyLine.factsOutvoted' : 'quality.whyLine.factsMajority', vars: { of: facts[1], missed: facts[2] } };
+  const tries = TRIES_LINE.exec(line);
+  if (tries) {
+    const vars = { passed: tries[1] ?? tries[3], of: tries[2] ?? tries[4] };
+    return tries[5] ? { key: 'quality.whyLine.triesRequest', vars: { ...vars, missed: tries[5] } } : { key: 'quality.trials', vars };
+  }
+  const safety = SAFETY_TRIES_LINE.exec(line);
+  if (safety) return { key: 'quality.whyLine.safetyTries', vars: { passed: safety[1], of: safety[2] } };
+  const objected = FACTS_LINE.exec(line);
+  if (objected) return { key: 'quality.whyLine.factsObjected', vars: { missed: objected[1], of: objected[2] } };
+  if (FIRST_RESULT_LINE.test(line)) return { key: 'quality.whyLine.firstResult', vars: {} };
+  return CUT_LINE.test(line) ? { key: 'quality.whyLine.shortened', vars: {} } : null;
+}
+
+/** The checker's sentence as a person reads it. It is told to end each reason on its verdict, so many end in "; passed." or "; failed.":
+ * the page says the verdict itself. And a quoted sentence with its own full stop is not given a second one. */
+export function checkerSentence(text: string): string {
+  const said = text.trim().replace(/(?:\s*[;.]\s*(?:(?:so|thus|hence|therefore),?\s+)?|\s+[–—-]\s+|,\s*(?:so|thus|hence|therefore),?\s+)(?:(?:the\s+)?(?:verdict|result)(?:\s+is|:)?\s+)?(?:passed|failed|cannot[_ ]tell|unverified)\s*[.!]?$/i, '')
+    .replace(/([^.])\.\.$/, '$1.');
+  if (said === '') return text.trim();
+  return /[\p{L}\p{N})%]$/u.test(said) && said !== text.trim() ? `${said}.` : said;
+}
+
 /** The plain sentence of one stored reason line of a case, or null when the line is not one of the engine's internal words. */
 export function caseLineWords(line: string): { key: string; vars: Record<string, string> } | null {
   const waits = WAITS_FOR_YOU_LINE.exec(line.trim());
@@ -120,7 +156,15 @@ export function caseLineWords(line: string): { key: string; vars: Record<string,
   if (gap) return { key: /; code \w+$/.test(gap[2]) ? 'quality.whyLine.databaseClosed' : 'quality.whyLine.noTestData', vars: { what: `\u2068${gap[1]}\u2069` } };
   const cut = NOT_CONFIRMED_LINE.exec(line.trim());
   if (cut) return { key: 'quality.whyLine.notConfirmed', vars: { n: cut[1], of: cut[2] } };
-  return CASE_LINES[line.trim()] ? { key: CASE_LINES[line.trim()], vars: {} } : null;
+  return CASE_LINES[line.trim()] ? { key: CASE_LINES[line.trim()], vars: {} } : triesWords(line.trim());
+}
+
+/** The reason lines of a question that did not pass: the points the answer missed and what else happened stay, and the points it met are
+ * apart (`met`), so the list says why it did not pass. When no line is a missed point (another try decided it), every line stays. */
+export function missedLines(lines: readonly string[]): { missed: readonly string[]; met: string[] } {
+  const verdict = (line: string) => /^(passed|failed|cannot_tell|unverified): "/.exec(line.trim())?.[1];
+  return lines.some(line => { const found = verdict(line); return found !== undefined && found !== 'passed'; })
+    ? { missed: lines.filter(line => verdict(line) !== 'passed'), met: lines.filter(line => verdict(line) === 'passed') } : { missed: lines, met: [] };
 }
 
 /** Why a question whose answer the checker did read has no grade: one plain sentence, then what else happened, and the lines left for the

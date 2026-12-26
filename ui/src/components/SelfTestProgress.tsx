@@ -29,7 +29,7 @@ export function SelfTestProgress({ workspaceId, finished = [] }: { workspaceId: 
     <p className="run-activity-now"><span className="run-now-mark" aria-hidden="true" />
       {/* what the numbers count in each phase, as the header's line says it (nextStep.ts `testingWords`): `done` is the questions that
           have their result, `checking` that every question was asked */}
-      <span>{run.done >= run.total || (run.checking && run.done === 0) ? t('selftest.checking') : run.checking ? t('selftest.checkingCount', { done: run.done, total: run.total })
+      <span>{run.done >= run.total ? t('selftest.result') : run.checking && run.done === 0 ? t('selftest.checking') : run.checking ? t('selftest.checkingCount', { done: run.done, total: run.total })
         : run.done === 0 ? t('selftest.asking') : t('selftest.running', { done: run.done, total: run.total })}</span></p>
     <progress className="selftest-bar" aria-label={t('selftest.runningName')} value={run.done} max={run.total} />
   </div>;

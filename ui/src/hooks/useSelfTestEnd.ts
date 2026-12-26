@@ -4,6 +4,7 @@ import { readAutopilot, readReview, testOf } from '../api/designerFlowClient';
 import { readAgain } from '../api/readAgain';
 import { useQualityView } from '../components/SelfTestState';
 import { useApiAuthRevision } from './useApiAuthRevision';
+import { readReportAfter } from './useSameReport';
 
 const EVERY_MS = 5000;   // the same pace as the live count (SelfTestProgress)
 /** The host will start a turn of the Brain by itself: the autopilot's wake, or the report of a finished self-test. */
@@ -30,10 +31,10 @@ export function useSelfTestEnd(workspaceId: string) {
   const evaluation = quality.data?.report?.evaluation_id ?? null;
   const wake = useSelfTestWake(workspaceId, evaluation, evaluation !== null);
   const running = Boolean(review.data?.self_test);
-  const wasRunning = useRef(false);
+  const wasRunning = useRef<{ evaluation: string | null } | null>(null);
+  if (running) wasRunning.current = { evaluation: review.data?.self_test?.evaluation_id ?? null };
   useEffect(() => {
-    if (running) wasRunning.current = true;
-    else if (wasRunning.current) { wasRunning.current = false; void readAgain(cache, ['quality', revision, workspaceId]); }   // the count ended: read the report now
+    if (!running && wasRunning.current) { const { evaluation: ended } = wasRunning.current; wasRunning.current = null; void readReportAfter(cache, ['quality', revision, workspaceId], ended); }   // the count ended: read the report now
   }, [running]);   // eslint-disable-line react-hooks/exhaustive-deps
   const before = useRef<string | null | undefined>(undefined);   // the report the page had: undefined until its first read
   const waiting = useRef(false);

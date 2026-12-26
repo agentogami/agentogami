@@ -49,7 +49,8 @@ test('an invited person designs, builds, self-tests, tries and puts their own ag
   await page.goto(`/workspaces/${workspace}/agent/design`);
   // Studio redesign slice 3: Go live is a card in the conversation
   const card = page.getByRole('region', { name: 'Go live', exact: true });
-  await expect(page.getByText('The self-test has finished: 3 of 3 passed.', { exact: false })).toBeVisible({ timeout: 90_000 });
+  // the result where it stays: the notice of a finished test goes once the Brain has reported on it
+  await expect(page.getByRole('region', { name: 'Test report', exact: true })).toContainText('4 of 4 test questions passed', { timeout: 90_000 });
   await shot('04-self-test-passed');
   // the review needs no second approval once the build card was approved; Go live is the person's one other click.
   await expect(card.getByRole('button', { name: 'Go live', exact: true })).toBeEnabled({ timeout: 20_000 });

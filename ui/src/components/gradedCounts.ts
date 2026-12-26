@@ -15,6 +15,11 @@ export function gradedCounts(passed: number, of: number, failed: number | null |
   return { passed, graded: passed + failed, failed, notGraded };
 }
 
+/** Whether a finished test ended before it had asked or judged every question. A question that ran and got no verdict, or that the test data
+ * holds nothing for, is no such stop: the test did all it could. */
+export const testStopped = (gates: { incomplete?: number; incomplete_reason?: string | null } | null | undefined, test: { stopped?: boolean }): boolean =>
+  Boolean(gates?.incomplete_reason) || (gates?.incomplete ?? 0) > 0 || test.stopped === true;
+
 type Say = (key: MessageKey, vars?: Record<string, string | number>) => string;
 type Num = (value: number) => string;
 
@@ -34,10 +39,10 @@ export function gradedLine(say: Say, num: Num, totals: { passed: number; of: num
 }
 
 /** The review and Go live cards' sentence of a finished test, by its counts: with every case graded, the sentence as before; with
- * cases not graded and no answer that failed, that the test could not finish (there is nothing to fix yet: run the rest); with both,
+ * cases a stop left not graded and no answer that failed, that the test could not finish (there is nothing to fix yet: run the rest); with both,
  * the graded count and the rest said plainly. `state`: the card's `issues` (some gate missed) or `passed`. */
 export function builtTestLine(say: Say, num: Num, state: 'issues' | 'passed', test: { passed: number; of: number; failed: number | null | undefined;
-  untested: number; ungraded?: Ungraded | null }): string {
+  untested: number; ungraded?: Ungraded | null; stopped: boolean }): string {
   const { passed, of, failed, untested } = test;
   // a test that graded nothing says why, in the one wording every place uses (testWords.ts)
   const why = ungradedOf({ passed, of, failed, untested, ungraded: test.ungraded });
@@ -45,8 +50,8 @@ export function builtTestLine(say: Say, num: Num, state: 'issues' | 'passed', te
   const counts = gradedCounts(passed, of, failed, untested);
   const rest = restLine(say, num, counts.notGraded, untested);
   if (rest === '') return say(state === 'issues' ? 'review.built.issues' : 'review.built.passed', { passed: num(passed), of: num(of) });
-  // a question the test could not run is no unfinished test: running it again meets the same
-  if (state === 'issues' && counts.failed === 0 && untested === 0) return say('review.built.notFinished', { n: num(counts.notGraded), of: num(of) });
+  // only a test that stopped early could not finish; a question it could not run or grade is said by its own reason
+  if (state === 'issues' && counts.failed === 0 && untested === 0 && test.stopped) return say('review.built.notFinished', { n: num(counts.notGraded), of: num(of) });
   return say(state === 'issues' && counts.failed > 0 ? 'review.built.issuesGraded' : 'review.built.passedGraded', { passed: num(passed), graded: num(counts.graded), rest });
 }
 

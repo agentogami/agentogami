@@ -125,6 +125,35 @@ test('the Tests page asks for each thing once, also for the parts that open afte
   await stream.close();
 });
 
+// The page that knew an older report read it again as it opened, and once more right after, because the review already named the newer one.
+test('the Tests page opened by its tab after a test ended elsewhere reads the report once', async ({ page }) => {
+  test.setTimeout(90_000);
+  const state = await journeyHost(page, 'live');
+  let report = testReport('e1', 18);
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: report }));
+  const gates = { evaluation_id: 'e1', report_sha256: 'r'.repeat(64), phase: 'completed', gates: {}, failing: [], eligible: true, accepted_exceptions: [], passed: 18, of: 20 };
+  state.review = { ...state.review, test: { state: 'issues', passed: 18, of: 20, failed: 2 }, gates };
+  const seen = await count(page, 0.3);
+  const stream = await events(page, []);
+  await open(page);
+  await expect.poll(() => seen.of('quality')).toBe(1);
+  await page.waitForTimeout(2000);
+  await page.getByRole('link', { name: 'Use your agent', exact: true }).click();
+  await page.waitForTimeout(1000);
+  report = testReport('e2', 20);
+  state.review = { ...state.review, test: { state: 'passed', passed: 20, of: 20, failed: 0 }, gates: { ...gates, evaluation_id: 'e2', passed: 20 } };
+  await page.waitForTimeout(17_000);                  // what the page read when it opened is out of date by now
+  const tab = seen.now();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('link', { name: 'Advanced', exact: true }).click();
+  await page.locator('a[href$="/advanced/tests"]:visible').first().click();
+  await expect(page.getByRole('region', { name: 'Latest report card' })).toContainText('20 of 20', { timeout: 15_000 });
+  await page.waitForTimeout(4000);
+  table('tests page by its tab', seen.reads);
+  expect(seen.of('quality', tab)).toBe(1);
+  await stream.close();
+});
+
 test('the key cards of a conversation share one read of the saved keys; a save reads them again at once', async ({ page }) => {
   test.setTimeout(60_000);
   const state = await journeyHost(page, 'key');
@@ -234,4 +263,31 @@ test('the name, the status line and the conversation do not wait for the agents 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Returns helper', { timeout: 15_000 });
   await expect(page.getByText('I will look at your site and your return policy.')).toBeVisible();
   await expect(page.locator('.status-strip')).toContainText('live');
+});
+
+// The header, the review card and each part of the page that shows the result learn of the end of a test one after another, and each read the
+// report again: three reads within two seconds.
+test('the end of a self-test is followed by one read of the report', async ({ page }) => {
+  test.setTimeout(90_000);
+  const state = await journeyHost(page, 'testing');
+  const running = { ...state.review, gates: null, test: { state: 'running' }, self_test: { done: 19, total: 20, checking: true, evaluation_id: 'e2' } } as Record<string, any>;
+  state.review = running;
+  let report = testReport('e1', 18);
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: report }));
+  const seen = await count(page, 0.2);
+  const stream = await events(page, []);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/workspaces/${WS}/agent/design?sheet=tests`);
+  const card = page.getByRole('region', { name: 'Test report', exact: true });
+  await expect(card.locator('strong')).toHaveText('18', { timeout: 20_000 });
+  await page.waitForTimeout(3000);
+  const end = seen.now();
+  report = testReport('e2', 20);
+  state.review = { ...running, self_test: null, test: { state: 'passed', passed: 20, of: 20, failed: 0 },
+    gates: { evaluation_id: 'e2', report_sha256: 'r'.repeat(64), phase: 'completed', gates: {}, failing: [], eligible: true, accepted_exceptions: [], passed: 20, of: 20, failed: 0 } };
+  await expect(card.locator('strong')).toHaveText('20', { timeout: 20_000 });
+  await page.waitForTimeout(6000);
+  table('the end of a self-test', seen.reads.filter(read => read.at >= end));
+  expect(seen.of('quality', end)).toBe(1);
+  await stream.close();
 });
