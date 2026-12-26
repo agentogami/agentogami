@@ -300,8 +300,9 @@ for (const status of ['completed', 'running']) test(`the mode switch waits for t
   const work = modes.getByRole('button', { name: 'Work', exact: true });
   await expect(modes.getByRole('button', { name: 'Chat', exact: true })).toHaveAttribute('aria-pressed', 'true');
   try {
-    // Nothing is known of the turn yet: no switch, the reason is said, and nobody is asked to stop it.
+    // Nothing is known of the turn yet: no switch and nobody is asked to stop it. A short wait says nothing; one that lasts says why.
     await expect(work).toBeDisabled();
+    expect(await modes.getByRole('status').count()).toBe(0);
     await expect(modes.getByRole('status')).toHaveText("You can switch once the current run's status is known.");
     await work.click({ force: true });
     await expect(page.getByRole('button', { name: 'Stop and switch', exact: true })).toHaveCount(0);
@@ -319,6 +320,45 @@ for (const status of ['completed', 'running']) test(`the mode switch waits for t
       expect(modeWrites).toEqual([{ selected_mode: 'work' }]);
     }
   } finally { release!(); }
+});
+
+test('the mode switch waits without a line while the status of a turn just sent is read', async ({ page }) => {
+  await shell(page);
+  let release: (() => void) | undefined;
+  await page.route('**/api/workspaces/*/brain/runs/active', route => route.fulfill({ json: { ...result, status: 'completed' } }));
+  await page.route('**/api/sessions/*/runs', route => route.fulfill({ status: 202, json: { run_id: 'next' } }));
+  await page.route('**/api/workspaces/*/brain/runs/next', async route => {
+    await new Promise<void>(resolve => { release = resolve; });
+    await route.fulfill({ json: { ...result, run_id: 'next', status: 'completed' } });
+  });
+  await page.route('**/api/runs/*/events?*', route => route.abort());
+  await page.goto(`/workspaces/${workspace}/studio`);
+  const modes = page.getByRole('group', { name: 'Mode for the next run' });
+  const work = modes.getByRole('button', { name: 'Work', exact: true });
+  const line = modes.getByText("You can switch once the current run's status is known.", { exact: true });
+  await expect(work).toBeEnabled();
+  const box = page.getByRole('textbox', { name: 'Message Brain' });
+  await box.fill('A normal message'); await box.press('Enter');
+  await expect.poll(() => Boolean(release)).toBe(true);
+  await expect(work).toBeDisabled();
+  let drawn = await line.count();
+  release!();
+  await expect.poll(async () => { drawn += await line.count(); return work.isEnabled(); }).toBe(true);
+  expect(drawn).toBe(0);
+});
+
+for (const failed of ['turn', 'conversation']) test(`the mode switch says at once why it waits when the ${failed} cannot be read`, async ({ page }) => {
+  await shell(page);
+  const refused = { status: 503, json: { error: 'Not available.' } };
+  await page.route(failed === 'turn' ? '**/api/workspaces/*/brain/runs/active' : '**/api/workspaces/*/brain/transcript',
+    route => route.fulfill(refused));
+  await page.route('**/api/runs/*/events?*', route => route.abort());
+  await page.goto(`/workspaces/${workspace}/studio`);
+  const modes = page.getByRole('group', { name: 'Mode for the next run' });
+  await expect(page.getByText(failed === 'turn' ? 'Brain turn unavailable' : 'Design conversation unavailable', { exact: true })).toBeVisible();
+  // Sooner than the delay of a wait that is only slow.
+  await expect(modes.getByText("You can switch once the current run's status is known.", { exact: true })).toBeVisible({ timeout: 500 });
+  await expect(modes.getByRole('button', { name: 'Work', exact: true })).toBeDisabled();
 });
 
 test('T05.32 a mode-switch proposal is disposed when the canonical conversation changes', async ({ page }) => {
