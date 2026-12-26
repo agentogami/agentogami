@@ -280,6 +280,47 @@ for (const designer of [false, true]) test(`T05.32b ${designer ? 'designer stop 
   } finally { response?.destroy(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
 });
 
+for (const status of ['completed', 'running']) test(`the mode switch waits for the status of a turn that turns out to be ${status}`, async ({ page }) => {
+  await shell(page);
+  let selected = 'chat';
+  const modeWrites: unknown[] = [];
+  let release: (() => void) | undefined;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/workspaces/*/sessions/*/mode', route => {
+    if (route.request().method() === 'PUT') { modeWrites.push(route.request().postDataJSON()); selected = 'work'; }
+    return route.fulfill({ json: { session_id: `brain:${workspace}`, selected_mode: selected, updated_at: null } });
+  });
+  await page.route('**/api/workspaces/*/brain/runs/active', async route => {
+    await held;
+    await route.fulfill({ json: { ...result, status } });
+  });
+  await page.route('**/api/runs/*/events?*', route => route.abort());
+  await page.goto(`/workspaces/${workspace}/studio?run=active`);
+  const modes = page.getByRole('group', { name: 'Mode for the next run' });
+  const work = modes.getByRole('button', { name: 'Work', exact: true });
+  await expect(modes.getByRole('button', { name: 'Chat', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  try {
+    // Nothing is known of the turn yet: no switch, the reason is said, and nobody is asked to stop it.
+    await expect(work).toBeDisabled();
+    await expect(modes.getByRole('status')).toHaveText("You can switch once the current run's status is known.");
+    await work.click({ force: true });
+    await expect(page.getByRole('button', { name: 'Stop and switch', exact: true })).toHaveCount(0);
+    expect(modeWrites).toEqual([]);
+    release!();
+    await expect(work).toBeEnabled();
+    await expect(modes.getByRole('status')).toHaveCount(0);
+    await work.click();
+    if (status === 'running') {
+      await expect(page.getByRole('button', { name: 'Stop and switch', exact: true })).toBeVisible();
+      expect(modeWrites).toEqual([]);
+    } else {
+      await expect(work).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: 'Stop and switch', exact: true })).toHaveCount(0);
+      expect(modeWrites).toEqual([{ selected_mode: 'work' }]);
+    }
+  } finally { release!(); }
+});
+
 test('T05.32 a mode-switch proposal is disposed when the canonical conversation changes', async ({ page }) => {
   await shell(page);
   let session = `brain:${workspace}`;

@@ -282,6 +282,7 @@
   "mode.retrySwitch": "Reintentar el cambio",
   "mode.loading": "Cargando el modo…",
   "mode.saving": "Guardando el modo…",
+  "mode.runUnread": "Podrás cambiar de modo cuando se conozca el estado de la ejecución actual.",
   "mode.tryAgain": "Intentar de nuevo",
   "attach.button": "Adjuntar archivos",
   "attach.hint": "Hasta {n} archivos · 25 MiB cada uno",
