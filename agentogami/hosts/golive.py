@@ -166,9 +166,9 @@ class LiveView(_View):
     # applies at the next Refresh (nothing redeploys by itself). False when not live or when they are the same.
     model_change_pending: bool = False
     # Issue #80 gap 3: refreshing what a live agent knows is a Start of the build that is already live (`POST .../live/start`). The deployer
-    # starts the new containers in the SAME Compose project, which replaces the running ones (the link answers 503 for about 20 s; it does
-    # not keep the old version serving meanwhile), loads the knowledge, and on a failure brings the previous version back up and reloads
-    # its knowledge (`golive_deployer._revert`). `can_refresh`: live on the committed build, so the click is valid now. `refresh`: one in
+    # starts the new app beside the running one, which keeps answering until the new one is checked (golive_switch.py; where the server has
+    # no memory for two, the new one replaces it and the link answers 503 meanwhile), loads the knowledge, and on a failure keeps or brings
+    # back the previous version and reloads its knowledge (`golive_deployer._revert`). `can_refresh`: live on the committed build, so the click is valid now. `refresh`: one in
     # flight that the person asked for with the Refresh click (`StartBody.refresh`; a restart for another reason is never one) (`running`); one that failed and the previous version is serving again with its own knowledge (`reverted`); or one that failed
     # and the previous version is back but its knowledge could not be reloaded, so the index may hold some refreshed and some earlier
     # documents (`mixed`). None otherwise: a first Go live, a newer build, a plain failure, a failure that left nothing serving, or a

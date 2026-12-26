@@ -20,11 +20,25 @@ from agentogami.hosts.inspect_run import InspectError
 from agentogami.hosts.refusals import REFUSED, refusal_for
 from agentogami.hosts.settings import ENV_VAR, HostSettings
 from agentogami.kernel.state.event_loop import run_async
-from agentogami.kernel.state.migrate import MigrationRefused, upgrade
+from agentogami.kernel.state.migrate import MigrationRefused, pending_kinds, upgrade
 
 
 def migrate(*, env: str = "dev", environ: Mapping[str, str] | None = None, contract: bool = False) -> str:
     """Upgrade the host's database and return its actual revision; never open_kernel."""
+    async def apply(engine) -> str:
+        await upgrade(engine, contract=contract)
+        async with engine.connect() as connection:
+            return await connection.run_sync(lambda conn: MigrationContext.configure(conn).get_current_revision())
+
+    return _on_database(apply, env, environ)
+
+
+def plan(*, env: str = "dev", environ: Mapping[str, str] | None = None) -> list[str | None]:
+    """The kinds of the migrations that wait for the host's database (`expand`: earlier code runs on it), oldest first; changes nothing."""
+    return _on_database(pending_kinds, env, environ)
+
+
+def _on_database(work, env: str, environ: Mapping[str, str] | None):
     environ = dict(os.environ if environ is None else environ)
     environ[ENV_VAR] = env
     settings = None
@@ -33,14 +47,12 @@ def migrate(*, env: str = "dev", environ: Mapping[str, str] | None = None, contr
         client = load_client(settings.client_root, settings.env)
         check_environment(client)
 
-        async def apply() -> str:
+        async def on_engine():
             async with bootstrap(settings, secrets=EnvSecretResolver(environ),
                                  database_ref=client.deploy.state.postgres_dsn) as host:
-                await upgrade(host.engine, contract=contract)
-                async with host.engine.connect() as connection:
-                    return await connection.run_sync(lambda conn: MigrationContext.configure(conn).get_current_revision())
+                return await work(host.engine)
 
-        return run_async(apply())
+        return run_async(on_engine())
     except MigrationRefused as error:
         raise InspectError(str(error)) from None
     except REFUSED as error:

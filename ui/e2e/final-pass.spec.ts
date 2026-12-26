@@ -165,13 +165,13 @@ const RETURNS = [
     after: liveNow({ status: 'stopped', version: second, current: false, can_stop: false, can_start: false }),
     explain: 'Your agent is stopped, and returning does not start it.', says: 'Your agent stays stopped until you put this version live.', chip: 'Version 1 · built, your agent is stopped' },
   { state: 'a live agent, to a version that was live before', before: liveNow({ version: second }), after: live({ status: 'starting', version: first, still_serving: second, can_stop: true }),
-    explain: 'If version 1 has been live before, the server puts it live again in place of the live version, and the chat may not answer for about 20 seconds while it switches. If not, the live version keeps answering until you put version 1 live.',
+    explain: 'If version 1 has been live before, the server puts it live again, and the live version keeps answering until version 1 is ready. If the server does not have room for both at once, the chat may not answer for up to a minute while it switches. If version 1 has not been live before, the live version keeps answering until you put it live.',
     says: 'The server is putting it live now.', chip: 'Version 1 · built, not live yet' },
   { state: 'a live agent, to a version that was never live', before: liveNow({ version: second }), after: liveNow({ version: second, current: false }),
-    explain: 'If version 1 has been live before, the server puts it live again in place of the live version, and the chat may not answer for about 20 seconds while it switches. If not, the live version keeps answering until you put version 1 live.',
+    explain: 'If version 1 has been live before, the server puts it live again, and the live version keeps answering until version 1 is ready. If the server does not have room for both at once, the chat may not answer for up to a minute while it switches. If version 1 has not been live before, the live version keeps answering until you put it live.',
     says: 'It is not live yet. The version that was live keeps answering until you put this one live.', chip: 'Version 1 · built, not live yet' },
   { state: 'a live agent whose server was quick', before: liveNow({ version: second }), after: liveNow({ version: first }),
-    explain: 'If version 1 has been live before, the server puts it live again in place of the live version, and the chat may not answer for about 20 seconds while it switches. If not, the live version keeps answering until you put version 1 live.',
+    explain: 'If version 1 has been live before, the server puts it live again, and the live version keeps answering until version 1 is ready. If the server does not have room for both at once, the chat may not answer for up to a minute while it switches. If version 1 has not been live before, the live version keeps answering until you put it live.',
     says: 'It is live now.', chip: 'Version 1 · live' },
 ];
 for (const item of RETURNS) test(`Settings, a return to an earlier version says what becomes of ${item.state}`, async ({ page }) => {
