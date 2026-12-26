@@ -19,4 +19,5 @@
 .quality-again li > strong { display: block; }
 .quality-failures ol { display: grid; gap: .75rem; list-style: none; padding: 0; }
 .quality-failure { display: grid; gap: .5rem; border-top: 1px solid var(--border); padding-top: .75rem; min-width: 0; }
-.quality-detail summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; font-weight: 600; }
+/* the arrow is the "Details" fold's own (Fold.css); here its line reads as a heading */
+.fold.quality-detail > summary { min-height: 2.75rem; color: inherit; font-size: inherit; font-weight: 600; }
