@@ -208,7 +208,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const [terminalRun, setTerminalRun] = useState('');
   // The saved status of the turn on screen, so the page can stop saying "working" for a run that is interrupted (M5).
   // It is kept with its run: the status of the turn that just left the screen says nothing of the one that took its place.
-  const [turnRead, setTurnRead] = useState({ runId: '', status: '' });
+  const [turnRead, setTurnRead] = useState({ runId: '', status: '', failed: false });
   const turnStatus = turnRead.runId === runId ? turnRead.status : '';
   const selfTest = useHeaderTest(workspaceId);
   // a turn goes on once its saved status says so: one that was over when the page opened never did, though the page learns that a moment later
@@ -758,7 +758,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           && (message.text === sentText || pastedKeysIn(message.text).length > 0))
           && (isBrief(startBrief, sentText) ? <BriefMessage kept={startBrief!} />
             : <Card className="studio-msg studio-msg--you" aria-label="Your message"><p className="studio-who">{t('studio.you')}</p><StreamingMarkdown text={sentText} /></Card>)}
-        {runId && <DesignerTurn key={runId} workspaceId={workspaceId} runId={runId} onSettled={settled} onStatus={status => setTurnRead({ runId, status })} onTryAgain={retryFailed} runParameter={agentPage ? 'brain_run' : 'run'}
+        {runId && <DesignerTurn key={runId} workspaceId={workspaceId} runId={runId} onSettled={settled} onStatus={(status, failed) => setTurnRead({ runId, status, failed })} onTryAgain={retryFailed} runParameter={agentPage ? 'brain_run' : 'run'}
           onChecklist={() => { void history.refetch(); }}
           sessionId={sessionId} authRevision={authRevision} work={work} readTotal={held?.runId === runId ? held.documents.length : undefined}
           onRequestChanges={() => composer.current?.focus()}
@@ -810,6 +810,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       {advanced && <SessionModeControl workspaceId={workspaceId} sessionId={sessionId}
         disabled={sending || workStarting || Boolean(attempt.current)}
         activeRun={runId ? { runId, settled: terminalRun === runId } : undefined}
+        runUnread={!history.data || (Boolean(runId) && terminalRun !== runId && turnStatus === '')}
+        runReadFailed={history.isError || (turnRead.runId === runId && turnRead.failed)}
         onSwitching={value => { switchingRef.current = value; setSwitching(value); }} />}
       {/* Simple view has no mode switch, but a failed read of the mode still blocks Send: say so, with the way to try again. */}
       {!advanced && mode.isError && <div role="alert" className="ui-error">
@@ -897,7 +899,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   readTotal?: number;
   saidTexts: ReadonlyArray<string>;
   onCommitted: (event: ApprovalDecisionCommitted) => void;
-  onStatus: (status: string) => void; onTryAgain: () => void;
+  onStatus: (status: string, failed: boolean) => void; onTryAgain: () => void;
   sessionId: string; authRevision: number; work: WorkControls;
   onRequestChanges: () => void;
   runParameter: string;
@@ -934,7 +936,8 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   callback.current = onSettled;
   const statusCallback = useRef(onStatus);
   statusCallback.current = onStatus;
-  useEffect(() => { statusCallback.current(view.result?.status ?? ''); }, [view.result?.status]);
+  const readFailed = !view.result && Boolean(view.error);
+  useEffect(() => { statusCallback.current(view.result?.status ?? '', readFailed); }, [view.result?.status, readFailed]);
   useEffect(() => {
     if (view.result && runOutcome(view.result.status).terminal && settledRef.current !== runId) {
       settledRef.current = runId; callback.current(view.result, wasLive.current);

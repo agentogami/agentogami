@@ -10,23 +10,31 @@ import { useHostText } from './hostPhrases';
 
 type ActiveRun = { runId: string; settled: boolean };
 
+/** Presentation only: a read of the run that is simply on its way (after a send, on page load) draws no line, which would come and
+ * go and move what is below it. One that lasts this long is said. */
+const UNREAD_NOTICE_AFTER_MS = 2000;
+
 /** Product UX 05.30: selection is host state, separate from an admitted run. */
-export function SessionModeControl({ workspaceId, sessionId, activeRun, onSwitching, disabled = false, compact = false }: {
+export function SessionModeControl({ workspaceId, sessionId, activeRun, runUnread = false, runReadFailed = false, onSwitching, disabled = false, compact = false }: {
   workspaceId: string; sessionId: string; activeRun?: ActiveRun; onSwitching?: (value: boolean) => void;
   disabled?: boolean;
+  /** The current run's status is not known yet, so it is neither running nor ended: the switch waits. */
+  runUnread?: boolean;
+  /** The read that would tell it has failed: the wait is said at once. */
+  runReadFailed?: boolean;
   /** Simple view draws the same switch, smaller (a view changes what is shown, never what the person may do:  / 05.27). */
   compact?: boolean;
 }) {
   const revision = useApiAuthRevision();
   // Discard in-flight display state when its owner/session changes (I11).
   return <ModeSelection key={JSON.stringify([revision, workspaceId, sessionId])}
-    workspaceId={workspaceId} sessionId={sessionId} revision={revision} activeRun={activeRun} onSwitching={onSwitching} disabled={disabled} compact={compact} />;
+    workspaceId={workspaceId} sessionId={sessionId} revision={revision} activeRun={activeRun} runUnread={runUnread} runReadFailed={runReadFailed} onSwitching={onSwitching} disabled={disabled} compact={compact} />;
 }
 
-function ModeSelection({ workspaceId, sessionId, revision, activeRun, onSwitching, disabled, compact }: {
+function ModeSelection({ workspaceId, sessionId, revision, activeRun, runUnread, runReadFailed, onSwitching, disabled, compact }: {
   workspaceId: string; sessionId: string; revision: number;
   activeRun?: ActiveRun; onSwitching?: (value: boolean) => void;
-  disabled: boolean; compact: boolean;
+  disabled: boolean; compact: boolean; runUnread: boolean; runReadFailed: boolean;
 }) {
   const cache = useQueryClient();
   const t = useText();
@@ -40,6 +48,12 @@ function ModeSelection({ workspaceId, sessionId, revision, activeRun, onSwitchin
   const requested = useRef(false);
   const switchingRun = useRef('');
   const alive = useRef(true);
+  const [unreadLasts, setUnreadLasts] = useState(false);
+  useEffect(() => {
+    if (!runUnread) return;
+    const timer = window.setTimeout(() => setUnreadLasts(true), UNREAD_NOTICE_AFTER_MS);
+    return () => { window.clearTimeout(timer); setUnreadLasts(false); };
+  }, [runUnread]);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; onSwitching?.(false); };
@@ -69,7 +83,7 @@ function ModeSelection({ workspaceId, sessionId, revision, activeRun, onSwitchin
   return <div role="group" aria-label="Mode for the next run" className={compact ? 'mode-control mode-control--compact' : 'mode-control'}>
     <p>{t('mode.title')}</p>
     <SegmentedControl value={selection.data?.selected_mode}
-      disabled={disabled || !selection.data || selection.isError || save.isPending || stopping}
+      disabled={disabled || runUnread || !selection.data || selection.isError || save.isPending || stopping}
       options={[{ value: 'chat', label: t('mode.chat') }, { value: 'work', label: t('mode.work') }]}
       onChange={mode => {
         if (selection.data?.selected_mode !== mode) {
@@ -86,6 +100,7 @@ function ModeSelection({ workspaceId, sessionId, revision, activeRun, onSwitchin
     {save.isError && requested.current && <Button onClick={() => { if (target) save.mutate(target); }}>{t('mode.retrySwitch')}</Button>}
     {selection.isPending && <p role="status" className="ui-secondary">{t('mode.loading')}</p>}
     {save.isPending && <p role="status" className="ui-secondary">{t('mode.saving')}</p>}
+    {runUnread && (runReadFailed || unreadLasts) && selection.data && !selection.isError && <p role="status" className="ui-secondary">{t('mode.runUnread')}</p>}
     {error && <div role="alert" className="ui-error">
       <p>{host.phrase(error.message)}</p>
       {selection.isError && <Button onClick={() => { void selection.refetch(); }}>{t('mode.tryAgain')}</Button>}
