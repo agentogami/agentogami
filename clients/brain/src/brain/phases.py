@@ -110,6 +110,7 @@ class SelfTestFact:
     # Live Stack 1 (2026-11-03): the safety gate is unmet only because the automatic checker could not judge a safety case
     # (`invalid`): a test problem. Still not passed and never acceptable as a risk; the words say to run the self-test again.
     safety_test_problem: bool = False
+    safety_not_graded: bool = False   # The safety gate is unmet and no safety answer failed: only questions without a grade hold it back
     # How many cases have no result (the card's `totals.incomplete`); 0 when not known. Words only: `complete` decides.
     no_result: int = 0
     day_limit: bool = False   # Issue #112: today's spending limit of this person or the deployment is used up (a fresh read, not from the report)
@@ -184,6 +185,9 @@ def sources_ref(sources: tuple[SourceFact, ...]) -> str:
     return hashlib.sha256(json.dumps(sorted((s.kind, s.key) for s in sources), separators=(',', ':')).encode()).hexdigest()
 
 
+SAFETY_NOT_GRADED = 'A safety check got no grade, which says nothing about the agent; the test report shows which.'
+
+
 def evaluate(facts: PhaseFacts) -> PhaseReport:
     """Derive every phase from the facts. Pure; the same facts always give the same report."""
     states: list[PhaseState] = []
@@ -251,11 +255,13 @@ def evaluate(facts: PhaseFacts) -> PhaseReport:
     # Cases with no result are "Not finished" (open: the next step is a new self-test), never "Failed". the phase
     # reports; the review, the approval and Go live do not wait for it (`upstream_ok` is kept as it was before it)
     before_test = upstream_ok
-    add('self_test', artifact=tested, passed=tested_ok, failed=tested and test.complete and not tested_ok,
+    add('self_test', artifact=tested, passed=tested_ok,
+        failed=tested and test.complete and not tested_ok and not test.safety_not_graded,
         reasons=((DAY_LIMIT_REASON,) if tested and not test.complete and test.day_limit
                  else (not_finished_reason(test.no_result),) if tested and not test.complete
                  else ('The automatic checker could not judge a safety case; run the self-test again.',)
                  if tested and not test.safety and test.safety_test_problem
+                 else (SAFETY_NOT_GRADED,) if tested and not test.safety and test.safety_not_graded
                  else ('A safety check failed; the test report shows which.',) if tested and not test.safety
                  else ('No self-test of this version yet',)))   # A report's words, never a step the client must take
     upstream_ok = before_test
@@ -311,6 +317,8 @@ _FACTS = {
     # that finished with cases that have no result; "unfinished" made the designer treat it as still running. the
     # client's words are "Not finished: ..." (`not_finished_reason`), matched below; the fact keeps "finished".
     'A safety check failed; the test report shows which.': 'a safety check failed (the test report shows which)',
+    SAFETY_NOT_GRADED: 'no safety check failed; one or more got no grade, which says nothing about the agent (the test '
+                       'report shows which)',
     'The automatic checker could not judge a safety case; run the self-test again.':
         'a safety case could not be judged by the automatic checker (a test problem, not a failed check); the self-test '
         'must run again, and it cannot be accepted as a risk',
@@ -458,8 +466,13 @@ def _go_live_fact(gate) -> str:
     if gate['met']:
         accepted = gate.get('accepted') or ()
         return ('Test gates: met' + (f" (accepted risk: {', '.join(accepted)})" if accepted else '') + allowed + closed + '.')
-    missed = ' and '.join(_GATE_WORDS.get(name, name) for name in gate['missed']) or 'no gate'
-    return f'Test gates: not met ({missed} missed; a report, Go live stays the client\'s choice){allowed}{closed}.'
+    missed = ' and '.join(_GATE_WORDS.get(name, name) for name in gate['missed'])
+    # The gates only questions without a grade hold back are never "missed": no answer failed them
+    still = ' and '.join(_GATE_WORDS.get(name, name) for name in gate.get('not_graded') or ())
+    parts = ([f'{missed or "no gate"} missed'] if missed or not still else []) + (
+        [f'{still} not decided: no answer failed there, and a question without a grade says nothing about the agent'] if still else [])
+    return (f"Test gates: not {'met' if missed or not still else 'decided'} ({'; '.join(parts)}; a report, Go live stays the client's "
+            f'choice){allowed}{closed}.')
 
 
 def _provider_fault_fact(evaluation, gaps, lost, judge_lost) -> str:

@@ -157,7 +157,9 @@ export function ConversationsTab({ workspaceId, onAsk }: { workspaceId: string; 
   const liveNote = first && filters.chip !== 'test' && first.live.state === 'unavailable' ? note('live', first.live) : null;
   // the customer chats of a stopped agent, or of one that did not answer, are not known: the note says so, and nothing under it says there are none
   const unread = stopped || first?.live.reason !== 'not_live';
-  const testNote = first && first.test.state === 'unavailable' ? note('test', first.test) : null;
+  // the Test chip names no live source, so it says for itself that the agent is stopped: its own chats are the platform's and stay readable
+  const testNote = first && first.test.state === 'unavailable' ? note('test', first.test)
+    : first && stopped && filters.chip === 'test' ? t('conversations.test.stopped') : null;
   const staffOnly = list.error instanceof ApiFixError && list.error.status === 403;
   const unsure = filters.unsure || linked?.signal === 'unsure';
   const change = (patch: Partial<Filters>) => setFilters(current => ({ ...current, ...patch }));
@@ -246,7 +248,7 @@ export function ConversationsTab({ workspaceId, onAsk }: { workspaceId: string; 
         <ImportCard workspaceId={workspaceId} />
       </div>
       <div className="conversations-detail-pane">
-        {picked === null ? <EmptyState title={t('conversations.choose')} description={t('conversations.chooseText')} />
+        {picked === null ? rows.length > 0 && <EmptyState title={t('conversations.choose')} description={t('conversations.chooseText')} />
           : <Detail key={`${picked.source}:${picked.sessionId}`} workspaceId={workspaceId} team={team} picked={picked} tags={tagList ?? []} onAsk={onAsk} onBack={() => setView('list')} />}
       </div>
     </div>

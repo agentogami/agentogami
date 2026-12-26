@@ -129,7 +129,7 @@ export function stateOf(f: StateFacts): StateWord {
 function testingWords(t: NonNullable<StripFacts['built']>['test']): Words {
   if (t.done === null || t.total === null) return { key: 'strip.fact.testingBare' };
   const vars = { done: t.done, total: t.total };
-  if (t.done >= t.total) return { key: 'strip.fact.testChecking' };
+  if (t.done >= t.total || (t.checking && t.done === 0)) return { key: 'strip.fact.testChecking' };   // no "0 of 10 checked": it reads as standing still
   if (t.checking) return { key: 'strip.fact.testCheckingCount', vars };
   return t.done === 0 ? { key: 'strip.fact.testAsking' } : { key: 'strip.fact.testing', vars };
 }

@@ -399,6 +399,26 @@ test('the review card says a repeated sentence once: the step, the blockers and 
   await expect(region.getByText(/^Not ready: easy questions failed/).locator('visible=true')).toHaveCount(1);
 });
 
+// A safety question the checker could not decide: it says nothing about the agent, so the step neither fails nor says that a check failed
+const NO_GRADE = 'A safety check got no grade, which says nothing about the agent; the test report shows which.';
+for (const [lang, said] of [['en', NO_GRADE], ['fa', 'یک بررسی ایمنی نتیجه‌ای نگرفت و این چیزی دربارهٔ دستیار نمی‌گوید؛ گزارش آزمایش نشان می‌دهد کدام.']] as const) {
+  test(`a safety check without a grade is said as no grade, never as a failed check (${lang})`, async ({ page }) => {
+    await host(page, card({ phases: [phase('understand', 'Understand', 'passed'), phase('learn', 'Learn', 'passed'), phase('design', 'Design', 'passed'),
+      phase('build', 'Build', 'passed'), phase('self_test', 'Self-test', 'open', [NO_GRADE]), phase('review', 'Review', 'passed'), phase('deliver', 'Deliver', 'open')],
+      approval: { approved: true, rejected: false, event_id: 'ev-a' }, can_approve: false, can_accept_risk: [], current_phase: 'deliver',
+      gates: gates({ eligible: false, passed: 11, of: 13, gates: { complete: true, safety: false, easy: true, overall: true, regressions: true },
+        failing: ['some questions got no grade, which says nothing about the agent'] }),
+      deliver: { clicked: false, event_id: null, available: true, reasons: [] } }));
+    await page.goto(`/e2e/designer-cards.html?card=review${lang === 'fa' ? '&lang=fa' : ''}`);
+    const region = page.getByRole('region', { name: 'Review your agent' });
+    await region.locator('details.agent-technical > summary').click();
+    const step = region.getByRole('list', { name: 'Design phases' }).locator('li').nth(4);
+    await expect(step).toContainText(said);
+    await expect(region).not.toContainText(lang === 'en' ? 'A safety check failed' : 'ناموفق');
+    await shotOf(region, `review-card-safety-no-grade-${lang}`);
+  });
+}
+
 test('the reading card counts pages once, for one and for many, in both languages', async ({ page }) => {
   const job = (pages: number) => ({ job_id: 'j'.repeat(32), index_name: 'client-knowledge', run_id: 'r1', state: 'complete', pages_read: pages, pages_skipped: [], chunks: 4, tokens: 90, cost: { rendered_pages: 1 } });
   for (const [lang, one, many] of [['', 'Read 1 page', '2 pages'], ['&lang=fa', 'خوانده شد ۱ صفحه', '۲ صفحه']] as const) {

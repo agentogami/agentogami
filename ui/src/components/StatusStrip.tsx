@@ -19,7 +19,7 @@ import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { isAuthFailure } from './SignInNeeded';
 import { useTurnFacts } from '../store/turnFacts';
 import { useAttemptStore } from '../store/liveAttempt';
-import { useSelfTestPress } from '../store/selfTestPress';
+import { startsSelfTest, useSelfTestPress } from '../store/selfTestPress';
 import { useLanguage, useText, type MessageKey } from '../i18n';
 import { elapsed } from './RunActivity';
 import { askAgain, cardShown, jumpToCard } from './cardJump';
@@ -117,9 +117,10 @@ export function useAgentNext(workspaceId: string) {
  * strip's `working` fact uses. */
 export function useDesignerWorking(workspaceId: string): boolean | null {
   const next = useAgentNext(workspaceId).data;
+  const pressed = useSelfTestPress(workspaceId);
   if (!next) return null;
   const run = next.run ?? null;
-  return Boolean(run && !TERMINAL.has(run.status) && !run.approval && run.status !== 'interrupted');
+  return Boolean(run && !TERMINAL.has(run.status) && !run.approval && run.status !== 'interrupted') && !startsSelfTest(workspaceId, pressed, run?.run_id);
 }
 
 /** The pages (their query cache) whose `/next` is about to be asked again after a change: now, or once the read on its way is in. */
@@ -234,8 +235,10 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   const unhappy = week ? week.unhappy ?? null : null;
   // a Go live or Start click the read is older than: its "could not start" or "stopped" was the previous attempt's (store/liveAttempt)
   const answered = useAttemptStore(state => state.answered[workspaceId]);
-  const read = answered !== undefined && next.data?.live && ENDED.has(next.data.live.status) && next.dataUpdatedAt < answered
+  const caughtUp = answered !== undefined && next.data?.live && ENDED.has(next.data.live.status) && next.dataUpdatedAt < answered
     ? { ...next.data, live: { ...next.data.live, status: 'starting', can_start: false } } : next.data;
+  // the platform's own run that starts the self-test the person pressed for is no turn of the Brain
+  const read = caughtUp?.run && startsSelfTest(workspaceId, pressed, caughtUp.run.run_id) ? { ...caughtUp, run: { ...caughtUp.run, status: 'completed' } } : caughtUp;
   // the person's Stop: said from the click, and until this read has caught up with the live view the click was answered with
   const stop = useAttemptStore(state => state.stopping[workspaceId]);
   // ("stopping" stays until the cards leave it too: this read's "stopped" has the live view read again at once, hooks/useReview)

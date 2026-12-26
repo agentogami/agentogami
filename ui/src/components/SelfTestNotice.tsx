@@ -20,7 +20,8 @@ import { reportOffersRerun } from './cards/TestReportCard';
  * one button that sends the hand-off as a normal message (the composer's own send path).
  *
  * It belongs to one test and stays until the person uses it, closes it or writes a message of their own, also while the Brain writes its
- * report of that test (the button then waits). It is gone as soon as a newer test is on its way, and never says another test's result: a report
+ * report of that test (the button then waits). Once that report is in the conversation the notice has nothing left to offer and is not shown,
+ * also after a reload or a fresh sign-in (`reported`). It is gone as soon as a newer test is on its way, and never says another test's result: a report
  * that is not the one the review card names is not shown.
  *
  * RF-21: inside the autopilot window the client's build approval bound (`readAutopilot`, the host's own read), the host starts the designer's
@@ -29,7 +30,7 @@ import { reportOffersRerun } from './cards/TestReportCard';
  * starts a second turn when the person has spoken since the self-test ended).
  *
  * D-893: with no window open the host starts one turn that reports the result and changes nothing (`wake` is `report` until it starts).
- * The notice says only the result, and stays beside that report.
+ * The notice says only the result, until that report is said.
  *
  * No message in the saved conversation carries a time, so "the designer has not spoken since" is read from the run ids, remembered in this
  * browser (`localStorage`, one small record per agent): when the self-test is seen running, the designer's latest run is noted; when its
@@ -61,8 +62,10 @@ function readMarker(workspaceId: string): Marker | null {
   } catch { return null; }
 }
 
-export function SelfTestNotice({ workspaceId, latestRunId, reporting, idle, onContinue }: {
+export function SelfTestNotice({ workspaceId, latestRunId, reporting, reported, idle, onContinue }: {
   workspaceId: string; latestRunId: string;
+  /** The self-test whose report the Brain has said in the conversation (`reportedTest`), or ''. */
+  reported: string;
   /** The latest run is the platform's report of a finished self-test, or one nothing is saved of yet: no word of the person's. */
   reporting: boolean;
   /** The designer is not working and nothing is queued, being sent, or kept as a failed attempt: a press can be sent now. */
@@ -166,7 +169,7 @@ export function SelfTestNotice({ workspaceId, latestRunId, reporting, idle, onCo
       writeIfMine(stamp, (await onContinue()) ? { ...pressed, done: true } : pressed);
     } catch { writeIfMine(stamp, pressed); }
   }
-  const shown = !newer && finished !== null && marker !== null && marker.evaluation === finished.evaluation_id && !marker.done
+  const shown = !newer && finished !== null && finished.evaluation_id !== reported && marker !== null && marker.evaluation === finished.evaluation_id && !marker.done
     && !inFlight(marker) && latestRunId !== '' && (marker.run === latestRunId || reporting);
   if (!shown || !finished || !marker) return null;
   // a test that graded none of its answers is never "0 of N passed": why, in the words every place uses (testWords.ts)

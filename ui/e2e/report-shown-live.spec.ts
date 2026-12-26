@@ -13,7 +13,8 @@ const usage = { settled: { amount: 80, currency: 'USD' }, held: { amount: 0, cur
 const totals = { passed: 14, failed: 1, indeterminate: 0, invalid: 0, incomplete: 0, of: 15 };
 type Part = Record<string, unknown>;
 type Turn = { id: string; status: 'running' | 'completed'; output: string | null; parts: { role: 'user' | 'assistant'; part: Part }[];
-  /** a run the platform drove itself: no turn of the conversation once it has ended */ host?: boolean };
+  /** a run the platform drove itself: no turn of the conversation once it has ended */ host?: boolean;
+  /** the host's record lines that stand after this turn in the saved conversation */ after?: Part[] };
 
 /** One host for every tab: what it answers follows the steps a real one goes through at the end of a self-test. The report turn takes two
  * model requests, and its first message is saved a moment after the turn was admitted, so a read can find the new turn with no words yet. */
@@ -36,7 +37,11 @@ class Host {
     if (record) this.records.push({ kind: 'record', id: 'record:started:j1', record: 'self_test_started', at: new Date().toISOString(), version: null, count: null });
   }
   records: Part[] = [];
-  endTest(evaluation: string) { this.testing = false; this.evaluation = evaluation; this.wake = 'report'; }
+  endTest(evaluation: string) {
+    this.testing = false; this.evaluation = evaluation; this.wake = 'report';
+    // the host's own line of a finished test, at the time it finished: before any turn about it
+    (this.turns.at(-1)!.after ??= []).push({ kind: 'record', id: `record:eval:${evaluation}`, record: 'self_test', at: new Date().toISOString(), version: null, count: 14, of: 15, graded: 15, untested: 0 });
+  }
   /** The scanner's pass: the turn is admitted, then the mark is cleared. Nothing of the turn is saved yet. */
   startReport(id = 'run-report') { this.turns.push({ id, status: 'running', output: null, parts: [] }); this.wake = null; }
   saveEvent(event = 'self_test_report') { this.turns.at(-1)!.parts.push({ role: 'user', part: { kind: 'event', event } }); }
@@ -81,7 +86,8 @@ class Host {
     if (path.endsWith('/designer/autopilot')) return { bound: false, open: false, used: 0, allowed: 0, reason: null, wake: this.wake };
     if (path.endsWith(`/${wid}/next`)) return nextOf(wid, { review: this.header ?? this.review(), version: 1, run: this.result(this.turns.at(-1)!.id) });
     if (path.endsWith('/brain/transcript')) return { session_id: `brain:${wid}`, latest_run_id: this.newest().id,
-      messages: [...this.turns.flatMap(turn => turn.parts.map(({ role, part }, index) => ({ role, parts: [{ ...part, id: `${turn.id}:${index}:0` }] }))),
+      messages: [...this.turns.flatMap(turn => [...turn.parts.map(({ role, part }, index) => ({ role, parts: [{ ...part, id: `${turn.id}:${index}:0` }] })),
+        ...(turn.after ?? []).map(part => ({ role: 'assistant', parts: [part] }))]),
         ...this.records.map(part => ({ role: 'assistant', parts: [part] }))] };
     if (path.includes('/brain/runs/')) return this.result(path.split('/').at(-1)!);
     if (path.endsWith('/mode')) return { session_id: `brain:${wid}`, selected_mode: 'work', updated_at: null };
@@ -461,13 +467,14 @@ test('the conversation and the header say the same count, and the last part of t
   await expect(page.getByText('Testing your agent: 9 of 15 cases', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(strip(page)).toContainText('testing 9 of 15');
   host.checking = true;   // every question was asked, six answers wait for the checker
-  await expect(page.getByText('Testing your agent: every question was asked. The answers are being checked now.', { exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(strip(page)).toContainText('checking the answers');
+  await expect(page.getByText('Testing your agent: every question was asked. Checking the answers: 9 of 15 checked.', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(strip(page)).toContainText('checking the answers: 9 of 15 checked');
 });
 
-// The notice went away by itself some seconds after the test, when the Brain began to write its report of it.
+// The notice went away by itself some seconds after the test, when the Brain began to write its report of it. It stays until that report is
+// said; from then on it has nothing left to offer.
 for (const lang of ['en', 'fa'] as const) {
-  test(`the notice stays while the Brain writes its report, until the person uses or closes it (${lang})`, async ({ page }) => {
+  test(`the notice stays while the Brain writes its report, and goes once the report is said (${lang})`, async ({ page }) => {
     await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
     const host = new Host(); await host.serve(page);
     host.startTest();
@@ -478,7 +485,6 @@ for (const lang of ['en', 'fa'] as const) {
     await expect(notice).toBeVisible({ timeout: 20_000 });
     const said = (await result.textContent())!;
     const next = notice.getByRole('button', { name: lang === 'en' ? 'Continue with Brain' : 'ادامه با مغز', exact: true });
-    const close = notice.getByRole('button', { name: lang === 'en' ? 'Dismiss' : 'بستن', exact: true });
     await expect(next).toBeEnabled();
     host.startReport();
     await expect.poll(() => host.readsOf('/brain/runs/run-report'), { timeout: 20_000 }).toBeGreaterThan(0);
@@ -491,36 +497,39 @@ for (const lang of ['en', 'fa'] as const) {
     await shot(page, `notice-while-the-brain-writes-${lang}`);
     host.endReport();
     await expect(page.getByText(REPORT, { exact: true })).toBeVisible({ timeout: 15_000 });
-    await expect(next).toBeEnabled();
-    await expect(result).toHaveText(said);
-    await notice.scrollIntoViewIfNeeded();
-    await shot(page, `notice-beside-the-report-${lang}`);
-    await close.click();
     await expect(notice).toHaveCount(0);
     await page.reload();
     await expect(page.getByText(REPORT, { exact: true })).toBeVisible();
     await page.waitForTimeout(800);
     await expect(notice).toHaveCount(0);
-    expect(host.sent, 'closing it sends nothing').toEqual([]);
+    expect(host.sent, 'nothing was sent for the person').toEqual([]);
   });
 }
 
-test('after the report the notice still hands over with one press, and the person\'s own message ends it', async ({ page }) => {
+test('until the report is said the notice hands over with one press, or is closed, and the person\'s own message ends it', async ({ page }) => {
   const host = new Host(); await host.serve(page);
   host.startTest();
   await open(page); await running(page);
-  await host.report();
-  await shownOnce(page);
+  host.endTest('eval-1');
   const notice = page.locator('.selftest-notice');
-  await notice.getByRole('button', { name: 'Continue with Brain', exact: true }).click();
+  await notice.getByRole('button', { name: 'Continue with Brain', exact: true }).click({ timeout: 20_000 });
   await expect.poll(() => host.sent).toEqual(['The self-test has finished. Please continue.']);
   await expect(notice).toHaveCount(0);
   // another test; this time the person writes their own words
   host.startTest(); await page.reload(); await running(page);
-  await host.report('eval-2', 'run-report-2', 'All good.');
-  await expect(notice).toBeVisible({ timeout: 15_000 });
+  host.endTest('eval-2');
+  await expect(notice).toBeVisible({ timeout: 20_000 });
   await page.getByLabel('Message Brain').fill('Thanks, what does it cost?');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => host.sent.length).toBe(2);
   await expect(notice).toHaveCount(0);
+  // and a third, closed: nothing is sent, and it stays closed
+  host.startTest(); await page.reload(); await running(page);
+  host.endTest('eval-3');
+  await notice.getByRole('button', { name: 'Dismiss', exact: true }).click({ timeout: 20_000 });
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await page.waitForTimeout(800);
+  await expect(notice).toHaveCount(0);
+  expect(host.sent.length).toBe(2);
 });

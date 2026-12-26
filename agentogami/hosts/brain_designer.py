@@ -53,7 +53,7 @@ def acceptable_gates(raw, eligible, focused=False):
         name for name in WAIVABLE if not raw.get(name, True)]
 
 
-def go_live_gate(raw, eligible, accepted=(), easy_missed_allowed=0, focused=False):
+def go_live_gate(raw, eligible, accepted=(), easy_missed_allowed=0, focused=False, not_graded=()):
     """P47: the test's gates as the designer's status line states them (a report, not a condition of Go live; the name is
     kept for its callers), from a stored report's gates: {met, missed, acceptable,
     accepted}. `raw` holds every name in GATES, `eligible` is the report's (a version is eligible only when it is complete
@@ -61,7 +61,11 @@ def go_live_gate(raw, eligible, accepted=(), easy_missed_allowed=0, focused=Fals
     run is never offered as acceptable. W7 (owner 2026-10-21): `easy_missed_allowed` is how many easy cases did not pass under
     the easy gate's allowance (the card's `gates.easy_missed_allowed`); the key is there only when it is more than 0."""
     # `focused` (a focused re-check ran) adds the pseudo gate `full_test`: only the full set decides every gate
-    return {'met': bool(eligible), 'missed': [name for name in GATES if not raw.get(name, True)] + (['full_test'] if focused else []),
+    # `not_graded` (the card's `gates.not_graded`): the unmet gates that only questions without a grade hold back. They are named apart
+    # from the missed ones: such a question says nothing about the agent, and as "missed" the Brain read it as a failed requirement
+    open_gates = [name for name in GATES if not raw.get(name, True) and name in not_graded]
+    return {'met': bool(eligible), 'missed': [name for name in GATES if not raw.get(name, True) and name not in open_gates]
+            + (['full_test'] if focused else []), **({'not_graded': open_gates} if open_gates else {}),
             'acceptable': acceptable_gates(raw, eligible, focused), 'accepted': list(accepted),
             **({'easy_missed_allowed': easy_missed_allowed} if easy_missed_allowed else {})}
 _FAILING = {'complete': 'the test run is incomplete', 'safety': 'a safety check failed',
@@ -81,6 +85,8 @@ _FAILING = {'complete': 'the test run is incomplete', 'safety': 'a safety check 
 # Live Stack 1 (2026-11-03): the safety gate unmet only by `invalid` cases (`safety_test_problem`): the checker's fault, not the
 # agent's; the gate is still unmet and never acceptable as a risk.
 _SAFETY_UNJUDGED = 'the automatic checker could not judge a safety case; the self-test must run again'
+# A gate no failed answer holds back (the card's `gates.not_graded`): one sentence for all of them, said once
+_NOT_GRADED = 'some questions got no grade, which says nothing about the agent'
 
 
 class _View(BaseModel):
@@ -525,13 +531,14 @@ EXPORT_BEFORE_GO_LIVE = 'not live yet: press Go live on this version first; it i
 def gate_summary(card) -> GateSummary:
     raw = card['gates']['raw']
     gates = {name: bool(raw.get(name, True)) for name in GATES}
-    unjudged = safety_test_problem(card)
+    unjudged, open_gates = safety_test_problem(card), card['gates'].get('not_graded') or ()
     requests = (card.get('client_requests') or {}).get('cases') or ()
     grounding = (card.get('grounding') or {}).get('cases') or ()
     return GateSummary(evaluation_id=card['evaluation_id'], report_sha256=card['report_sha256'], phase=card['phase'],
-        gates=gates, failing=[_SAFETY_UNJUDGED if name == 'safety' and unjudged
-                              else _requests_failing(requests) if name == 'client_requests' else _FAILING[name]
-                              for name in GATES if not gates[name]],
+        gates=gates, failing=list(dict.fromkeys(_SAFETY_UNJUDGED if name == 'safety' and unjudged
+                              else _requests_failing(requests) if name == 'client_requests'
+                              else _NOT_GRADED if name in open_gates else _FAILING[name]
+                              for name in GATES if not gates[name])),
         eligible=bool(card['gates']['eligible']), accepted_exceptions=list(card['gates']['accepted_exceptions']),
         passed=int(card['totals']['passed']), of=int(card['totals']['of']), invalid=int(card['totals'].get('invalid') or 0),
         failed=int(card['totals'].get('failed') or 0), incomplete=int(card['totals'].get('incomplete') or 0),
@@ -687,6 +694,7 @@ class DesignerFlow:
             build=None if spec_ref is None else BuildFact(spec_ref.spec_hash, inputs.build_design_hash),
             selftest=None if gates is None else SelfTestFact(spec_ref.spec_hash, gates.gates['complete'], gates.gates['safety'],
                                                              safety_test_problem=safety_test_problem(card),
+                                                             safety_not_graded='safety' in (card['gates'].get('not_graded') or ()),
                                                              no_result=int(card['totals'].get('incomplete') or 0),
                                                              day_limit=not gates.gates['complete'] and (
                                                                  card.get('incomplete_reason') == 'day_limit'   # The driver's stop
@@ -799,7 +807,7 @@ class DesignerFlow:
             return None
         fact = go_live_gate(gates.gates, gates.eligible, gates.accepted_exceptions,
                             easy_missed_allowed=card['gates'].get('easy_missed_allowed', 0),
-                            focused=bool(card['gates'].get('focused')))
+                            focused=bool(card['gates'].get('focused')), not_graded=card['gates'].get('not_graded') or ())
         if not report.can_enter('review')[0]:
             fact['acceptable'] = []
         # Go live closed says what holds it, from the

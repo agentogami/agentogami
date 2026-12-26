@@ -3,6 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, Cable, Flag, FlaskConical, MessageCircle, PanelRightClose, SlidersHorizontal } from 'lucide-react';
 import { readStarters } from '../api/qualityClient';
+import { useHeaderTest } from '../hooks/useHeaderTest';
+import { useTestBefore } from '../hooks/useTestBefore';
+import { useQualityView } from './SelfTestState';
+import { gradedCounts } from './gradedCounts';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { AdvancedScope, useText } from '../i18n';
 import { RunConsole } from '../screens/RunConsole';
@@ -39,6 +43,7 @@ export function OrigamiSheet({
   canHandOff,
   latestRunId,
   reporting,
+  reportedTest,
   selfTestIdle,
   onContinueSelfTest,
   onAskFix,
@@ -63,6 +68,7 @@ export function OrigamiSheet({
   canHandOff: () => boolean;
   latestRunId: string;
   reporting: boolean;
+  reportedTest: string;
   selfTestIdle: boolean;
   onContinueSelfTest: () => Promise<boolean>;
   onAskFix: (note: string) => void;
@@ -97,7 +103,13 @@ export function OrigamiSheet({
   }, [focusTryTick, tab]);
 
   const tryPage = `/workspaces/${encodeURIComponent(workspaceId)}/agent/try${search.get('try_run') ? `?try_run=${encodeURIComponent(search.get('try_run')!)}` : ''}`;
-  const showTestCount = testCounts !== null && testCounts.passed !== null && testCounts.of !== null && testCounts.of > 0;
+  // while a newer test runs, the tab keeps the last finished count, marked as the test before's
+  const testing = useHeaderTest(workspaceId).open;
+  const quality = useQualityView(workspaceId, testing);
+  const { before } = useTestBefore(workspaceId, quality.data && (quality.data.report?.evaluation_id ?? null));
+  const last = before ? quality.data?.report : null;
+  const count = last ? { passed: last.totals.passed, of: gradedCounts(last.totals.passed, last.totals.of, last.totals.failed, last.untested?.length ?? 0).graded } : testCounts;
+  const showTestCount = count != null && count.passed !== null && count.of !== null && count.of > 0;
 
   return <aside
     id="origami-sheet"
@@ -128,7 +140,7 @@ export function OrigamiSheet({
         </button>}
         <button type="button" role="tab" aria-selected={tab === 'tests'} className="origami-sheet-tab" onClick={() => onTabChange('tests')}>
           <FlaskConical aria-hidden="true" />{t('sheet.tab.tests')}
-          {showTestCount && <span className="origami-tab-count">{num(testCounts.passed!)}/{num(testCounts.of!)}</span>}
+          {showTestCount && <span className="origami-tab-count" data-before={last ? 'true' : undefined} title={last ? t('quality.testBefore') : undefined}>{num(count.passed!)}/{num(count.of!)}</span>}
         </button>
         <button type="button" role="tab" aria-selected={tab === 'knowledge'} className="origami-sheet-tab" onClick={() => onTabChange('knowledge')}>
           <BookOpen aria-hidden="true" />{t('sheet.tab.knowledge')}
@@ -162,7 +174,7 @@ export function OrigamiSheet({
       </section>}
       <DraftCard workspaceId={workspaceId} ready={handOffReady} onAsk={async request => { await onHandOff(request); }} />
       <TestReportCard workspaceId={workspaceId} onAskFix={onAskFix} />
-      <SelfTestNotice workspaceId={workspaceId} latestRunId={latestRunId} reporting={reporting} idle={selfTestIdle} onContinue={onContinueSelfTest} />
+      <SelfTestNotice workspaceId={workspaceId} latestRunId={latestRunId} reporting={reporting} reported={reportedTest} idle={selfTestIdle} onContinue={onContinueSelfTest} />
       <WeeklyCard workspaceId={workspaceId} />
       <SourcesCard workspaceId={workspaceId} keyCards={keyCards} />
       <div className="origami-paper">

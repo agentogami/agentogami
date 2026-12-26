@@ -1011,9 +1011,9 @@ for (const [lang, values, waited, bare, none] of [
 const shares = (shared: number | null | undefined, now: number, before: number, net = 1) => ({ shared, net_passes: net, totals: totals(11, now, 1, 1),
   current: { ...report().current, totals: totals(11, now, 1, 1) }, baseline: { ...report().baseline!, totals: totals(9, before, 1, 2) } });
 for (const [what, patch, lines] of [
-  ['one question is new', shares(12, 13, 12), ['Questions in both this test and the test of version v1: 12. Of these, 1 more passed than in that test.', 'New questions in this test: 1.']],
-  ['questions changed', shares(10, 13, 12, -2), ['Questions in both this test and the test of version v1: 10. Of these, 2 fewer passed than in that test.', 'New questions in this test: 3.', 'Questions of the test of version v1 that were not asked again: 2.']],
-  ['as many passed', shares(12, 13, 12, 0), ['Questions in both this test and the test of version v1: 12. Of these, as many passed as in that test.', 'New questions in this test: 1.']],
+  ['one question is new', shares(12, 13, 12), ['Questions in both this test and the test of version v1: 12. Of these, 1 more passed than in that test.', 'Questions in this test that were not in the test of version v1: 1.']],
+  ['questions changed', shares(10, 13, 12, -2), ['Questions in both this test and the test of version v1: 10. Of these, 2 fewer passed than in that test.', 'Questions in this test that were not in the test of version v1: 3.', 'Questions of the test of version v1 that were not asked again: 2.']],
+  ['as many passed', shares(12, 13, 12, 0), ['Questions in both this test and the test of version v1: 12. Of these, as many passed as in that test.', 'Questions in this test that were not in the test of version v1: 1.']],
   ['no question is shared', shares(0, 13, 12, 0), ['The two tests have no question in common, so their numbers cannot be compared.']],
   ['the same questions', shares(13, 13, 13), ['1 more passed than in version v1.']],
   ['an older host', shares(undefined, 13, 12), ['1 more passed than in version v1.']],

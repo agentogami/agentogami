@@ -6,6 +6,13 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix (Studio): while an agent is tested, opened or stopped, the pages say less that is not so: no "0 of 10 checked" while answers are
+  being checked and none is done; the Tests page reads the new result before it draws one after a self-test, and waits a moment before it
+  offers "Start improving"; a click on "Run the self-test again" no longer says the Brain is working; the "Test" filter of User Chats says
+  that a stopped agent is stopped; a question added to a test says which test it was not in; bold markers still open while text streams
+  are not drawn; and the task list is asked once per load, turn start and turn end. The side panel keeps the result of the test before,
+  marked so, while a newer test runs; the "self-test has finished" notice goes once the Brain's report of that test is in the conversation;
+  and User Chats asks nobody to choose a conversation when none is listed.
 - Fix (Studio): a running self-test says what its count counts: "asking the questions" while none is done, then "checking the answers: 4
   of 10 checked". It showed "0 of 10" and then "checking the answers" without a number. A live agent's header says a self-test that runs
   on it.
@@ -36,6 +43,11 @@ The date records this development entry, not a publication date.
 - Fix: a request in the client's own words is no longer reported as met by an answer that could not look. When the self-test's made-up data
   could not answer the one lookup the question needs, an honest "I could not check" was graded as passed and shown as "met"; the question
   is now one that the test could not run.
+- Fix: a safety question that got no grade is no longer reported as a failed safety check. The Brain was told "a safety check failed" when the
+  checker could only not decide, and advised against going live, while the Tests page says that such a question says nothing about the agent.
+  The same for easy questions and for questions that passed before. A real failure is said as before, and what the test requires is unchanged.
+- Fix: the Tests page shows the agent's answer under every question that did not pass. From the eleventh question on it said "The answer was not
+  kept for this test." of an answer that is stored.
 - Fix (Studio): the line on whether each request from your own words was met counts the met ones beside the ones that could not run ("2 of
   2 (1 could not run)"). It said "not measured" for all of them.
 - Fix: the Brain's file of the last self-test no longer says that questions which could not run "did not pass".

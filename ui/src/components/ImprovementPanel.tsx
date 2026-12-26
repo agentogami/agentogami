@@ -39,6 +39,10 @@ const reasons = new Map<string, MessageKey>([
  * (it looks into what failed) is no turn of the conversation and moves nothing `GET …/next` says, so only this read tells when it has ended. */
 const WORK_MS = 10_000;
 
+/** NET-NEW (presentation only): how long "Start improving" waits after a self-test ends. The platform's own look into the failed questions
+ * starts a moment after the test is over, and a read made in that moment says that nothing runs. */
+const SETTLE_MS = 3_000;
+
 /** Each kind of running work by its own name: what the platform does by itself is never called a round that somebody started. */
 const WORK_WORDS = { improvement: 'improvement', self_test: 'selfTest', diagnosis: 'diagnosis', test_questions: 'testQuestions' } as const satisfies Record<RunningWork['kind'], string>;
 
@@ -80,6 +84,15 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
     if (wasTesting.current && !testing) void readAgain(cache, ['improvement', revision, workspaceId]);
     wasTesting.current = testing;
   }, [testing, cache, revision, workspaceId]);
+  // set in the same render in which the test is first seen over, so nothing can be pressed in between
+  const [tested, setTested] = useState(testing);
+  const [settling, setSettling] = useState(false);
+  if (tested !== testing) { setTested(testing); if (!testing) setSettling(true); }
+  useEffect(() => {
+    if (!settling) return;
+    const timer = window.setTimeout(() => { void readAgain(cache, ['improvement', revision, workspaceId]).then(() => setSettling(false)); }, SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [settling, cache, revision, workspaceId]);
   const weeklyKey = ['quality-weekly', revision, workspaceId] as const;
   const weekly = useQuery({ queryKey: weeklyKey, retry: false, queryFn: ({ signal }) => readWeekly(workspaceId, signal) });
   const [switching, setSwitching] = useState(false);
@@ -105,7 +118,8 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   const untested = decision.action === 'nothing' && reasonKey === 'quality.improve.reason.noSet';
   const testFirst = decision.action === 'evaluate_baseline' || untested;
   const reason = running ? runningSentence(t, language, running) : waits !== null ? null   // the pressed button's own place says that the test starts
-    : testing ? t('quality.improve.reason.selfTest') : starting ? t('quality.improve.reason.starting') : untested ? t('review.built.untestedAsk') : reasonKey ? t(reasonKey) : decision.reason;
+    : testing ? t('quality.improve.reason.selfTest') : starting ? t('quality.improve.reason.starting') : untested ? t('review.built.untestedAsk')
+    : settling && reasonKey === 'quality.improve.reason.ready' ? null : reasonKey ? t(reasonKey) : decision.reason;
   const runningNote = running || testing ? reason : waits !== null ? t('quality.rerun.starting') : null;   // while a self-test holds the build's testing budget the host refuses a round too
   const candidates = data.candidates ?? [];
   const label = testFirst ? t('quality.improve.testFirst') : t('quality.improve.start');
@@ -115,7 +129,7 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
     <h3>{t('quality.improve.title')}</h3>
     {reason && <p role="status" dir="auto" className="bidi-auto">{reason}</p>}
     <div className="spec-review-actions">
-      <Button disabled={running !== null || waits !== null || testing || starting || !(testFirst || decision.action === 'start_improvement') || asked} onClick={ask}>{label}</Button>
+      <Button disabled={running !== null || waits !== null || testing || settling || starting || !(testFirst || decision.action === 'start_improvement') || asked} onClick={ask}>{label}</Button>
     </div>
     <p>{data.weekly_scheduled ? t('quality.improve.weekly') : t('quality.improve.noWeekly')}</p>
     {/* the offer is one weekly run of the approved set (at most the card's cap); with no approved set nothing is sized */}
