@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
-import type { LiveTool } from '../hooks/useKernelRun';
+import type { LiveTool, TurnClock } from '../hooks/useKernelRun';
 import { useViewMode } from '../store/viewMode';
 import { runOutcome } from '../runOutcome';
 import { foldableSteps, foldedSteps, UNSEEN_NOTE } from './runFold';
@@ -134,7 +134,7 @@ export function KeptTrace({ trace }: { trace: FinishedTrace }) {
  * Server-redacted previews and raw tool names show only in Advanced: the one switch in the user menu (05.27).
  * `waiting` is true while an approval card is open for this run: the saved status can lag a moment behind the card (M1, e2e lane B),
  * so the line follows the card as well as the status, and the timer stops with it. */
-export function RunActivity({ tools, status, connected, checking, waiting = false, headStartMs = 0, tookMs = null, brain = false, readTotal, fold, traceSlot, sourceCount,
+export function RunActivity({ tools, status, connected, checking, waiting = false, clock = null, tookMs = null, brain = false, readTotal, fold, traceSlot, sourceCount,
   noTools = false, onTrace }: {
   tools: LiveTool[]; status: string; connected: boolean; checking: boolean; waiting?: boolean;
   /** The page saw this run end and no tool call in its events (`useKernelRun`'s `noTools`): a completed answer's trace says it used none. */
@@ -148,8 +148,8 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
   fold?: { saved: ReactNode };
   /** Design kit v2: the brain's own run (the designer) is drawn as the brain activity card, in iris; an agent's run stays neutral. */
   brain?: boolean;
-  /** How old the run already was when this page first saw it (ms), so a reload does not restart the clock. */
-  headStartMs?: number;
+  /** The turn's own clock (`useKernelRun`): a reload does not restart it and every tab shows one time. No time is said before it is known. */
+  clock?: TurnClock | null;
   /** How long the finished run worked by the host's stamps (ms): said instead of what this page saw, so every tab says one time. */
   tookMs?: number | null;
   /** Where the finished run's "How it answered" goes: under the answer (Try it). Left out, it stays here; null, the place is not ready yet.
@@ -191,6 +191,10 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
     }, 250);
     return () => window.clearInterval(timer);
   }, [working]);
+  // How long the turn has worked, by its own clock. While nothing works the time stands; a decided approval has moved the clock on.
+  const read = useRef({ from: 0, at: 0 });
+  if (clock && (working || read.current.from !== clock.from)) read.current = { from: clock.from, at: Date.now() };
+  const workedMs = clock ? Math.max(0, (clock.held ?? read.current.at) - clock.from) : 0;
   const label = (tool: LiveTool, present: boolean) => toolLabelIn(language, tool, present);
   const plain = (tool: LiveTool) => label(tool, tool.state === 'running' || tool.state === 'refused' || tool.state === 'failed');
   const current = [...tools].reverse().find(tool => tool.state === 'running');
@@ -251,7 +255,7 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
   const avatarState = celebrating ? 'done' : working ? (streaming ? 'speaking' : 'thinking') : 'idle';
   // The finished trace: the turn's own time, else the working time this page saw (a time it never saw, a turn opened after it ended, is left out rather than shown
   // as 0); "used no tools" only for a completed run whose end and every tool record the page saw.
-  const seenMs = tookMs ?? activeMs + headStartMs;
+  const seenMs = tookMs ?? (clock ? workedMs : activeMs);
   const traceTime = seenMs >= 1000 ? seenMs / 1000 : undefined;
   const none = noTools && tools.length === 0 && status === 'completed';
   const finished = mode === 'ended' && status === 'completed';
@@ -347,7 +351,7 @@ export function RunActivity({ tools, status, connected, checking, waiting = fals
     <p aria-label="Run activity" role="status" className="run-activity-now">{brain
       ? <span className="run-avatar" aria-hidden="true"><AgentAvatar size={32} label="" state={avatarState} levelRef={levelRef} /></span>
       : <span className="run-now-mark" aria-hidden="true" />}
-      <span>{line}</span>{activeMs + headStartMs >= 1000 && <span aria-hidden="true" className="run-now-time">{t('run.sep')}{elapsed((activeMs + headStartMs) / 1000, language)}</span>}</p>
+      <span>{line}</span>{workedMs >= 1000 && <span aria-hidden="true" className="run-now-time">{t('run.sep')}{elapsed(workedMs / 1000, language)}</span>}</p>
     {tools.length > 0 && <details className="run-activity-details" open={open} onToggle={onToggle}>
       {/* While the list is open the summary repeats nothing (the step was named in the working line, here and in its row):
           the count and the chevron stay; the words come back when the list is folded. */}

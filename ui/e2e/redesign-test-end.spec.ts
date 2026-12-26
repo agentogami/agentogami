@@ -150,7 +150,11 @@ for (const language of LANGUAGES) test(`a running turn whose live stream is not 
   const state = await journeyHost(page, 'live');
   state.live = { ...liveView({ status: 'stopped', can_start: true }), version: (stateOf('live').live as { version: unknown }).version };
   state.run = { ...state.run, status: 'running', output: null };
-  await page.route('**/api/runs/*/events*', () => { /* the stream is asked for and not answered yet */ });
+  let answer: () => void = () => {};   // the stream is asked for and not answered yet
+  const began = new Date(Date.now() - 65_000).toISOString();
+  await page.route('**/api/runs/*/events*', async route => { await new Promise<void>(resolve => { answer = resolve; });
+    return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
+      body: `id: 1\nevent: run.admitted\ndata: ${JSON.stringify({ run_id: state.runId, seq: 1, type: 'run.admitted', ts: began, payload: {} })}\n\n` }); });
   await page.goto(`${agent}/design`);
   const words = language === 'fa' ? { working: 'در حال کار', paused: 'فعالیت متوقف است', stop: 'توقف', zero: '۰ ثانیه' }
     : { working: 'Working', paused: 'Activity paused', stop: 'Stop', zero: '0s' };
@@ -159,10 +163,14 @@ for (const language of LANGUAGES) test(`a running turn whose live stream is not 
   await expect(row).not.toContainText(words.paused);
   await expect(row.locator('.run-now-time')).toHaveCount(0);
   await expect(strip(page)).not.toContainText(words.zero);
-  // the turn is real, so it can be stopped; and its time shows once there is one
+  // the turn is real, so it can be stopped; its time shows once the turn's own start is known, the same on both lines, never the page's own count
   await expect(page.getByRole('button', { name: words.stop, exact: true })).toBeVisible();
-  await expect(row.locator('.run-now-time')).toBeVisible({ timeout: 5000 });
-  await expect(row.locator('.run-now-time')).not.toContainText(words.zero);
+  await page.waitForTimeout(2500);
+  await expect(row.locator('.run-now-time')).toHaveCount(0);
+  answer();
+  const minute = language === 'fa' ? /۱ دقیقه/ : /1m \d+s/;
+  await expect(row.locator('.run-now-time')).toHaveText(minute, { timeout: 5000 });
+  await expect(strip(page)).toContainText(minute, { timeout: 5000 });
 });
 
 // The host starts a self-test from a short run of its own in the Brain's session. While the click's answer is on its way, that run is the

@@ -912,19 +912,11 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   // Re-score item 8: a step with no words of its own is just "Working", which the strip already says ("Working: Working" otherwise)
   const stepLabel = runningTool ? toolLabelIn(language, runningTool, true) : null;
   const stepWords = stepLabel !== null && stepLabel !== t('run.activity.working') ? stepLabel : null;
-  const startedAt = useRef<number | null>(null);
   const liveNow = view.result ? !runOutcome(view.result.status).terminal : false;
-  if (liveNow && startedAt.current === null) startedAt.current = Date.now() - view.headStartMs;
   const approvalIds = view.result?.pending_approvals ?? [];
-  // The clock counts the work, not the wait for the person: the time an approval card was open is moved past the start.
-  const waiting = liveNow && (view.result?.status === 'waiting_approval' || approvalIds.length > 0);
-  const waitingSince = useRef<number | null>(null);
-  if (waiting && waitingSince.current === null) waitingSince.current = Date.now();
-  if (!waiting && waitingSince.current !== null) {
-    if (startedAt.current !== null) startedAt.current += Date.now() - waitingSince.current;
-    waitingSince.current = null;
-  }
-  useEffect(() => { publishTurn(workspaceId, { runId, step: stepWords, startedAt: startedAt.current }); }, [workspaceId, runId, stepWords, liveNow, waiting, publishTurn]);
+  // The strip's time is this turn's own clock, the one the working line reads (it leaves out the wait for the person)
+  const startedAt = liveNow ? view.clock?.from ?? null : null;
+  useEffect(() => { publishTurn(workspaceId, { runId, step: stepWords, startedAt }); }, [workspaceId, runId, stepWords, startedAt, publishTurn]);
   // 05.26: the blueprint tiles read this turn's live tool frames; they never open a second stream for the run.
   useEffect(() => { publishRunTools(runId, view.tools); }, [runId, view.tools]);
   useEffect(() => () => publishRunTools(runId, null), [runId]);
@@ -996,7 +988,7 @@ function DesignerTurn({ workspaceId, runId, onSettled, onStatus, onTryAgain, can
   return <Card className={folded ? 'studio-turn-folded' : 'studio-msg studio-msg--designer'} aria-label={folded ? undefined : 'Brain response'}>
     {!folded && <p className="studio-who">{t('studio.designerName')}</p>}
     {(folded || (!idle && (!outcome.terminal || view.tools.length > 0))) && <RunActivity brain tools={view.tools} status={data.status}
-      connected={view.connection !== 'lost'} checking={view.checking} waiting={asking} headStartMs={view.headStartMs} tookMs={view.tookMs} readTotal={readTotal}
+      connected={view.connection !== 'lost'} checking={view.checking} waiting={asking} clock={view.clock} tookMs={view.tookMs} readTotal={readTotal}
       fold={folded ? { saved: outcome.saved ? <SavedBadge status={data.status} /> : null } : undefined} />}
     {!folded && (outcome.terminal || !['admitted', 'running', 'waiting_approval'].includes(data.status))
       && <p role="status" className="studio-status"><span>{statusWords(t, data.status, expired ? 'card_expired' : data.limit_reason, outcome.text)}</span> {outcome.saved && <SavedBadge status={data.status} />}</p>}
