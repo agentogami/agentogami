@@ -12,7 +12,7 @@ from weakref import WeakKeyDictionary
 
 from sqlalchemy import select, text
 
-from agentogami.adapters.sql import SqlHelper, SqlResult
+from agentogami.adapters.sql import SqlHelper, SqlRefused, SqlResult
 from agentogami.adapters.sql.free import FreeSqlAccess
 from agentogami.adapters.sql.tools import free_read, named_read
 
@@ -951,8 +951,12 @@ class TestWorldHost:
                     return await self.resources.read(world.resource_name, named, arguments,
                         self.scope.tenant_id, source_schema=bound.destination.schema,
                         tables={table[0] for table in snapshot.tables})
-            except Exception:
+            except GuardViolation:   # this run, person or scope may not read here (any more)
                 return SqlResult(False, 'rows_not_approved')
+            except SqlRefused as refusal:
+                return SqlResult(False, refusal.code, sqlstate=refusal.sqlstate)
+            except Exception:   # noqa: BLE001 - the test's own data or database, never the agent's call
+                return SqlResult(False, 'read_failed')
         replacement = named_read(binding, query, read)
         # Preserve production KeptQueryReads.bind's declaration comparison;
         # only its destination callback changes, never tool authority.

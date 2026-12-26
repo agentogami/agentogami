@@ -490,6 +490,9 @@ test('a question without a grade gives one plain reason, and no code or tool id 
   const what = name => ({ what: `\u2068${name}\u2069` });
   const failed = 'a tool call failed during this case: ';
   assert.deepEqual(caseLineWords(failed + 'opening hours failed with rows_not_approved'), { key: 'quality.whyLine.toolNoData', vars: what('opening hours') });
+  for (const [code, key] of [['data_not_held', 'toolDataNotHeld'], ['read_not_supported', 'toolNotSupported'], ['read_failed', 'toolTestFault'],
+    ['parameters_refused', 'toolValue'], ['sql_statement_failed (SQLSTATE 22007)', 'toolValue'], ['sql_statement_failed (SQLSTATE 42601)', 'toolFailed']])
+    assert.deepEqual(caseLineWords(failed + `free tables failed with ${code}`), { key: `quality.whyLine.${key}`, vars: what('free tables') }, code);
   for (const line of ['check the stock failed with bad_key', 'check the stock raised Timeout: no answer', 'check the stock failed (no error detail recorded)'])
     assert.deepEqual(caseLineWords(failed + line), { key: 'quality.whyLine.toolFailed', vars: what('check the stock') });
   assert.deepEqual(caseLineWords(failed + '3 more failed tool calls are not listed'), { key: 'quality.whyLine.moreToolsFailed', vars: { n: '3' } });
@@ -511,6 +514,7 @@ test('a question without a grade gives one plain reason, and no code or tool id 
   for (const language of ['en', 'es', 'fr', 'fa', 'ar', 'zh-CN', 'ja', 'ko']) {
     const words = JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/i18n/messages/agent.${language}.json`), 'utf8'));
     for (const [key, held] of [['undecidedPoint', '{point}'], ['notConfirmed', '{of}'], ['toolNoData', '{what}'], ['toolFailed', '{what}'], ['noTestData', '{what}'],
+      ...['toolDataNotHeld', 'toolNotSupported', 'toolTestFault', 'toolValue'].map(name => [name, '{what}']),
       ['databaseClosed', '{what}'], ['moreToolsFailed', '{n}'], ['undecided', '']]) assert.ok(words[`quality.whyLine.${key}`]?.includes(held), `${language} ${key}`);
   }
 });

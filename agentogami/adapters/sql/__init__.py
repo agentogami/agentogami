@@ -34,11 +34,16 @@ _ERROR_CODES = frozenset({
     "result_type_refused", "result_key_collision",
     "sql_statement_failed",   # review 1 (1): the server rejected the statement itself (its SQLSTATE in `sqlstate`)
     "credential_grant_missing",   # The stored login lacks SELECT on a table or column it reads (SQLSTATE 42501)
+    "data_not_held", "read_not_supported", "read_failed",   # A self-test's read of its test data (TEST_READ_CODES)
     "not_found", "lookup_limited", "identifiers_limited",   # A lookup by one identifier: no one record of that value; too many tries
 }) | frozenset(("database_name_unresolved", "database_address_not_public", "database_connection_refused",
                 "database_connection_timed_out", "database_tls_not_offered", "database_tls_untrusted",
                 "database_tls_name_mismatch", "database_login_failed", "database_not_found", "database_connect_denied",
                 "database_access_refused", "database_schema_empty"))
+
+# Why a self-test's own data did not answer a read, never the agent's doing: it holds no such table or column, the platform cannot run that
+# SQL on it, or its database failed. The agent reads the code as its tool's error, so none of them says "test".
+TEST_READ_CODES = ("data_not_held", "read_not_supported", "read_failed")
 
 _SQLSTATE = re.compile(r"[0-9A-Z]{5}")   # review 1 (1): a SQLSTATE is five digits or upper-case letters
 

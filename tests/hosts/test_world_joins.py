@@ -287,9 +287,10 @@ def test_the_world_reads_the_join_as_visitor_17_and_never_returns_the_other_cust
 
 @pytest.mark.postgres
 def test_without_the_join_rows_the_same_read_refuses_as_it_did_in_run_7(api_db, tmp_path, monkeypatch, owned_world_resources):
-    """The before: the demo world holds no subscriptions or plans, so the read refused (20 of 20 calls of the live run)."""
+    """The before: the demo world holds no subscriptions or plans, so the read refused (20 of 20 calls of the live run). It says so by its
+    own code; `rows_not_approved` is a read nobody approved."""
     read = _read_in_the_world(api_db, tmp_path, monkeypatch, acme('my_plan', SHOP_PLAN))
-    assert read['ok'] is False and read['error'] == 'rows_not_approved', read
+    assert read['ok'] is False and read['error'] == 'data_not_held', read
 
 
 # --- the brain is told which queries the self-test cannot read ----------------------------------------------------------
