@@ -16,7 +16,7 @@ from brain.designer_destination import read_draft
 from brain.ext.workspace import WorkspaceError
 from brain.graded import graded
 from agentogami.hosts.buildspec_validation import cap_floor_gap, read_buildspec_validation
-from agentogami.hosts.committed_build import deployments_of, read_committed_build
+from agentogami.hosts.committed_build import card_purpose, deployments_of, read_committed_build
 from agentogami.hosts.inbox import read_inbox
 from agentogami.hosts.knowledge_routes import job_view
 from agentogami.hosts.purpose_confirmation import _needs as purpose_needs
@@ -120,10 +120,10 @@ def _capture(kernel, products, principal, wid):
                 # card shows the purpose line). It confirms the CURRENT purpose only while the card's line is the current
                 # S1, and only when the owner approved that exact spec (never a peer's decision or a session-grant build):
                 # the rule hosts/brain_designer_facts.py applies to the Learn step.
-                from agentogami.hosts.spec_approval import spec_approval_state
-                shown = (manifest.get('purpose') or {}).get('subject_ref')
+                from agentogami.hosts.spec_approval import version_approval
+                shown = card_purpose(store, wid, status, manifest)
                 if (purpose is None and needs_ref and shown == needs_ref
-                        and spec_approval_state(store, wid, principal, ref).approved):
+                        and version_approval(store, wid, principal, ref).approved):
                     purpose = 'build-approval:' + ref.spec_hash
             except (WorkspaceError, OSError, ValueError, KeyError, TypeError):
                 pass  # A stale status pointer never proves a build.
@@ -354,8 +354,11 @@ def _live_step(products, principal, wid, build, changed, serving=None, served_he
         return none
     if fact.state == 'none':
         # review F2: an earlier version the person put live is still served (Home and the header say live, with it)
-        return none if earlier is None else BlueprintStep(key='live', state='drafted',
-            summary='An earlier version is live; this version is not live yet.')
+        if earlier is not None:
+            return BlueprintStep(key='live', state='drafted', summary='An earlier version is live; this version is not live yet.')
+        # another version was live and the person stopped it: the agent is stopped, whichever version is the current one
+        return none if serving is None or serving.status != 'stopped' else none.model_copy(update={
+            'summary': 'Your agent is stopped. This version is not live yet.'})
     if fact.state == 'starting':
         return BlueprintStep(key='live', state='drafted', summary='Starting your agent on this server.')
     if fact.state == 'failed':

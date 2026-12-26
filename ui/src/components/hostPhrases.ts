@@ -64,6 +64,7 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['The latest test report is for a different version.', 'host.step.test.other'],
   ['Not live yet.', 'host.step.live.none'],
   ['Go live requested — this server does not start agents yet.', 'host.step.live.requested'],   // 
+  ['Your agent is stopped. This version is not live yet.', 'host.step.live.stoppedNew'],
   ['An earlier version is live; this version is not live yet.', 'host.step.live.earlier'],   //  review F2
   ['Delivered — tested locally (not yet deployed).', 'host.live.local'],
   ['Your agent is live.', 'host.live.live'],

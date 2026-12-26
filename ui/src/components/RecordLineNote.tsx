@@ -19,6 +19,7 @@ export function RecordLineNote({ line }: { line: RecordLine }) {
     ? line.count === null || line.of === null ? t('record.self_test')
       : line.graded !== null && line.graded < line.of ? `${t('record.self_testGraded', { passed: line.count, graded: line.graded })} · ${restLine(t, num, line.of - line.graded - line.untested, line.untested)}`
         : t('record.self_testOf', { n: line.count, of: line.of })
+    : line.live && line.version !== null ? t('record.restoreLiveN', { n: line.version })
     : t((reading || line.version === null ? `record.${line.kind}` : `record.${line.kind}N`) as MessageKey,
       { n: reading ? line.count ?? 0 : line.version ?? 0 });
   const when = new Date(line.at);

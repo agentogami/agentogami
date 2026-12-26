@@ -684,12 +684,12 @@ class DesignerFlow:
                 gates = gates.model_copy(update={'carried': CarriedView(completed_at=card['carried'].get('completed_at'), accepted=clicked)})
                 if not clicked:
                     gates = gates.model_copy(update={'eligible': False, 'failing': ['Accept the carried test results']})
-            approval = await self._approvals.state(actor, wid, spec_ref)
+            approval = await self._approvals.version_state(actor, wid, spec_ref)   # a version they returned to was approved with its build
             deliver = await self._delivery.state(actor, wid, spec_ref)
             if not deliver.approved and (before := await asyncio.to_thread(self._live_before, actor, wid, spec_ref)) is not None:
                 # A version the person returned to, that they had approved and put live before: it is live, starting or stopped, never a
                 # new version that waits for its first Go live
-                approval, deliver = await self._approvals.state(actor, wid, before), await self._delivery.state(actor, wid, before)
+                deliver = await self._delivery.state(actor, wid, before)
             fact = await asyncio.to_thread(self._live_fact, actor, wid, spec_ref) if deliver.approved else None
             live = bool(fact is not None and fact.live)
             stopped = deliver.approved and not live and await asyncio.to_thread(self._stopped_by_owner, actor, wid, spec_ref)

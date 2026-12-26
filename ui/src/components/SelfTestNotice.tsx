@@ -62,10 +62,12 @@ function readMarker(workspaceId: string): Marker | null {
   } catch { return null; }
 }
 
-export function SelfTestNotice({ workspaceId, latestRunId, reporting, reported, idle, onContinue }: {
+export function SelfTestNotice({ workspaceId, latestRunId, reporting, reported, returnedAt, idle, onContinue }: {
   workspaceId: string; latestRunId: string;
   /** The self-test whose report the Brain has said in the conversation (`reportedTest`), or ''. */
   reported: string;
+  /** When the person last returned to another version (`returnedAt`): a test that had finished by then is not announced again. */
+  returnedAt: string | null;
   /** The latest run is the platform's report of a finished self-test, or one nothing is saved of yet: no word of the person's. */
   reporting: boolean;
   /** The designer is not working and nothing is queued, being sent, or kept as a failed attempt: a press can be sent now. */
@@ -116,7 +118,8 @@ export function SelfTestNotice({ workspaceId, latestRunId, reporting, reported, 
   // When a test has just ended the two reads arrive one after the other: a report the review card does not name is the test before's.
   const named = review.data?.gates?.evaluation_id ?? null;
   useSameReport(workspaceId, named, report?.evaluation_id);
-  const finished = report && (named === null || named === report.evaluation_id) ? report : null;   // every stored report is a finished self-test, with or without cases that have no result
+  const past = report && returnedAt !== null && Date.parse(report.current.completed_at ?? '') <= Date.parse(returnedAt);
+  const finished = report && !past && (named === null || named === report.evaluation_id) ? report : null;   // every stored report is a finished self-test, with or without cases that have no result
   // cases with no verdict (a limit stopped them, or the checker could not judge them), counted as the header and the report count them
   // (gradedCounts.ts): "4 of 4 graded tests passed · 13 not graded", never the stopped cases alone ("9 could not be graded")
   const counts = finished ? gradedCounts(finished.totals.passed, finished.totals.of, finished.totals.failed, finished.untested?.length ?? 0) : null;

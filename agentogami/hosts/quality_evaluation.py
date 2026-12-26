@@ -235,6 +235,12 @@ class QualityEvaluation:
         proof=self._build_proof(actor,workspace_id)
         return None if proof is None else proof[0]
 
+    def _build_refs(self,actor,workspace_id):
+        """`_build_ref` and, for a version the person returned to, every other SpecRef it was committed as
+        (`committed_build.deployments_of`), whose test reports are its own; () before any build."""
+        ref=self._build_ref(actor,workspace_id)
+        return () if ref is None else deployments_of(self.products.owned(actor,workspace_id).status(workspace_id),ref)
+
     def _build_proof(self,actor,workspace_id):
         """(SpecRef, manifest) of the owned committed build, or None before any build.
 

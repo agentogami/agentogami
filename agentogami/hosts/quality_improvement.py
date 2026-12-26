@@ -16,7 +16,7 @@ candidate only through the typed editor, chosen by the brain.
 import asyncio
 from dataclasses import dataclass
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 
 from agentogami.capabilities.quality.candidate_rows import _record
 from agentogami.capabilities.quality.improvement import MAX_ROUNDS, Round, counted, next_step, pins_of
@@ -53,25 +53,26 @@ async def task_candidates(conn, scope, task_id):
     return [_record(row) for row in rows]
 
 
-async def latest_evaluation(conn, scope, ref):
-    """The newest COMPLETED evaluation id of exactly this agent version in this scope, or None."""
+async def latest_evaluation(conn, scope, *refs):
+    """The newest COMPLETED evaluation id of exactly this agent version in this scope, or None. `refs`: its SpecRef, or each one it was
+    committed as (`committed_build.deployments_of`)."""
     rows = (await conn.execute(select(evaluation_jobs.c.evaluation_id, evaluation_reports.c.report)
         .join(evaluation_reports, and_(evaluation_reports.c.client_id == evaluation_jobs.c.client_id,
               evaluation_reports.c.tenant_id == evaluation_jobs.c.tenant_id,
               evaluation_reports.c.op_id == evaluation_jobs.c.op_id))
         .where(*_scope(evaluation_jobs, scope), evaluation_jobs.c.phase == 'completed',
                evaluation_reports.c.phase == 'completed',
-               evaluation_jobs.c.claim.contains({'request': {'agent_version': ref.model_dump(mode='json')}})))).mappings().all()
+               or_(*(evaluation_jobs.c.claim.contains({'request': {'agent_version': ref.model_dump(mode='json')}}) for ref in refs))))).mappings().all()
     ranked = sorted(((row['report'].get('completed_at') or '', row['evaluation_id']) for row in rows))
     return ranked[-1][1] if ranked else None
 
 
-async def tested_set(conn, scope, ref):
+async def tested_set(conn, scope, *refs):
     """The set (its sha256) the newest stored self-test of exactly this agent version ran on, finished or with questions left ungraded,
     or None: whether the version was tested on the current questions, which `latest_evaluation` (a full result only) does not say."""
     rows = (await conn.execute(select(evaluation_reports.c.evaluation_id, evaluation_reports.c.report).where(
         *_scope(evaluation_reports, scope),
-        evaluation_reports.c.report.contains({'pins': {'agent_spec_ref': ref.model_dump(mode='json')}})))).all()
+        or_(*(evaluation_reports.c.report.contains({'pins': {'agent_spec_ref': ref.model_dump(mode='json')}}) for ref in refs))))).all()
     newest = max(((row.report.get('completed_at') or '', row.evaluation_id, row.report['pins'].get('set_sha256')) for row in rows),
                  default=None)
     return None if newest is None else newest[2]

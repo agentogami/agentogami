@@ -237,16 +237,16 @@ def _version_number(spec, status):
     return int(found.group(1)) if found else None
 
 
-def _record_line(event_id, record, at, *, version=None, count=None, of=None, graded=None, untested=None):
+def _record_line(event_id, record, at, *, version=None, count=None, of=None, graded=None, untested=None, live=False):
     """One line; `at` is a datetime or the ledger's own UTC stamp (`YYYY-MM-DDTHH:MM:SSZ`), sent as ISO 8601 in UTC. `of` and
     `graded` (a self-test's line only) are its questions and how many of them got a verdict: `count` passed of those, and
-    `untested` could not run in the test."""
+    `untested` could not run in the test. `live` (a return's line only): that return put the version live."""
     from datetime import datetime, timezone
     if isinstance(at, str):
         at = datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ")
     when = (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat()
     return {"kind": "record", "id": f"record:{event_id}", "record": record, "at": when, "version": version, "count": count,
-            **({"of": of, "graded": graded, "untested": untested} if of is not None else {})}
+            **({"of": of, "graded": graded, "untested": untested} if of is not None else {}), **({"live": True} if live else {})}
 
 
 def serving_decisions(store, workspace_id, principal):
@@ -316,11 +316,18 @@ def return_records(store, workspace_id, principal):
 
 def ledger_records(store, workspace_id, principal):
     """A record line for each of the person's verified decisions on serving (`serving_decisions`) and each return to an earlier version
-    (`return_records`: one line, also when the server puts that version live by itself). Blocking."""
-    returned = return_records(store, workspace_id, principal)
-    return [*(_record_line(item["event_id"], item["record"], item["at"], version=item["version"])
-              for item in serving_decisions(store, workspace_id, principal)
-              if item["request_id"].removeprefix("golive-restore:") not in returned), *returned.values()]
+    (`return_records`: one line, also when the server puts that version live by itself; it says so once the server's own receipt
+    shows that it did). Blocking."""
+    from agentogami.contracts import SpecRef
+    from agentogami.hosts.delivery_receipt import went_live
+    returned, lines = return_records(store, workspace_id, principal), []
+    for item in serving_decisions(store, workspace_id, principal):
+        by = returned.get(item["request_id"].removeprefix("golive-restore:"))
+        if by is None:
+            lines.append(_record_line(item["event_id"], item["record"], item["at"], version=item["version"]))
+        elif went_live(store, workspace_id, principal, SpecRef.model_validate(item["ref"])):
+            by["live"] = True
+    return [*lines, *returned.values()]
 
 
 def reading_records(rows):

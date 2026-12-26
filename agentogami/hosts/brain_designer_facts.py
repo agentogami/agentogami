@@ -22,7 +22,7 @@ from brain.ext.workspace import WorkspaceError
 from agentogami.hosts.agent_copy_origins import knowledge_origins
 from agentogami.hosts.brain_designer import DesignerFlow, EvidenceRow, LearnFacts, PhaseInputs, designer_router
 from agentogami.hosts.buildspec_validation import read_buildspec_validation
-from agentogami.hosts.committed_build import read_committed_build
+from agentogami.hosts.committed_build import card_purpose, read_committed_build
 from agentogami.hosts.product import principal_binding
 from agentogami.hosts.purpose_confirmation import PurposeConfirmation
 from agentogami.hosts.quality_evaluation import QualityEvaluation
@@ -172,10 +172,10 @@ class KernelLearnFacts:
                 # 'sha256:' + the typed draft's spec hash. Review MEDIUM-3: the build's purpose line counts as the
                 # client's confirmation only when the client approved that exact spec (the owner's own build card or the
                 # exact-spec card): never a session-grant build or another person's decision.
-                from agentogami.hosts.spec_approval import spec_approval_state
-                approved = spec_approval_state(store, wid, actor, ref).approved
+                from agentogami.hosts.spec_approval import version_approval
+                approved = version_approval(store, wid, actor, ref).approved
                 built = {'build_design_hash': manifest.get('source_hash'),
-                         'build_purpose_ref': (manifest.get('purpose') or {}).get('subject_ref') if approved else None}
+                         'build_purpose_ref': card_purpose(store, wid, store.status(wid), manifest) if approved else None}
             return {'design': design, **built}
 
     async def _named(self, actor, wid):

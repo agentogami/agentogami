@@ -335,7 +335,7 @@ def test_a_version_returned_to_shows_as_live_starting_or_stopped_and_start_again
 
             await _return_to(api, wid, 1, 'back-to-1')          # version 1 was never live: version 2 keeps serving until its own Go live
             found = await standing()
-            assert says(found) == (1, False, False, False, 'live', False) and found['built']['approvable'], found
+            assert says(found) == (1, False, True, False, 'live', False), 'approved with its build, and it waits for its Go live'
             assert found['open_cards'] == ['version']
             assert (await _go_live(api, wid, 'one')).status_code == 200
             assert says(await served()) == (1, True, False, False, 'live', True)
@@ -376,6 +376,8 @@ def test_a_version_returned_to_shows_as_live_starting_or_stopped_and_start_again
 
             thread = await api.get(f'{base}/brain/transcript', headers=_headers())
             lines = [(item['record'], item['version']) for item in _record_items(thread.json())]
+            assert [item.get('live', False) for item in _record_items(thread.json()) if item['record'] == 'restore'] == [False, True, False], (
+                'only the return that itself put a version live says so')
             assert [line for line in lines if line[0] == 'restore'] == [('restore', 1), ('restore', 2), ('restore', 1)], lines
     on_the_host(brain_client, scenario())
 

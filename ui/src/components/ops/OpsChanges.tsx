@@ -9,6 +9,7 @@ import { readImprovementHistory, type ImprovementHistory } from "../../api/impro
 import { Button } from "../ui/primitives";
 import { useLiveView } from "../LivePanel";
 import { useAgentNext } from "../StatusStrip";
+import { saidWith, testCount } from "../nextStep";
 import { Chip, ErrBox, Group } from "./common";
 import { ClampedText } from "../ClampedText";
 import { useText, type MessageKey } from "../../i18n";
@@ -136,7 +137,7 @@ export function OpsChanges({ wsId, onAsk }: { wsId: string; onAsk?: (request: st
   const cards = current.data?.resolved?.enabled_cards ?? [];
   // the returned version's own last self-test, from the read the header is drawn from; nothing is said while there is none
   const built = useAgentNext(wsId).data?.built ?? null;
-  const tested = rolled && built?.version === rolled.to && built.test?.passed != null && built.test.of ? built.test : null;
+  const tested = rolled && built?.version === rolled.to && built.test?.of ? testCount({ ...built.test, passed: built.test.passed ?? null, of: built.test.of }) : null;
   // versions that appear on either side of any diff artifact
   const versions = Array.from(
     new Set(
@@ -170,7 +171,7 @@ export function OpsChanges({ wsId, onAsk }: { wsId: string; onAsk?: (request: st
           {place && ` ${t(`versions.rolled.at.${place}` as MessageKey)}`}
           {rolled.conversation === "carried_over" && ` ${t("versions.rolled.carried")}`}
           {rolled.conversation === "left_behind" && ` ${t("versions.rolled.newConv")}`}
-          {tested && ` ${t("versions.rolled.tested", { passed: num(tested.passed!), of: num(tested.of!) })}`}
+          {tested && ` ${t("versions.rolled.tested", { result: saidWith((key, vars) => t(key as MessageKey, vars), tested) })}`}
           {rolled.atOnce.length > 0 && <div dir="auto" className="bidi-auto">{t("versions.rolled.atOnce", { list: rolled.atOnce.join(", ") })}</div>}
           {rolled.notRestored.some((k) => k !== "conversation") && (
             <div>
@@ -233,6 +234,7 @@ export function OpsChanges({ wsId, onAsk }: { wsId: string; onAsk?: (request: st
           {armed != null && (
             <div className="ops-callout ops-arm" role="group" aria-label={t("versions.return.confirm", { v: num(armed) })}>
               <p>{t("versions.return.explain", { v: num(armed) })}</p>
+              {built?.changed && <p>{t("versions.return.setAside")}</p>}
               {before && <p>{t(`versions.return.when.${before}` as MessageKey, { v: num(armed) })}</p>}
               <div className="ops-row">
                 <Button variant="danger" onClick={() => rollback.mutate(armed)} disabled={rollback.isPending} aria-busy={rollback.isPending || undefined}>
