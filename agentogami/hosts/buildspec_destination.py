@@ -1301,6 +1301,9 @@ class _KernelBuildDestination(BrainBuildDestination):
             # A rebuild's card shows what changed from the build the client approved before (display only: the
             # approval binds the manifest digest, never this text)
             committed = self._committed_manifest(status)
+            if committed is not None:   # a return's record does not say what the card of that version said
+                from agentogami.hosts.committed_build import as_on_its_card
+                committed = as_on_its_card(self.store, self.workspace_id, status, committed)
             named = connection_names(self.client.root, manifest, committed)
             audience = _built_choices(manifest)["audience"]
             tools, actions = connection_tools(manifest, self.client.root, audience), card_actions(manifest, self.client.root, audience)

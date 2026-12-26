@@ -10,6 +10,7 @@ that `hosts/api.create_app` includes beside the purpose and blueprint routers.
 """
 import asyncio
 import logging
+from dataclasses import replace
 from types import SimpleNamespace
 
 from agentogami.capabilities.knowledge.store import KnowledgeStore
@@ -135,7 +136,13 @@ class KernelLearnFacts:
         # The client's approval of the build card confirms the purpose line it showed; it confirms
         # the CURRENT purpose only while that line is unchanged (a real change of S1 asks again, on the next build card).
         built_purpose = records.pop('build_purpose_ref', None)
-        confirmed = purpose.confirmed or (built_purpose is not None and built_purpose == purpose.subject_ref)
+        on_the_card = built_purpose is not None and built_purpose == purpose.subject_ref
+        confirmed = purpose.confirmed or on_the_card
+        if on_the_card and records['design'] is not None:
+            # The card showed the approved design with this very purpose, so the design is made for it, and so is what is edited in it
+            # since (Go live stays closed for that until it is built). The draft itself remembers only the purpose at its last
+            # `set_purpose`: an edit left it with an earlier one for good, and no build could go live.
+            records['design'] = replace(records['design'], purpose_at=purpose.subject_ref)
         return PhaseInputs(purpose_ref=purpose.subject_ref, purpose_confirmed=confirmed,
             named=await self._named(actor, wid), **records)
 

@@ -414,6 +414,11 @@ def test_r1_the_pointer_counts_the_status_lines_report():
     assert committed_not_passing(reports, {"spec_ref": ref}) == 2
     assert committed_not_passing(reports, {"spec_ref": None}) is None
     assert committed_not_passing(reports[2:], {"spec_ref": ref}) is None
+    # a version returned to is committed under a reference of its own; its test is its own build's
+    returned = {**ref, "spec_hash": "3" * 64}
+    keys = {"build-1": {"version": 1, "spec_hash": "sha256:d", "spec_ref": ref},
+            "restore:x": {"version": 1, "spec_hash": "sha256:d", "spec_ref": returned}}
+    assert committed_not_passing(reports, {"spec_ref": returned, "build_keys": keys}) == 2
 
 
 def test_r1_the_scaffold_routes_own_input_is_never_the_clients_words():

@@ -18,7 +18,7 @@ import { LiveReason } from './LiveReason';
 import { startLive } from '../api/goLiveClient';
 import type { LiveView } from '../api/goLiveClient';
 import { AgentSteps, phaseLabel, stepsOf } from './AgentSteps';
-import { builtBadge, builtState } from './builtState';
+import { builtBadge, builtState, changeLine } from './builtState';
 import { builtTestLine, gradedCounts, notRunLine, restLine, testStopped } from './gradedCounts';
 import { useDesignerWorking } from './StatusStrip';
 import { IngestCards } from './IngestCards';
@@ -198,7 +198,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   // cases a limit stopped before their verdict are not graded: never "things to improve" to fix when no answer failed
   const builtLine = (kind: 'issues' | 'passed') => builtTestLine(t, num, kind, { ...counts!, failed: card.gates?.failed ?? test.failed,
     untested: card.gates?.untested ?? test.untested ?? 0, ungraded: test.ungraded, stopped: testStopped(card.gates, test) });
-  const builtDetail = state === 'improving' ? t('review.built.improving') : state === 'changed' ? t('review.built.changed') : state === 'testing' ? t('review.built.testing') : state === 'starting' ? t('review.built.starting') : state === 'finishing' ? t('review.built.finishing') : state === 'untested' ? t('review.built.untested')
+  const builtDetail = state === 'improving' || state === 'changed' ? t(changeLine(card, state)) : state === 'testing' ? t('review.built.testing') : state === 'starting' ? t('review.built.starting') : state === 'finishing' ? t('review.built.finishing') : state === 'untested' ? t('review.built.untested')
     : state === 'not_run' ? test.of !== null ? notRunLine(t, num, test.ungraded, test.of) : t('review.built.notTestable')
     : state === 'issues' && !counts ? t('review.built.issuesBare') : counts ? builtLine(state === 'issues' ? 'issues' : 'passed') : '';
   const stoppedWords = (at: string | null) => {

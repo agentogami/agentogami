@@ -138,11 +138,13 @@ async def _committed_report(kernel, products, principal, wid):
 
 
 def committed_not_passing(reports, status):
-    """Pure: the cases that did not pass in the newest report pinned to the committed build (`status.spec_ref`), chosen by
+    """Pure: the cases that did not pass in the newest report pinned to the committed build (`committed_build.tested_as`), chosen by
     (completed_at, evaluation_id) as the status line chooses it; None without a committed build or without such a report."""
+    from agentogami.hosts.committed_build import tested_as
     ref = status.get("spec_ref")
+    refs = tested_as(status) or (ref,)
     mine = [((row["report"].get("completed_at") or ""), row["evaluation_id"], row["report"]) for row in reports
-            if ref and isinstance(row["report"], dict) and (row["report"].get("pins") or {}).get("agent_spec_ref") == ref]
+            if ref and isinstance(row["report"], dict) and (row["report"].get("pins") or {}).get("agent_spec_ref") in refs]
     if not mine:
         return None
     _, _, report = max(mine, key=lambda item: (item[0], item[1]))

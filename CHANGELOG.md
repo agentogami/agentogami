@@ -34,6 +34,11 @@ The date records this development entry, not a publication date.
   counts the last test as the header does ("11 of 12 graded tests passed · 1 not graded", not "11 of 13 questions").
 - Fix: a return no longer brings back the notice of a self-test that had finished before it, and its line in the conversation says so when
   the return itself put the version live.
+- Fix: a build you approved can go live after the agent's purpose changed. Go live said that the purpose changed after the design was made,
+  for that build and every later one, when the Brain had edited the agent's instructions instead of writing them again. The card you
+  approved showed the new purpose, and that approval counts, also on the Files page. A purpose changed after it still waits for a build.
+- Fix: the panel no longer says "You can go live with this one now" while the Go live menu says that the version is not ready.
+- Fix: after a return, the next build card says what the purpose was (it said "none"), and the Files page shows that version's last test.
 - Fix: a version built twice from the same design can be returned to. The second record of its build made every return to it fail.
 - Fix: a version whose actions write in another system can be returned to. It was refused by today's rules because the return tried it under
   a stricter profile than a build of it uses; every rule and approval of a build today stays in force. What still refuses names the reason.
