@@ -1073,6 +1073,27 @@ test('each foldable part of the page has a sign that it opens, and the sign turn
   }
 });
 
+// The sign is a square's bottom corner: left to right -45deg points to the words and 45deg down; right to left it is the other way round.
+for (const [lang, dir, closed, open] of [['en', 'ltr', -45, 45], ['fa', 'rtl', 45, -45]] as const) {
+  test(`the sign of a fold points to its words when it is closed and down when it is open (${lang})`, async ({ page }) => {
+    await page.addInitScript(language => localStorage.setItem('agentogami_studio_language', language), lang);
+    await fixture(page, () => ({ status: 200, json: view({ failures: [failure('Please delete task 12.', { technical: ['delete_one_task {"task_number": 12}'] })],
+      failures_hidden: 0, regressions: [], fixed: [] }) }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const folds = page.locator('details.quality-detail > summary');
+    await expect(folds).toHaveCount(2);
+    for (const fold of await folds.all()) {
+      await expect(fold).toHaveCSS('direction', dir);
+      const angle = () => fold.evaluate(element => { const { a, b } = new DOMMatrix(getComputedStyle(element, '::before').transform); return Math.round(Math.atan2(b, a) * 180 / Math.PI); });
+      await expect.poll(angle).toBe(closed);
+      await fold.click();
+      await expect.poll(angle).toBe(open);
+    }
+    await folds.first().click();   // one closed beside one open
+    if (process.env.SHOT_DIR) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOT_DIR}/fold-${lang}.png`, fullPage: true }); }
+  });
+}
+
 test('a question not graded for another reason beside it keeps "Run the test again"', async ({ page }) => {
   await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: null, totals: totals(10, 12, 0, 2),
     failures: [waiting, failure('What is the refund window?', { result: 'indeterminate', why: ['scheduled case has no result'] })], failures_hidden: 0, regressions: [], fixed: [] }) }));

@@ -127,9 +127,24 @@ function ApprovalCardState({ approval, active = true, onPendingChange, onRefresh
   // N3: a card that opens below the fold brings its END into view (the nearest edge, nothing else moves), so the decision row sits at its
   // place under the card's last line; it then stays in reach by sticking (approval-decision) while the person reads upwards. The mark is
   // after the row: scrolling to the row itself did nothing, because a stuck row already counts as in view and then covered the text.
-  // It runs once for the card, and not for a card that is already decided or closed.
+  // Not for a card that is already decided or closed.
+  // What arrives later can change the room (a side panel opens and the card wraps taller, the window or the message box changes size): the
+  // end is then brought back, while it was in view and the person has not begun to work in the card. Who scrolled up is left there.
   useEffect(() => {
-    if (active && !committed && !closed) cardEnd.current?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    const end = cardEnd.current, card = end?.parentElement;
+    if (!end || !card || !active || committed || closed) return;
+    const show = () => end.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    show();
+    let inView = true;
+    const seen = new IntersectionObserver(entries => { inView = entries[entries.length - 1].isIntersecting; });
+    seen.observe(end);
+    // a new size is told before the mark's place in the same frame, so inView still says where the person was
+    const resized = new ResizeObserver(() => { if (inView) show(); });
+    for (let element: HTMLElement | null = card; element; element = element.parentElement) resized.observe(element);
+    const stop = () => { seen.disconnect(); resized.disconnect(); };
+    card.addEventListener('pointerdown', stop);
+    card.addEventListener('keydown', stop);
+    return () => { stop(); card.removeEventListener('pointerdown', stop); card.removeEventListener('keydown', stop); };
   }, [active, committed, closed]);
   useEffect(() => {
     if (committed || !active) return;
