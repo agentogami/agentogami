@@ -160,3 +160,71 @@ jobs:
             !build/**/vite-cache
             !build/*-dist
             !.tmp-*-vite-cache
+
+  # Studio's fixture specs (ui/e2e: the host is answered at the network edge). Not a required check: it is here so that a spec
+  # cannot fall behind Studio unseen. A leg is some configs of ui/scripts/run-fixture-specs.mjs, kept under about 20 minutes;
+  # its job summary gives the time and the result of each config.
+  fixtures:
+    name: fixtures (${{ matrix.leg }})
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.repository_visibility == 'public')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: redesign-1
+            configs: redesign
+            shard: 1/2
+          - leg: redesign-2
+            configs: redesign
+            shard: 2/2
+          - leg: attachments-agent-page
+            configs: attachments agent-page
+          - leg: a-d
+            configs: blueprint-tiles build-profile busy-stopping chat-sources chat-progress console credential-card credential-help designer-cards designer-checklist google-signin connect
+          - leg: lanes
+            configs: e2e-b final-pass webhooks public-chat copy-agent design-system named-home page-choice brain-home
+          - leg: e-n
+            configs: native-approvals native-build-display native-console native-studio conversations explicit-work inbox-live feedback-staff operator-area
+          - leg: q-w
+            configs: quality-tab questions reconnect rtl-cards run-timeline studio-language scaffold-execution session-mode task-control views workspace-deletion
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Did the change touch what the fixture specs run?
+        id: touched
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            changed="$(git diff --name-only HEAD^1 HEAD -- ui packages/brand .github/workflows/ci.yml)"
+          else
+            changed=all
+          fi
+          if [ -n "$changed" ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "Fixture specs not run: nothing under ui/, packages/brand/ or this workflow changed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.touched.outputs.run == 'yes'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Studio and Chromium
+        if: steps.touched.outputs.run == 'yes'
+        run: |
+          npm --prefix ui ci
+          cd ui && npx playwright install --with-deps chromium
+      - name: Fixture specs
+        if: steps.touched.outputs.run == 'yes'
+        env:
+          FIXTURE_RESULTS: test-results/fixtures
+          FIXTURE_SHARD: ${{ matrix.shard }}
+        run: cd ui && node scripts/run-fixture-specs.mjs ${{ matrix.configs }}
+      - name: Keep the traces of failures
+        if: failure() && steps.touched.outputs.run == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fixtures-${{ matrix.leg }}
+          retention-days: 7
+          path: ui/test-results/fixtures
