@@ -499,7 +499,12 @@ async def _latest_evaluation(kernel, products, principal, wid, go_live=None, mis
         ref = status.get('spec_ref')
         if not ref:
             return None
-        ref = agent_ref or ref
+        if agent_ref is None:
+            from agentogami.contracts import SpecRef
+            from agentogami.hosts.committed_build import deployments_of
+            tested = [item.model_dump(mode='json') for item in deployments_of(status, SpecRef.model_validate(ref))]
+        else:
+            ref, tested = agent_ref, [agent_ref]
         async with kernel.host.engine.connect() as conn:
             reports = (await conn.execute(select(evaluation_reports.c.evaluation_id, evaluation_reports.c.phase,
                 evaluation_reports.c.report).where(evaluation_reports.c.client_id == principal.client_id,
@@ -510,7 +515,7 @@ async def _latest_evaluation(kernel, products, principal, wid, go_live=None, mis
                 evaluation_jobs.c.client_id == principal.client_id, evaluation_jobs.c.tenant_id == principal.tenant_id,
                 evaluation_jobs.c.workspace_id == wid, evaluation_jobs.c.phase.in_(('admitted', 'running'))))).all()
         mine = [(row.report.get('completed_at') or '', row) for row in reports
-                if (row.report.get('pins') or {}).get('agent_spec_ref') == ref]
+                if (row.report.get('pins') or {}).get('agent_spec_ref') in tested]
         open_ = [(evaluation_id, phase) for evaluation_id, claim, phase in running
                  if (claim.get('request') or {}).get('agent_version') == ref]
         if open_:
@@ -661,20 +666,22 @@ async def _earlier_build(kernel, products, principal, wid):
                 evaluation_reports.c.report).where(evaluation_reports.c.client_id == principal.client_id,
                 evaluation_reports.c.tenant_id == principal.tenant_id,
                 evaluation_reports.c.workspace_id == wid))).all()
-        return _earlier_report(reports, ref)
+        from agentogami.contracts import SpecRef
+        from agentogami.hosts.committed_build import deployments_of
+        return _earlier_report(reports, *(item.model_dump(mode='json') for item in deployments_of(status, SpecRef.model_validate(ref))))
     except Exception:   # a projection: never the reason the phase line is missing
         logging.getLogger(__name__).warning("earlier build self-test facts unavailable", exc_info=True)
         return None
 
 
-def _earlier_report(reports, ref):
-    """P50: the newest completed report pinned to a build other than `ref`, as {evaluation_id, passed, failed, of}, or None. An
+def _earlier_report(reports, *refs):
+    """P50: the newest completed report pinned to a build other than `refs` (the committed build's), as {evaluation_id, passed, failed, of}, or None. An
     incomplete report is not a result (its figures come from a run that did not finish), so it is never shown here. With
     `could_not_run` when there is one."""
     earlier = []
     for row in reports:
         pinned = (row.report.get('pins') or {}).get('agent_spec_ref')
-        if row.phase == 'completed' and pinned and pinned != ref:
+        if row.phase == 'completed' and pinned and pinned not in refs:
             earlier.append((row.report.get('completed_at') or '', row))
     if not earlier:
         return None

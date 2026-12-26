@@ -54,6 +54,10 @@ def live_fact(store, wid, actor, ref, *, serving=None, served_here=False) -> Liv
     if stop_requested(store, wid, actor, ref):
         # R2-3: the person's newest serving record for this version is a Stop the deployer has not processed yet
         return LiveFact('stopped')
+    if served_here and not own_record(store, wid, actor, ref):
+        # A version the person returned to that was live before, with no click about it since: nothing starts it by itself. An earlier
+        # version that still serves is `earlier_live`'s; else the agent is stopped, and Start again starts this one.
+        return LiveFact('none' if serving is not None and serving.serving is not None else 'stopped')
     if serving is not None and serving.spec_ref == ref:
         refreshing = serving.kind == 'serve' and serving.serving == ref     # the same build keeps serving while it is started again
         if serving.status == 'starting' and not refreshing:
@@ -104,6 +108,12 @@ def stop_requested(store, wid, actor, ref) -> bool:
     from agentogami.hosts.golive import GoLive
     desired = GoLive.desired(store, wid, actor, ref)
     return desired is not None and desired[0] == 'stop'
+
+
+def own_record(store, wid, actor, ref) -> bool:
+    """Whether the person made any record about serving `ref` itself (`GoLive.desired`), not only about an earlier deployment of it."""
+    from agentogami.hosts.golive import GoLive
+    return GoLive.desired(store, wid, actor, ref) is not None
 
 
 def version_of(status, ref) -> int | None:

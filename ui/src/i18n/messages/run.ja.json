@@ -280,6 +280,7 @@
   "mode.retrySwitch": "切り替えを再試行",
   "mode.loading": "モードを読み込み中…",
   "mode.saving": "モードを保存中…",
+  "mode.runUnread": "現在の実行の状態がわかると、切り替えられるようになります。",
   "mode.tryAgain": "もう一度試す",
   "attach.button": "ファイルを添付",
   "attach.hint": "最大{n}ファイル・各25 MiBまで",

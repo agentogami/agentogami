@@ -91,6 +91,11 @@ const TOO_MANY_LINE = /^the agent made (\d+) calls? of (.+), more than the (\d+)
 /** hosts/quality_evidence.py `failed_tool_lines`, the tool already in words (hosts/case_words.py): what failed, never the code; the line as
  * the engine wrote it stands in the technical details. */
 const FAILED_TOOL_LINE = /^a tool call failed during this case: (.+?) (?:failed with (.+)|raised .+|failed \(.+\))$/s;
+/** adapters/sql: why a lookup of the test got no rows. `rows_not_approved` was every such failure of an older test. */
+const READ_FAILURES: Record<string, string> = { rows_not_approved: 'quality.whyLine.toolNoData', data_not_held: 'quality.whyLine.toolDataNotHeld',
+  read_not_supported: 'quality.whyLine.toolNotSupported', read_failed: 'quality.whyLine.toolTestFault' };
+/** The lookup refused a value: its declared type, or the database's own class of bad values (SQLSTATE 22). */
+const BAD_VALUE_CODE = /^(?:parameters_refused|sql_statement_failed \(SQLSTATE 22[0-9A-Z]{3}\))$/;
 const MORE_FAILED_LINE = /^a tool call failed during this case: (\d+) more failed tool calls? (?:is|are) not listed$/;
 /** hosts/quality_evidence.py WORLD_GAP: the test's own data holds nothing for it, or (with a code) the client's database was closed. */
 const GAP_LINE = /^the platform could not run this case: the test world cannot answer (.+?) \((.+)\); this says nothing about your agent$/s;
@@ -151,7 +156,7 @@ export function caseLineWords(line: string): { key: string; vars: Record<string,
   const more = MORE_FAILED_LINE.exec(line.trim());
   if (more) return { key: 'quality.whyLine.moreToolsFailed', vars: { n: more[1] } };
   const broken = FAILED_TOOL_LINE.exec(line.trim());
-  if (broken) return { key: broken[2] === 'rows_not_approved' ? 'quality.whyLine.toolNoData' : 'quality.whyLine.toolFailed', vars: { what: `\u2068${broken[1]}\u2069` } };
+  if (broken) return { key: BAD_VALUE_CODE.test(broken[2] ?? '') ? 'quality.whyLine.toolValue' : READ_FAILURES[broken[2] ?? ''] ?? 'quality.whyLine.toolFailed', vars: { what: `\u2068${broken[1]}\u2069` } };
   const gap = GAP_LINE.exec(line.trim());
   if (gap) return { key: /; code \w+$/.test(gap[2]) ? 'quality.whyLine.databaseClosed' : 'quality.whyLine.noTestData', vars: { what: `\u2068${gap[1]}\u2069` } };
   const cut = NOT_CONFIRMED_LINE.exec(line.trim());

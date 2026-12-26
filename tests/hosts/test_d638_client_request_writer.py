@@ -142,7 +142,7 @@ def test_the_new_words_are_still_read_from_where_the_last_request_stopped():
     _with_a_blank(ledger)
     runner = Runner([json.dumps({'cases': []})])
     payload = run_async(Writer(ledger, runner, task='task-2', messages=(OPENING, SINGLE, said)).ensure('owner', 'ws'))
-    assert json.loads(runner.briefs[0].payload.split('\n')[1])['messages'] == [said, SINGLE] and payload['messages_read'] == 3
+    assert json.loads(runner.briefs[0].payload.split('\n')[1])['messages'] == [SINGLE, said] and payload['messages_read'] == 3
     silent = Runner([])
     assert run_async(Writer(ledger, silent, task='task-3', messages=(OPENING, SINGLE, said)).ensure('owner', 'ws')) is None, 'read once more, not at every build'
 
@@ -178,7 +178,7 @@ def test_what_the_client_says_now_gets_its_question_beside_the_sentences_read_ag
     payload = run_async(Writer(ledger, runner, task='task-2', messages=(*BLANKS[:4], COMPLAINT)).ensure('owner', 'ws'))
     quotes = [case['quote'] for case in payload['cases']]
     assert WRONG in quotes and set(BLANKS[:4]) <= set(quotes) and payload['messages_read'] == 5
-    assert json.loads(runner.briefs[0].payload.split('\n')[1])['messages'][0] == COMPLAINT, 'the new words come first'
+    assert json.loads(runner.briefs[0].payload.split('\n')[1])['messages'] == [*BLANKS[:4], COMPLAINT], 'in the order they were said'
 
 
 def test_with_room_for_one_more_the_new_words_get_it_whatever_order_the_writer_answers_in():
@@ -199,6 +199,59 @@ def test_more_sentences_than_one_request_reads_again_wait_for_the_next_build():
     assert len(first['again']) == writer.WRITER_CASES and WRONG in [case['quote'] for case in first['cases']]
     second = run_async(Writer(ledger, runner, task='task-3', messages=(*BLANKS, COMPLAINT)).ensure('owner', 'ws'))
     assert [case['quote'] for case in second['cases']] == list(BLANKS[4:]) and second['messages_read'] == 7
+
+
+NO_PRICES = 'It must never give a price in the chat, people should call us for that.'
+PRICES = 'I changed my mind: the assistant can tell people that hedges are 12 pounds per metre.'
+THANKS = 'Thank you, that looks good so far.'
+
+
+def _sent(runner):
+    return json.loads(runner.briefs[-1].payload.split('\n')[1])
+
+
+def _rule_with_a_blank():
+    ledger = Ledger()
+    run_async(Writer(ledger, Runner([case_reply(NO_PRICES)]), messages=(NO_PRICES,)).ensure('owner', 'ws'))
+    _with_a_blank(ledger)
+    return ledger
+
+
+def test_a_rule_the_client_changed_is_never_the_latest_word_when_its_old_sentence_is_read_again():
+    """The old sentence was sent after the new one, so the writer took "never give a price" for what the client wants now and wrote its
+    question, which the changed agent fails."""
+    runner = Runner([json.dumps({'cases': []})])
+    payload = run_async(Writer(_rule_with_a_blank(), runner, task='task-2', messages=(NO_PRICES, PRICES)).ensure('owner', 'ws'))
+    assert _sent(runner)['messages'] == [NO_PRICES, PRICES] and payload['again'] == [NO_PRICES]
+
+
+def test_a_change_the_writer_read_at_an_earlier_build_goes_with_the_old_sentence():
+    ledger, runner = _rule_with_a_blank(), Runner([case_reply(PRICES, 'What does a hedge of 10 metres cost?')])
+    earlier = dict(ledger.events[0]['payload'], task='task-2', words_sha256='0' * 64, cases=[], messages_read=3)   # read, and it wrote no question then
+    ledger.events.append(dict(ledger.events[0], payload=earlier))
+    payload = run_async(Writer(ledger, runner, task='task-3', messages=(NO_PRICES, PRICES, THANKS)).ensure('owner', 'ws'))
+    assert _sent(runner)['messages'] == [NO_PRICES, PRICES, THANKS]
+    assert [case['quote'] for case in payload['cases']] == [PRICES] and payload['dropped'] == [], 'words sent along may be quoted'
+    assert payload['messages_read'] == 3 and host.messages_read([event['payload'] for event in ledger.events]) == 3
+
+
+def test_attack_an_old_sentence_whose_newer_words_do_not_fit_is_not_sent_without_them():
+    ledger, silent = _rule_with_a_blank(), Runner([])
+    long = tuple(f'Note {at}: ' + 'we sell many plants. ' * 280 for at in range(5))
+    messages = (NO_PRICES, *long, PRICES)
+    ledger.events.append(dict(ledger.events[0], payload=dict(ledger.events[0]['payload'], task='task-2', words_sha256='0' * 64, cases=[], messages_read=len(messages))))
+    assert run_async(Writer(ledger, silent, task='task-3', messages=messages).ensure('owner', 'ws')) is None and silent.briefs == []
+
+
+def test_attack_a_sentence_the_client_took_out_stays_covered_when_it_is_sent_along():
+    from agentogami.capabilities.quality.models import digest
+    ledger = _with_blanks(2)
+    runner = InOrder([])
+    rebuilt = Writer(ledger, runner, task='task-2', messages=BLANKS[:2])
+    rebuilt.gone = frozenset({digest(ledger.events[0]['payload']['cases'][1])})
+    payload = run_async(rebuilt.ensure('owner', 'ws'))
+    assert _sent(runner)['messages'] == list(BLANKS[:2]) and _sent(runner)['already_covered'] == [BLANKS[1]]
+    assert [case['quote'] for case in payload['cases']] == [BLANKS[0]] and payload['dropped'] == [writer.DROPPED_REPEAT]
 
 
 def test_the_context_of_a_quote_is_the_clients_newest_words_also_when_an_older_message_is_read_again():

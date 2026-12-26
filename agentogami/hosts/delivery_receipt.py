@@ -57,9 +57,20 @@ def receipt_ref(spec_ref: SpecRef) -> SpecRef:
 
 def delivered(store, wid, actor, spec_ref) -> bool:
     """The person put THIS exact version live: the Go live click, or a serving record of their own, which a
-    restore of a serving workspace or a Start makes (golive.py). Neither is ever the brain's."""
+    restore of a serving workspace or a Start makes (golive.py). Neither is ever the brain's. A version they returned to counts as
+    put live when they had put it live before (`live_before`)."""
     return (spec_approval_state(store, wid, actor, spec_ref, subject=DELIVER_SUBJECT).approved
-            or spec_approval_state(store, wid, actor, spec_ref, subject=SERVING_SUBJECT).approved)
+            or spec_approval_state(store, wid, actor, spec_ref, subject=SERVING_SUBJECT).approved
+            or live_before(store, wid, actor, spec_ref) is not None)
+
+
+def live_before(store, wid, actor, spec_ref):
+    """The earlier SpecRef of a version the person returned to (`committed_build.deployments_of`) that carries their own Go live
+    click, or None. It starts nothing: only a serving record about `spec_ref` itself makes the server serve it."""
+    from agentogami.hosts.committed_build import deployments_of
+    with store.writer(wid):
+        earlier = deployments_of(store.status(wid), spec_ref)[1:]
+    return next((ref for ref in earlier if spec_approval_state(store, wid, actor, ref, subject=DELIVER_SUBJECT).approved), None)
 
 
 def record_receipt(store, wid, actor, spec_ref, receipt) -> dict:

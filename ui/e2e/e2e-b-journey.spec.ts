@@ -108,7 +108,8 @@ test('D12 after a decision made by keyboard focus moves to the decision line, no
   const allow = page.getByRole('button', { name: 'Allow once', exact: true });
   await allow.focus();
   await page.keyboard.press('Enter');
-  const line = page.getByText('You allowed Update your help file once.', { exact: true });
+  // the line is the status itself: the sentence in it stands beside the note the person may have written
+  const line = page.getByRole('status').filter({ hasText: /^You allowed Update your help file once\.$/ });
   await expect(line).toBeVisible();
   await expect(line).toBeFocused();
   await shot(page, 'd12-focus-after-decision-en');
@@ -119,7 +120,7 @@ test('D12 the same in the build card: Approve and build by keyboard leaves focus
   await openFixture(page, buildApproval());
   await page.getByRole('button', { name: 'Approve and build', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('You approved building your agent.', { exact: true })).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: /^You approved building your agent\.$/ })).toBeFocused();
 });
 
 test('D9 the first message from Home is on screen the moment the Design page opens, before its run has finished', async ({ page }) => {

@@ -223,6 +223,44 @@ def drop_removed_sources(store, wid, removed, engine) -> str | None:
         return changed.spec_hash
 
 
+def _kept_path(store, wid, spec_hash):
+    return store._proposal_path(wid, f'.versions/{ops.DRAFT_PATH}/b_{spec_hash[:56]}.json')
+
+
+def keep_design(store, wid, draft) -> None:
+    """Keep the design `draft` as it is, under its own hash, so that a return to the version built from it brings it back whole (the
+    build's manifest holds the compiled agent, not the reasons and the client's words behind each setting). The change history and the
+    applied batches are the workspace's, not a version's, so they are left out. Caller holds the writer."""
+    kept = ops.dumps(draft.model_copy(update={'history': (), 'applied': (), 'failed_cycles': 0, 'blocked_at': None,
+                                              'read_first_key': None, 'read_first_hash': None}))
+    path = _kept_path(store, wid, draft.spec_hash)
+    if not path.is_file() or path.read_text(encoding='utf-8') != kept:
+        store._proposal_replace(path, kept)
+
+
+def return_to_design(store, wid, version, built) -> None:
+    """The platform's own change to the draft when the person returned to an earlier version (hosts/rollback_service, after their
+    confirmation): that version's design is the saved one again, so nothing waits for a build and the designer's next change is made
+    on it. The design kept at that build is used, else `built`, the one read back from the build's own manifest. The design it
+    replaces is kept first, and the change history stays whole. The brain never calls it. Caller holds the writer."""
+    current = read_draft(store, wid)
+    if current is not None:
+        keep_design(store, wid, current)
+    path = _kept_path(store, wid, built.spec_hash)
+    design = ops.loads(path.read_text(encoding='utf-8')) if path.is_file() else built
+    if design.spec_hash != built.spec_hash:
+        raise WorkspaceError('the kept design is not the one of this version')
+    content = ops.dumps(design.model_copy(update={
+        # the person's return is their choice of this design for what the agent is for today
+        'purpose_at': purpose_reference(store, wid) or design.purpose_at,
+        **({} if current is None else {'history': current.history, 'applied': current.applied})}))
+    if len(content.encode('utf-8')) > _MAX_FILE:
+        raise WorkspaceError('the designer draft exceeds its bounded record limit')
+    store._proposal_replace(store._proposal_path(wid, ops.DRAFT_PATH), content)
+    store._emit(wid, 'file_changed', {'path': ops.DRAFT_PATH, 'authority': 'engine'})
+    store.record_event(wid, 'designer_draft_returned', {'version': version, 'spec_hash': built.spec_hash})
+
+
 def read_coverage_inputs(store, wid):
     """What 04.96's coverage report needs from the evidence log, or None when no designer draft exists ("not tracked")."""
     draft = read_draft(store, wid)

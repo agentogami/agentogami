@@ -250,7 +250,7 @@ def _record_line(event_id, record, at, *, version=None, count=None, of=None, gra
 
 
 def serving_decisions(store, workspace_id, principal):
-    """Each of the person's verified decisions on serving, oldest first: {event_id, record, at (the ledger's stamp), version, ref}.
+    """Each of the person's verified decisions on serving, oldest first: {event_id, record, at (the ledger's stamp), version, ref, request_id}.
     `record` is a Go live, or a switch (Go live on a version older than one that was served: the platform's receipt says so, never
     the earlier click alone), Stop, Start again or going back to a version; `version` its number (`_version_number`). Verified
     exactly as `spec_approval_state` reads a decision: the ledger event, its finished result kept by the one producer
@@ -291,14 +291,36 @@ def serving_decisions(store, workspace_id, principal):
                 if record is None:
                     continue
             found.append({"event_id": event["event_id"], "record": record, "at": event["at"], "version": version,
-                          "ref": spec.get("spec_ref")})
+                          "ref": spec.get("spec_ref"), "request_id": request_id})
     return found
 
 
+def return_records(store, workspace_id, principal):
+    """{request id: its record line} for each return to an earlier version the person confirmed and the platform finished (hosts/rollback_service.py),
+    whether or not anything served then: the confirmation's ledger event with its finished result, both of this owner. Blocking."""
+    from agentogami.hosts.product import principal_binding
+    owner, lines = principal_binding(principal), {}
+    with store.writer(workspace_id):
+        for event in store._events(workspace_id):
+            if event.get("subject") != "rollback" or event.get("type") != "user_confirmed":
+                continue
+            payload = event.get("payload") or {}
+            kept = store.recall_result(workspace_id, payload.get("request_id") or "") or {}
+            intent = kept.get("_restore")
+            if (kept.get("_pending") is False and kept.get("subject") == "rollback" and kept.get("event_id") == event.get("event_id")
+                    and isinstance(intent, dict) and intent.get("owner") == owner
+                    and intent.get("subject_ref") == payload.get("subject_ref") and type(intent.get("to")) is int):
+                lines[payload["request_id"]] = _record_line(event["event_id"], "restore", event["at"], version=intent["to"])
+    return lines
+
+
 def ledger_records(store, workspace_id, principal):
-    """A record line for each of the person's verified decisions on serving (`serving_decisions`). Blocking."""
-    return [_record_line(item["event_id"], item["record"], item["at"], version=item["version"])
-            for item in serving_decisions(store, workspace_id, principal)]
+    """A record line for each of the person's verified decisions on serving (`serving_decisions`) and each return to an earlier version
+    (`return_records`: one line, also when the server puts that version live by itself). Blocking."""
+    returned = return_records(store, workspace_id, principal)
+    return [*(_record_line(item["event_id"], item["record"], item["at"], version=item["version"])
+              for item in serving_decisions(store, workspace_id, principal)
+              if item["request_id"].removeprefix("golive-restore:") not in returned), *returned.values()]
 
 
 def reading_records(rows):

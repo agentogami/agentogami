@@ -721,11 +721,13 @@ def with_tool_failures(grade, evidence):
 def tool_failure_counts(cases):
     """{tool: failed calls} over a report's cases, read from the lines (the count line is not a tool), for the brain's facts. A read
     the test world cannot answer (`_no_data_tool`) is not a failed tool, in whichever case it was refused."""
-    counts, unheld = {}, {_no_data_tool(case) for case in cases}
+    from agentogami.adapters.sql import TEST_READ_CODES
+    counts, unheld, apart = {}, {_no_data_tool(case) for case in cases}, tuple(f' failed with {code}' for code in TEST_READ_CODES)
     for case in cases:
         for line in case.get('evidence') or ():
             found = re.match(re.escape(TOOL_FAILURE_HEAD) + r'(\S+) (?:raised|failed) ', str(line))
-            if found and not (found.group(1) in unheld and str(line).endswith(' failed with rows_not_approved')):
+            # `rows_not_approved`: every such failure of a report from before the reasons had codes of their own
+            if found and not str(line).endswith(apart) and not (found.group(1) in unheld and str(line).endswith(' failed with rows_not_approved')):
                 counts[found.group(1)] = counts.get(found.group(1), 0) + 1
     return counts
 

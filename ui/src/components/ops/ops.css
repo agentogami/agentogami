@@ -25,6 +25,7 @@
 .ops-pre { max-height: 11rem; overflow: auto; padding: .625rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--code-bg); font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.5; }
 .ops-pre--tall { max-height: 26rem; padding: .75rem; white-space: pre-wrap; }
 .ops-callout { padding: .75rem 1rem; border: 1px solid var(--warning-line); border-radius: var(--radius-lg); background: var(--warning-soft); color: var(--foreground); font-size: var(--text-sm); }
+.ops-arm { display: grid; gap: .625rem; margin-block: .75rem; }
 .ops-link { color: var(--primary-text); font-weight: var(--weight-strong); text-decoration: underline; }
 /* B4: one column on a phone, two from 600 px (five fields in one row was a 1330 px form on a big monitor). */
 .ops-form { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: .75rem 1rem; }

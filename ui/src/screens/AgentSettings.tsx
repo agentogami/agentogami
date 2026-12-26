@@ -88,7 +88,7 @@ export function AgentSettings({ workspaceId, onAsk, onDeleted }: { workspaceId: 
       <p className="settings-note">{t('buildcard.perDay.help')}</p>
     </Block>}
     <Block title={t('settings.versions.title')} note={t('settings.versions.note')}>
-      <OpsChanges wsId={workspaceId} />
+      <OpsChanges wsId={workspaceId} onAsk={onAsk} />
     </Block>
     {/* the conversation tags the client keeps (its own card: names, meanings, the designer's suggestions) */}
     <TagSettings workspaceId={workspaceId} />

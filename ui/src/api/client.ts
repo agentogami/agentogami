@@ -570,6 +570,8 @@ export const api = {
       not_restored?: string[];
       conversation?: "carried_over" | "left_behind" | "retained";
       file_snapshots?: string;
+      /** the actions of the version returned to that run without asking the person first (its own approved choice). */
+      at_once?: string[];
     }>(`/api/workspaces/${wsId}/spec/rollback`, post({ to, request_id: requestId })),
 };
 

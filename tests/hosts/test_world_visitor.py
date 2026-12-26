@@ -77,8 +77,8 @@ def _visitor_client(root, settings_client, query=None):
     return root
 
 
-def _read_in_the_world(api_db, tmp_path, monkeypatch, query, payload=None):
-    """The real world host: the scripted model calls the visitor-bound query with no arguments; returns the query's result."""
+def _read_in_the_world(api_db, tmp_path, monkeypatch, query, payload=None, arguments=None):
+    """The real world host: the scripted model calls the query (a visitor-bound one with no arguments); returns the query's result."""
     from agentogami.hosts.auth import authenticator_for
     from agentogami.hosts.api import create_app
     from agentogami.hosts.bootstrap import bootstrap
@@ -90,11 +90,12 @@ def _read_in_the_world(api_db, tmp_path, monkeypatch, query, payload=None):
     settings = settings_for(api_db, tmp_path, root)
     _visitor_client(root, settings.client_id, query)
     client = load_client(root, 'dev')
-    model = CensusTransport('anthropic', [ToolCall(query.name, {}), Text('Your order is pending.')])
+    model = CensusTransport('anthropic', [ToolCall(query.name, arguments or {}), Text('Your order is pending.')])
 
     async def no_recorded_sample(self, *args, **kwargs):
         raise AssertionError('a visitor-bound query replayed a recorded sample')
-    monkeypatch.setattr(TestWorldHost, '_query_sample', no_recorded_sample)
+    if query.visitor is not None:
+        monkeypatch.setattr(TestWorldHost, '_query_sample', no_recorded_sample)
 
     async def scenario():
         async with httpx.AsyncClient(transport=model) as http, bootstrap(settings, secrets=key_secrets(**token_values())) as host:

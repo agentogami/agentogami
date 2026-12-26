@@ -118,8 +118,8 @@ export function stateOf(f: StateFacts): StateWord {
   if (serving(f)) return 'live';
   if (f.built?.clicked && f.live && GOING.has(f.live.status)) return 'going-live';
   if (f.built?.clicked && f.live?.status === 'stopping') return 'stopping';
-  // stopped after its Go live (the owner's Stop): one state, said once, never "Built" beside "Your agent is stopped"
-  if (f.built?.clicked && f.live?.status === 'stopped') return 'stopped';
+  // stopped by its owner, whichever version is the current one: one state, said once, never "Built" beside "Your agent is stopped"
+  if (f.built && f.live?.status === 'stopped') return 'stopped';
   return f.built ? 'built' : 'draft';
 }
 
@@ -233,7 +233,7 @@ export function nextStep(f: StripFacts): NextStep {
     jump('trouble', f.trouble === 'unknown' ? 'strip.do.decide' : f.trouble === 'interrupted' ? 'strip.do.resume' : 'strip.do.tryAgain'));
   // 9. Built, not live: one click on the card puts it live.
   if (built && !built.clicked && !newer && (built.canGoLive || built.approvable))
-    return at(9, 'you', { key: f.slotFull ? 'strip.slotFull' : 'strip.builtGoLive' }, jump('golive', f.slotFull ? 'dock.slotFull' : label));
+    return at(9, 'you', { key: f.slotFull ? 'strip.slotFull' : state === 'stopped' ? 'strip.stoppedReady' : 'strip.builtGoLive' }, jump('golive', f.slotFull ? 'dock.slotFull' : label));
   // 10. Go live was asked: the server is starting it, or could not.
   if (built?.clicked && f.liveOff) return at(10, 'quiet', { key: 'strip.requestedOff' }, null);
   if (built?.clicked && f.live && GOING.has(f.live.status)) return at(10, 'working', { key: 'strip.goingLive' }, null);
