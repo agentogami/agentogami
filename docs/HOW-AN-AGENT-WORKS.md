@@ -78,7 +78,7 @@ start: dedupe, one live run per session, run row written
 - It sends the request with the attempt id in a header. No transaction is open during the call.
 - It settles from the usage the response reports, in a new transaction. When the outcome is unknown, such as a timeout or a cut stream, the whole hold stays.
 
-Retries and fallbacks belong to the gateway as well. There are at most 3 attempts per model, and each retry or fallback is a new attempt, admitted again (`agentogami/kernel/gateway/retry.py`). Provider clients are built with `max_retries=0` (`agentogami/kernel/gateway/build.py`). No other module imports a provider SDK (`.importlinter`).
+Retries and fallbacks belong to the gateway as well. There are at most 3 attempts per model, and each retry or fallback is a new attempt, admitted again (`agentogami/kernel/gateway/retry.py`). A provider that asks for a wait of more than 5 seconds, or that does not start its answer in time, is left for the next model of the chain when there is one. Provider clients are built with `max_retries=0` (`agentogami/kernel/gateway/build.py`). No other module imports a provider SDK (`.importlinter`).
 
 **4. The model answers, and the answer is stored first.** Text streams to viewers as it arrives (`agentogami/kernel/runtime/execution.py`). Before any tool runs, runtime stores the response and one row per tool call, counts the calls against the run's limit and runs the no-progress check, all in one commit (`_frontier` in `agentogami/kernel/runtime/lifecycle.py`). If the process dies after this point, the stored response is what happened.
 

@@ -100,7 +100,7 @@ from agentogami.kernel.gateway.cache import (
 )
 from agentogami.kernel.gateway import provider_routes
 from agentogami.kernel.gateway.extra_params import validate_extra_params
-from agentogami.kernel.gateway.model import BoundFn, ChainLink, CostFn, GovernedModel, ProgressClock
+from agentogami.kernel.gateway.model import FIRST_TOKEN_S, BoundFn, ChainLink, CostFn, GovernedModel, ProgressClock
 from agentogami.kernel.gateway.provider_types import (
     Server, ThinkingLevel, ThinkingReplay, chat_model, provider_type, thinking_off_settings, thinking_settings,
 )
@@ -210,13 +210,15 @@ def build_model(
     progress_clock: ProgressClock | None = None,
     routed_transport: httpx.AsyncBaseTransport | None = None,
     routed_client: httpx.AsyncClient | None = None,
+    first_token_s: float = FIRST_TOKEN_S,
 ) -> GovernedModel:
     """The governed model for `role` on `provider`'s wire, with a zero-retry SDK client, and the role's
     `fallbacks`, in order, each with its own zero-retry client (02.52). `http_client` is the clients'
     transport (the census transport in tests); None lets each SDK client make its own. `sleep` is the
     wait before a retry, and `progress_clock` the clock of a stream's progress rule (None: the event
     loop's, tests give a virtual one). `routed_transport` is the transport of a direct route's own client, `routed_client` the host's
-    one routed client (the module docstring)."""
+    one routed client (the module docstring). `first_token_s` is how long each model of the chain has to start its answer while a
+    later one can be asked (`model.FIRST_TOKEN_S`; the composer gives a role that thinks long more)."""
     if provider.billing_mode == "byok" and any(fb.provider.billing_mode == "managed" for fb in fallbacks):
         raise ValueError("a BYOK model chain must never fall back to a platform-managed provider")
     model, timeout, refresh = _link_model(_one_shot(role, provider), http_client, routed_transport, routed_client)
@@ -238,7 +240,7 @@ def build_model(
         model, role=role, budget=budget, units=units, bound=bound, cost=cost,
         unbilled_errors_source=provider.unbilled_errors_source, timeout=timeout, window=provider.window,
         fallbacks=chain, sleep=sleep, refresh=refresh, max_output=provider.max_output, progress_clock=progress_clock,
-        account=provider.account,
+        account=provider.account, first_token_s=first_token_s,
     )
 
 
