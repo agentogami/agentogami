@@ -6,6 +6,8 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the Brain is told when its agent went live and was stopped, and by whom, from the platform's own records: the state now and the
+  last three changes with their times. It knew only the state now, so after a Stop it took back a report that had been right.
 - Fix (Studio): while an agent is tested, opened or stopped, the pages say less that is not so: no "0 of 10 checked" while answers are
   being checked and none is done; the Tests page reads the new result before it draws one after a self-test, and waits a moment before it
   offers "Start improving"; a click on "Run the self-test again" no longer says the Brain is working; the "Test" filter of User Chats says

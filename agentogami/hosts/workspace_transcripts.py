@@ -249,18 +249,19 @@ def _record_line(event_id, record, at, *, version=None, count=None, of=None, gra
             **({"of": of, "graded": graded, "untested": untested} if of is not None else {})}
 
 
-def ledger_records(store, workspace_id, principal):
-    """A record line for each of the person's verified decisions on serving: Go live, or a switch (Go live on a version older than
-    one that was served: the platform's receipt says so, never the earlier click alone), Stop, Start again and going back to a
-    version, each with the version's number (`_version_number`). Verified exactly as `spec_approval_state` reads a decision: the ledger event,
-    its finished result kept by the one producer (`record_spec_decision`) with the same event, decision and subject, and the owner
-    bound in it. Anything else (an event written past the producer, an unfinished one, another owner's) makes no line. Blocking."""
+def serving_decisions(store, workspace_id, principal):
+    """Each of the person's verified decisions on serving, oldest first: {event_id, record, at (the ledger's stamp), version, ref}.
+    `record` is a Go live, or a switch (Go live on a version older than one that was served: the platform's receipt says so, never
+    the earlier click alone), Stop, Start again or going back to a version; `version` its number (`_version_number`). Verified
+    exactly as `spec_approval_state` reads a decision: the ledger event, its finished result kept by the one producer
+    (`record_spec_decision`) with the same event, decision and subject, and the owner bound in it. Anything else (an event written
+    past the producer, an unfinished one, another owner's) is left out. Blocking."""
     from agentogami.contracts import SpecRef
     from agentogami.hosts.delivery_receipt import receipt_state
     from agentogami.hosts.product import principal_binding
     from agentogami.hosts.spec_approval import DELIVER_SUBJECT
     owner = principal_binding(principal)
-    lines, delivered = [], []
+    found, delivered = [], []
     with store.writer(workspace_id):
         status = store.status(workspace_id)
         for event in store._events(workspace_id):
@@ -289,8 +290,15 @@ def ledger_records(store, workspace_id, principal):
                                if want == decision and request_id.startswith(prefix)), None)
                 if record is None:
                     continue
-            lines.append(_record_line(event["event_id"], record, event["at"], version=version))
-    return lines
+            found.append({"event_id": event["event_id"], "record": record, "at": event["at"], "version": version,
+                          "ref": spec.get("spec_ref")})
+    return found
+
+
+def ledger_records(store, workspace_id, principal):
+    """A record line for each of the person's verified decisions on serving (`serving_decisions`). Blocking."""
+    return [_record_line(item["event_id"], item["record"], item["at"], version=item["version"])
+            for item in serving_decisions(store, workspace_id, principal)]
 
 
 def reading_records(rows):
