@@ -1,7 +1,8 @@
 // T05.22: run every fixture-backed Playwright config, one after another, and fail when any fails.
 // These specs mock the host at the network edge and need nothing else. The specs that need the real
 // kernel host (the *-native ones, brain-mounting and the walk) are started by `pytest tests_e2e -m ring3`,
-// which boots the host and the database first. Each config owns its own port, so they run one at a time.
+// which boots the host and the database first. Each config owns its own port, so they run one at a time. The `*-shots` configs
+// take pictures for a person to look at and are not run here.
 // Arguments are config names (none: all of them). CI's `fixtures` job also sets FIXTURE_RESULTS (a folder that gets the traces of
 // failures) and FIXTURE_SHARD (`1/2`, for a config too long for one leg), and gets one summary row per config.
 import { spawnSync } from 'node:child_process';
@@ -13,7 +14,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const configs = ['agent-page', 'attachments', 'blueprint-tiles', 'build-profile', 'busy-stopping', 'chat-sources', 'chat-progress', 'console', 'credential-card', 'credential-help', 'designer-cards', 'designer-checklist',
   'e2e-b', 'google-signin', 'connect', 'final-pass', 'webhooks', 'public-chat', 'copy-agent',
   'design-system', 'named-home', 'page-choice', 'brain-home', 'native-approvals', 'native-build-display', 'native-console', 'native-studio',
-  'conversations', 'explicit-work', 'inbox-live', 'feedback-staff', 'operator-area', 'quality-tab', 'questions', 'reconnect', 'rtl-cards', 'run-timeline', 'studio-language', 'scaffold-execution', 'session-mode', 'task-control', 'views', 'workspace-deletion', 'redesign'];   // e2e-b (above) runs the lane-B and lane-A re-test fixes, e2e/e2e-b-*.spec.ts, on its own port
+  'conversations', 'explicit-work', 'extensions', 'buildspec', 'models-providers', 'inbox-live', 'feedback-staff', 'operator-area', 'quality-tab', 'questions', 'reconnect', 'rtl-cards', 'run-timeline', 'studio-language', 'scaffold-execution', 'session-mode', 'task-control', 'views', 'workspace-deletion', 'redesign'];   // e2e-b (above) runs the lane-B and lane-A re-test fixes, e2e/e2e-b-*.spec.ts, on its own port
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const only = process.argv.slice(2);

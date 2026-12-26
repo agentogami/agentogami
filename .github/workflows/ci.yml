@@ -188,7 +188,7 @@ jobs:
           - leg: e-n
             configs: native-approvals native-build-display native-console native-studio conversations explicit-work inbox-live feedback-staff operator-area
           - leg: d-w
-            configs: design-system named-home page-choice brain-home quality-tab questions reconnect rtl-cards run-timeline studio-language scaffold-execution session-mode task-control views workspace-deletion
+            configs: extensions buildspec models-providers design-system named-home page-choice brain-home quality-tab questions reconnect rtl-cards run-timeline studio-language scaffold-execution session-mode task-control views workspace-deletion
     steps:
       - uses: actions/checkout@v4
         with:
