@@ -73,6 +73,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   // D5: a self-test that finishes, or a version that moves on, while this page is open: the status line's one poll reads this again
   // (useReviewFollowsNext), and so do the workspace events below.
   const query = useQuery({ queryKey, retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
+  const card = useTestedCard(workspaceId, query.data);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   // Technical details: closed in Simple view, open in Advanced, until the person opens or closes it (kept when the card gains its build).
@@ -126,7 +127,6 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   if (query.isError && query.error instanceof ApiFixError && (query.error.status === 404 || query.error.status === 403)) return null;
   if (query.isError) return <Card className="spec-review" aria-label="Review your agent">
     <p role="alert">{t('review.unreadable')}</p><Button onClick={() => void query.refetch()}>{t('review.retry')}</Button></Card>;
-  const card = useTestedCard(workspaceId, query.data);
   const reads = knowledge.data?.jobs ?? [];
   if (!card || (card.phases.length === 0 && card.spec === null && card.draft === null)) return reads.length > 0
     ? <Card className="spec-review" aria-label="Review your agent"><TechnicalDetails open={techOpen ?? advanced} onToggle={setTechOpen} title={t('agent.tech.title')} hint={t('agent.tech.hint')}>
