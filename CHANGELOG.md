@@ -6,12 +6,12 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
-- Fix: where a client's sentence is read once more because its test question left a blank, everything the client said since is sent with it,
-  in the order it was said. The old sentence came after the new words, so a rule the client had changed could come back as a test question.
 - Fix: where the Brain is told only part of its agent's history of going live, it is also told where the client sees all of it: the Talk to
   Brain conversation shows a line for every change. The Brain had sent a client to a page that holds none of them.
 - Fix: the Brain is told whether the changes it reads about its agent (Go live, Stop, Start again) are all there were. With more, the
   line names the first one and counts those it leaves out; the Brain had told a longer history as one unbroken time live.
+- Fix: where a client's sentence is read once more because its test question left a blank, everything the client said since is sent with it,
+  in the order it was said. The old sentence came after the new words, so a rule the client had changed could come back as a test question.
 - Fix: the Brain is told when its agent went live and was stopped, and by whom, from the platform's own records: the state now and the
   last three changes with their times. It knew only the state now, so after a Stop it took back a report that had been right.
 - Fix (Studio): a return to an earlier version says what becomes of the agent. The page claimed that the version is live again for every agent; now a stopped agent is said to stay stopped, an agent that is not live to stay so, and a live one to serve the returned version only when it was live before.
