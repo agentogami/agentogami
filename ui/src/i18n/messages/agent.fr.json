@@ -207,6 +207,7 @@
   "quality.failures.noneJudged": "Aucune question n’a été évaluée ; aucune n’a donc réussi ni échoué.",
   "quality.earlierVersion": "Ces résultats viennent d’une version antérieure, pas de la version actuelle.",
   "quality.testBefore": "Un nouvel autotest est en cours. Voici les résultats du test précédent.",
+  "quality.testBeforeReading": "L’autotest est terminé et ses résultats sont en cours de chargement. En attendant, voici les résultats du test précédent.",
   "quality.result.failed": "N’a pas réussi",
   "quality.result.indeterminate": "Impossible de trancher",
   "quality.result.invalid": "Problème de test",

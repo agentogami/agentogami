@@ -217,7 +217,7 @@ for (const language of LANGUAGES) test(`a click on "Run the self-test again" nev
 
 // The header says a test ended from one read and the report comes from another, asked after it: for a second or so the result of the test
 // before stood beside a header that had already moved on.
-for (const language of LANGUAGES) test(`the Tests page never shows the test before as the result of the one that just ended (${language})`, async ({ page }) => {
+for (const language of LANGUAGES) test(`the Tests page keeps the last result, marked as the previous test's, until the new one is read (${language})`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   if (language === 'fa') await persian(page);
   const state = await journeyHost(page, 'testing');
@@ -226,7 +226,8 @@ for (const language of LANGUAGES) test(`the Tests page never shows the test befo
   let quality = testReport('e1', 18);
   let held: Promise<void> | null = null, release: () => void = () => {};
   await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, async route => { if (held) await held; return route.fulfill({ json: quality }); });
-  const words = language === 'fa' ? { card: 'آخرین کارنامه', reading: 'در حال دریافت نتیجه‌های آزمایش شما' } : { card: 'Latest report card', reading: 'Getting your test results' };
+  const reading = language === 'fa' ? 'خودآزمایی تمام شد و نتیجه‌هایش در حال دریافت است. تا آن زمان، این‌ها نتیجه‌های آزمایش قبلی است.'
+    : 'The self-test has finished and its results are being read. Until then, these are the results of the previous test.';
   const report = page.getByRole('region', { name: 'Latest report card' });
   const header = page.locator('.status-strip-line');
   await page.goto(`${agent}/quality`);
@@ -237,11 +238,12 @@ for (const language of LANGUAGES) test(`the Tests page never shows the test befo
   quality = testReport('ev-2', 19);
   state.review = { ...state.review, self_test: null, test: { state: 'passed', passed: 19, of: 20 } };
   await expect(header).not.toContainText(language === 'fa' ? '۱۹ از ۲۰' : '19 of 20', { timeout: 10_000 });
-  await expect(report).toHaveCount(0, { timeout: 500 });
-  await expect(page.locator('.quality-tab').getByRole('status', { name: words.reading })).toBeVisible();
+  await expect(page.getByText(reading, { exact: true })).toBeVisible({ timeout: 500 });
+  await expect(report).toContainText(language === 'fa' ? '۱۸' : '18');
   await shot(page, `result-being-read-${language}`);
   release();
   await expect(report).toContainText(language === 'fa' ? '۱۹' : '19', { timeout: 10_000 });
+  await expect(page.getByText(reading, { exact: true })).toHaveCount(0);
 });
 
 // A test that was stopped or failed makes no new report: the page reads once more and then shows the one it has.
@@ -257,7 +259,7 @@ test('a test that ends without a new report leaves the last report on the page',
   state.review = { ...state.review, self_test: null, test: { state: 'passed', passed: 18, of: 20 } };
   await expect(page.locator('.status-strip-line')).not.toContainText('3 of 20', { timeout: 10_000 });
   await expect(report).toContainText('18', { timeout: 5000 });
-  await expect(page.locator('.quality-tab').getByRole('status', { name: 'Getting your test results' })).toHaveCount(0);
+  await expect(page.getByText('its results are being read')).toHaveCount(0, { timeout: 5000 });
 });
 
 // After a test with failed questions the platform looks into them by itself, and starts doing so a moment after the test is over. A read made

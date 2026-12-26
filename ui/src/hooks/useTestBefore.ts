@@ -8,7 +8,7 @@ import { readReportAfter } from './useSameReport';
 /** How the report on the page stands to the self-test that runs (`open`) or has just ended. `before`: a newer test runs beside it; the report that was here
  * while the test ran is the one before it, and one that arrives when it ends is its own, also while the header's read still says for a
  * moment that the test runs. `reading`: the header says the test ended and the report was not read since, so the one on the page is the test
- * before's: it is read at once and not shown meanwhile (a test that made no report leaves the last one, once that read is in). */
+ * before's: it is read at once and marked so meanwhile (a test that made no report leaves the last one, once that read is in). */
 export function useTestBefore(workspaceId: string, evaluation: string | null | undefined): { open: boolean; before: boolean; reading: boolean } {
   const revision = useApiAuthRevision();
   // the page's own read of it (useReviewFollowsNext): looked at here, never asked again
