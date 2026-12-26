@@ -280,6 +280,7 @@
   "mode.retrySwitch": "重试切换",
   "mode.loading": "正在加载模式…",
   "mode.saving": "正在保存模式…",
+  "mode.runUnread": "了解当前运行的状态后即可切换。",
   "mode.tryAgain": "再试一次",
   "attach.button": "附加文件",
   "attach.hint": "最多 {n} 个文件 · 每个 25 MiB",
