@@ -98,6 +98,7 @@
   "card.golive.notReady": "Esta versión todavía no está lista para publicarse.",
   "card.golive.goingN": "La versión {n} se está publicando",
   "card.golive.goingBare": "Tu agente se está publicando",
+  "card.golive.stoppingN": "La versión {n} se está deteniendo",
   "card.golive.liveN": "La versión {n} está activa",
   "card.golive.liveBare": "Tu agente está activo",
   "card.golive.chatPage": "Abrir la página de chat",

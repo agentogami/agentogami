@@ -39,13 +39,16 @@ const reasons = new Map<string, MessageKey>([
  * (it looks into what failed) is no turn of the conversation and moves nothing `GET …/next` says, so only this read tells when it has ended. */
 const WORK_MS = 10_000;
 
+/** Each kind of running work by its own name: what the platform does by itself is never called a round that somebody started. */
+const WORK_WORDS = { improvement: 'improvement', self_test: 'selfTest', diagnosis: 'diagnosis', test_questions: 'testQuestions' } as const satisfies Record<RunningWork['kind'], string>;
+
 /** What the engine recorded as running (`ImprovementState.running`), as one sentence with when it started, in the page's language. */
 function runningSentence(t: ReturnType<typeof useText>, language: string, running: RunningWork): string {
-  const improvement = running.kind === 'improvement';
+  const key = `quality.improve.running.${WORK_WORDS[running.kind]}` as const;
   const date = running.started_at ? new Date(running.started_at) : null;
-  if (date === null || Number.isNaN(date.getTime())) return t(improvement ? 'quality.improve.running.improvementNoTime' : 'quality.improve.running.selfTestNoTime');
+  if (date === null || Number.isNaN(date.getTime())) return t(`${key}NoTime`);
   const when = date.toLocaleString(language === 'en' ? undefined : language);
-  return t(improvement ? 'quality.improve.running.improvement' : 'quality.improve.running.selfTest', { when });
+  return t(key, { when });
 }
 
 export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; onAsk: (text: string) => void }) {

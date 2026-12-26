@@ -108,7 +108,8 @@ export function ConversationsTab({ workspaceId, onAsk }: { workspaceId: string; 
   // an agent whose download was built may run on the client's own server, where its conversations stay: the empty state says so
   const selfRun = useDownloadView(workspaceId).data?.status === 'ready';
   const revision = useApiAuthRevision();
-  const note = useSourceNote(useLiveView(workspaceId).data?.status === 'stopped');
+  const stopped = useLiveView(workspaceId).data?.status === 'stopped';
+  const note = useSourceNote(stopped);
   const location = useLocation();
   const [linked, setLinked] = useState<Linked | null>(() => linkedOf(location.search));
   const [filters, setFilters] = useState<Filters>(() => linked ? { ...noFilters, from: linked.from, to: linked.to } : noFilters);
@@ -154,6 +155,8 @@ export function ConversationsTab({ workspaceId, onAsk }: { workspaceId: string; 
   // Proof round 2, item 10: a team agent's conversations happen in its team chat, with the person's own team signed in
   const team = useLiveView(workspaceId).data?.audience === 'internal';   // the client's list, removed tags kept (marked) so old rows keep a name
   const liveNote = first && filters.chip !== 'test' && first.live.state === 'unavailable' ? note('live', first.live) : null;
+  // the customer chats of a stopped agent, or of one that did not answer, are not known: the note says so, and nothing under it says there are none
+  const unread = stopped || first?.live.reason !== 'not_live';
   const testNote = first && first.test.state === 'unavailable' ? note('test', first.test) : null;
   const staffOnly = list.error instanceof ApiFixError && list.error.status === 403;
   const unsure = filters.unsure || linked?.signal === 'unsure';
@@ -225,7 +228,7 @@ export function ConversationsTab({ workspaceId, onAsk }: { workspaceId: string; 
           ? <ErrorState title={t('conversations.error')} description={staffOnly ? t('conversations.staffOnly') : t('conversations.errorText')}>
             {!staffOnly && <Button onClick={() => void list.refetch()}>{t('conversations.retry')}</Button>}</ErrorState>
           : !list.data ? <Loader label={t('conversations.loading')} />
-            : rows.length === 0 ? (chipShown !== 'test' && chipShown !== 'all' && liveNote ? null
+            : rows.length === 0 ? (liveNote && chipShown !== 'test' && (unread || chipShown !== 'all') ? null
               // a gap is not a zero. An agent that estimates nothing, or one that cannot say, is said as that.
               : unsure && first?.signals !== true ? <EmptyState title={t(first?.signals === false ? 'conversations.unsure.off' : 'conversations.unsure.unknown')}
                 description={t(first?.signals === false ? 'conversations.unsure.offText' : 'conversations.unsure.unknownText')} />

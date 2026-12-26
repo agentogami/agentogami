@@ -16,7 +16,7 @@ one that is not the committed build's (hosts/brain_improvement.py).
 """
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 
 from agentogami.capabilities.quality.findings import MAX_VERDICT_FLAGS
 from agentogami.capabilities.quality.improvement import MAX_ROUNDS
@@ -140,7 +140,7 @@ async def improvement_fact(conn, scope, task_id):
         return None
     from agentogami.hosts.quality_critic_run import LOOK_TAG, WRITER_TAG
     from agentogami.hosts.quality_starter import CRITIC_WAKE_PREFIX
-    from sqlalchemy import and_, or_
+    from sqlalchemy import or_
     used = (await conn.execute(select(starts.c.seq).where(*in_scope(starts, scope), starts.c.task_id == task_id,
         starts.c.status != 'retired', or_(starts.c.wake_key.is_(None), and_(
             starts.c.wake_key.not_like(CRITIC_WAKE_PREFIX + WRITER_TAG + '%'),
@@ -185,17 +185,28 @@ async def committed_improvement_task(kernel, products, principal, workspace_id, 
     return improvement_task_id(principal.client_id, principal.tenant_id, approval.approval_id)
 
 
-async def active_run_started(uow, task_ids):
-    """When the oldest run that has not ended began, among the runs the given tasks started (a claim's whole run tree, a child
-    included: the proof `task_accounting.quiescent_usage` refuses a next start on), or None when every one has ended. Read from the
-    recorded run rows, so the Improve panel shows what a second start would be refused for (`TaskAccountingActive`)."""
+async def active_work(uow, task_ids):
+    """(kind, when its oldest run began) of the runs that have not ended among those the given tasks started (a claim's whole run tree, a
+    child included: the proof `task_accounting.quiescent_usage` refuses a next start on), or None when every one has ended. Read from the
+    recorded rows, so the Improve panel shows what a second start would be refused for (`TaskAccountingActive`). The kind is the tag
+    of the claim, which only the engine writes: the platform's own critic after a self-test and its second looks are `diagnosis`,
+    its case writer `test_questions`, everything else an improvement round. A round is named before those."""
+    from agentogami.hosts.quality_critic_run import DIAGNOSIS_TAG, LOOK_TAG, WRITER_TAG
+    from agentogami.hosts.quality_starter import CRITIC_WAKE_PREFIX
     from agentogami.hosts.task_accounting import TERMINAL
     from agentogami.hosts.task_start_schema import starts
     from agentogami.kernel.state import tables
     if not task_ids:
         return None
-    claimed = select(starts.c.run_id).where(*in_scope(starts, uow.scope), starts.c.task_id.in_(sorted(task_ids)),
-                                            starts.c.run_id.is_not(None))
-    roots = select(tables.runs.c.root_run_id).where(*in_scope(tables.runs, uow.scope), tables.runs.c.run_id.in_(claimed))
-    return (await uow.session.execute(select(func.min(tables.runs.c.created_at)).where(
-        *in_scope(tables.runs, uow.scope), tables.runs.c.root_run_id.in_(roots), tables.runs.c.status.not_in(sorted(TERMINAL))))).scalar()
+    claimed, run = tables.runs.alias('claimed'), tables.runs
+    rows = (await uow.session.execute(select(starts.c.wake_key, func.min(run.c.created_at)).join(claimed, and_(
+        *in_scope(claimed, uow.scope), claimed.c.run_id == starts.c.run_id)).join(run, and_(
+        *in_scope(run, uow.scope), run.c.root_run_id == claimed.c.root_run_id)).where(*in_scope(starts, uow.scope),
+        starts.c.task_id.in_(sorted(task_ids)), run.c.status.not_in(sorted(TERMINAL))).group_by(starts.c.wake_key))).all()
+    tagged = (((CRITIC_WAKE_PREFIX + DIAGNOSIS_TAG, CRITIC_WAKE_PREFIX + LOOK_TAG), 'diagnosis'),
+              ((CRITIC_WAKE_PREFIX + WRITER_TAG,), 'test_questions'))
+    begun = {}
+    for wake, started in rows:
+        kind = next((name for prefixes, name in tagged if (wake or '').startswith(prefixes)), 'improvement')
+        begun[kind] = min(started, begun.get(kind, started))
+    return next(((kind, begun[kind]) for kind in ('improvement', 'diagnosis', 'test_questions') if kind in begun), None)

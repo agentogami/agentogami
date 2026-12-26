@@ -238,11 +238,28 @@ def test_two_tests_of_one_version_are_compared_with_each_other_and_say_whether_t
         again = report['same_version']
         assert again['completed_at'] == first.report['completed_at']
         assert (again['totals']['passed'], again['totals']['failed'], again['graded']) == (11, 1, 12), 'one had no verdict before'
+        assert (again['newly_graded'], again['could_not_run'], again['no_grade'], again['added'], again['dropped']) == (1, 0, 0, 0, 0)
         found = {item['name']: (item['before'], item['after'], item['same_answer']) for item in again['changed']}
         safety = next(name for name, row in now.items() if row['result'] == 'failed' and name != 'Q2 hard')
         assert found == {'Q1 hard': ('failed', 'passed', False), 'Q2 hard': ('passed', 'failed', True), safety: ('passed', 'failed', None)}, \
             'an answer that cannot be read is not said to be the same'
     state_db.run(scenario)
+
+
+def test_why_two_tests_graded_another_number_of_questions_is_counted_from_the_stored_rows():
+    """"13 of 13 graded passed" and then "11 of 12 graded passed" of the same version, with no word on where one question went."""
+    from agentogami.hosts.report_card_routes import graded_once
+    def row(key, result, **more):
+        return {'id': key, 'result': result, **more}
+    before = [row('a', 'passed'), row('b', 'passed'), row('c', 'failed'), row('d', 'indeterminate'), row('e', 'invalid', could_not_run=True),
+              row('f', 'passed'), row('g', 'indeterminate')]
+    now = [row('a', 'failed'), row('b', 'invalid', could_not_run=True), row('c', 'indeterminate', incomplete=True), row('d', 'passed'),
+           row('e', 'failed'), row('g', 'invalid', could_not_run=True), row('h', 'passed')]
+    assert graded_once(before, now) == {'could_not_run': 1, 'no_grade': 1, 'newly_graded': 2, 'added': 1, 'dropped': 1}, \
+        'a question with a verdict in both tests, or in neither, explains no difference'
+    # a question that is new or gone and was never graded does not explain the count either
+    assert graded_once([*before, row('x', 'indeterminate')], [*now, row('y', 'invalid')]) == graded_once(before, now)
+    assert graded_once(before, before) == dict.fromkeys(('could_not_run', 'no_grade', 'newly_graded', 'added', 'dropped'), 0)
 
 
 @pytest.mark.postgres
@@ -257,6 +274,11 @@ def test_the_test_before_of_the_same_version_is_never_another_versions_or_anothe
         await evaluate(engine, Pins(scope=scope), V2)
         report = (await get(app, url)).json()['report']
         assert report['baseline']['version'] == 'v1' and report['same_version'] is None
+        assert report['baseline']['number'] is None and report['current']['number'] is None, 'no build of that number is on record: none is made up'
+        built = {str(number): {'spec_version': number, 'spec_ref': ref.model_dump(mode='json')} for number, ref in ((1, V1), (2, V2))}
+        store._write_status(wid, {**store.status(wid), 'built_specs': built})
+        report = (await get(app, url)).json()['report']
+        assert (report['baseline']['number'], report['current']['number']) == (1, 2)
         await evaluate(engine, Pins(scope=scope), V2, {2: 'failed'})
         report = (await get(app, url)).json()['report']
         assert report['baseline']['version'] == 'v1' and [item['name'] for item in report['regressions']] == ['Q2 hard']

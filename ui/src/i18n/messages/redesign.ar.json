@@ -110,6 +110,7 @@
   "card.golive.notReady": "هذا الإصدار ليس جاهزًا للإطلاق بعد.",
   "card.golive.goingN": "الإصدار {n} قيد الإطلاق",
   "card.golive.goingBare": "وكيلك قيد الإطلاق",
+  "card.golive.stoppingN": "يجري إيقاف الإصدار {n}",
   "card.golive.liveN": "الإصدار {n} قيد التشغيل",
   "card.golive.liveBare": "وكيلك قيد التشغيل",
   "card.golive.chatPage": "فتح صفحة المحادثة",

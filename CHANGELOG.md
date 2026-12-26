@@ -6,6 +6,16 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the Improve section says what runs. After a self-test the platform looks into the questions that did not pass, and it may write
+  test questions; both were called "An improvement round is running" although nobody had started one. `running.kind` has two more
+  values, `diagnosis` and `test_questions`, taken from what the engine claimed.
+- Fix (Studio): the conversations of a stopped agent, or of one that does not answer, are no longer called "none yet" right under the
+  note that they cannot be read.
+- Fix (Studio): "Before and after" says which test each line compares with ("in the test before of this version", "in version 1"), always
+  says how many questions were graded in both, and says where the questions went that only one of two tests of a version graded.
+- Fix (Studio): while an agent stops, its card is titled that it stops, not that it goes live. Back in a conversation, an ended turn of the
+  platform is no longer shown for a moment as still at work.
+- Fix: the Brain is told the name of the button that brings a stopped agent back ("Start again" in Talk to Brain).
 - Fix: the self-test's checker is given everything the client told the Brain about the agent. It did not get what they wrote at Home
   before the message that made the agent, nor what they wrote on a card with "Request changes"; in a long conversation it lost their
   first message, and one very long message took all the others with it. A phone number or a rule given there was called invented.

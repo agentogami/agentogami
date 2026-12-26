@@ -408,6 +408,54 @@ def test_the_improve_state_names_the_round_that_is_running_and_a_second_start_is
 
 
 @pytest.mark.postgres
+def test_the_improve_state_never_calls_the_platforms_own_look_at_a_self_test_a_round(brain_api_db, brain_client, tmp_path):
+    """After a self-test that missed the gate the platform looks into what failed (quality_diagnosis), and before a promised test its case
+    writer runs; both are paid by the build's improvement task. Nobody started a round, so the page must not say so: the kind comes from
+    the engine's own claim. A critic the improvement loop asks is still a round, and nothing can be started beside any of them."""
+    from agentogami.capabilities.quality.critic_brief import CriticBrief, CriticChild
+    from agentogami.hosts.improvement_task import committed_improvement_task
+    from agentogami.hosts.quality_diagnosis import diagnose
+    config, client, products, wid, shared, source, target = _flow(brain_api_db, brain_client, tmp_path)
+    client = _build_scope(client, held=True)
+    said = []
+
+    async def scenario():
+        async with _serve(config, client, products, source) as (api, kernel):
+            shared['kernel'] = kernel
+            job = await _published(api, kernel, wid)
+            actor, seen, judge = await _evidence(kernel, products, wid, job, target)
+            task = await committed_improvement_task(kernel, products, actor, wid, authority=kernel.composer._authority)
+            wrong = next(item for item in seen.failed if item.question == WRONG['input'])
+            flagged = {**_finding(seen, await kernel.composer._snapshot(job.claim.request.agent_version)), 'category': 'test_looks_wrong',
+                       'proposal': {'kind': 'client_question', 'question': 'Is "Done" a right answer here?'}}
+
+            def reply(text):
+                async def looking(_):
+                    state = (await api.get(f'/api/workspaces/{wid}/improvement', headers=_headers())).json()
+                    assert state['running']['started_at'] and state['improve']['action'] == 'nothing', state
+                    said.append(state['running']['kind'])
+                    return Text(text)
+                return looking
+            host = kernel_host(kernel, products)
+            source._replies.append(reply(json.dumps({'findings': [flagged]})))
+            found = await diagnose(host, products, actor, wid, job.evaluation_id)
+            assert 'diagnosis' in found and said == ['diagnosis'], (found, said)
+            said.clear()
+            source._replies.append(reply(json.dumps({'upheld': True, 'reason': 'The answer does not say Shipped.', 'quote': ''})))
+            await host.second_look(actor, wid, task, job.evaluation_id, (wrong.case_version_id,))
+            assert said == ['diagnosis'], 'its second look at a flag is the same work'
+            said.clear()
+            source._replies.append(reply('{"cases": []}'))
+            await host.write_cases(actor, task, CriticChild(brief=CriticBrief(instructions='Write.', payload='{}', evidence_sha256='a' * 64, design_sha256='b' * 64), tools=()))
+            assert said == ['test_questions']
+            said.clear()
+            source._replies.append(reply(json.dumps({'findings': [flagged]})))
+            await host.critique(actor, wid, task, job.evaluation_id)
+            assert said == ['improvement'], 'the loop asks the critic: a round'
+    run_async(scenario())
+
+
+@pytest.mark.postgres
 def test_the_improve_state_names_a_self_test_that_is_running(brain_api_db, brain_client, tmp_path):
     """A self-test of the committed build that has been admitted and not finished is `running` of kind `self_test`, from the
     evaluation job row (never a client guess), and nothing can be improved meanwhile."""

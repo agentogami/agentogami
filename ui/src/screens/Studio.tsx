@@ -206,8 +206,9 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const [sending, setSending] = useState(false);
   const [terminalRun, setTerminalRun] = useState('');
   // The saved status of the turn on screen, so the page can stop saying "working" for a run that is interrupted (M5).
-  const [turnStatus, setTurnStatus] = useState('');
-  useEffect(() => { setTurnStatus(''); }, [runId]);
+  // It is kept with its run: the status of the turn that just left the screen says nothing of the one that took its place.
+  const [turnRead, setTurnRead] = useState({ runId: '', status: '' });
+  const turnStatus = turnRead.runId === runId ? turnRead.status : '';
   // A turn nobody started in this page (the platform's own after a self-test) is announced by nothing but the conversation's newest run. Once
   // the turn on screen has ended, that newer one takes its place, so it is followed live and the conversation is read when it ends. The
   // address stays as it is. A turn this page has already had on screen is not taken again: Back to an earlier turn stays there.
@@ -741,7 +742,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           && (message.text === sentText || pastedKeysIn(message.text).length > 0))
           && (isBrief(startBrief, sentText) ? <BriefMessage kept={startBrief!} />
             : <Card className="studio-msg studio-msg--you" aria-label="Your message"><p className="studio-who">{t('studio.you')}</p><StreamingMarkdown text={sentText} /></Card>)}
-        {runId && <DesignerTurn key={runId} workspaceId={workspaceId} runId={runId} onSettled={settled} onStatus={setTurnStatus} onTryAgain={retryFailed} runParameter={agentPage ? 'brain_run' : 'run'}
+        {runId && <DesignerTurn key={runId} workspaceId={workspaceId} runId={runId} onSettled={settled} onStatus={status => setTurnRead({ runId, status })} onTryAgain={retryFailed} runParameter={agentPage ? 'brain_run' : 'run'}
           onChecklist={() => { void history.refetch(); }}
           sessionId={sessionId} authRevision={authRevision} work={work} readTotal={held?.runId === runId ? held.documents.length : undefined}
           onRequestChanges={() => composer.current?.focus()}

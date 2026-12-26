@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { viewStorageKey } from '../src/store/viewKey';
+import { liveView } from './journey-fixtures';
 import type { CallOut, ConversationSourceState, RatingOut, StudioCalls, StudioConversation, StudioConversations, StudioDetail, StudioRow, StudioTurn, VisitorOut } from '../src/api/generated';
 
 // T05.58d: the Conversations tab. The host is answered at the network edge; nothing here needs a live agent.
@@ -490,6 +491,39 @@ test(' a conversation where every answer is taught offers no Teach, and one hand
   await expect(note).toContainText('Your team answers them outside this chat; the request waits in Needs you.');
   await expect(note.getByRole('link', { name: 'Open Needs you', exact: true })).toHaveAttribute('href', '/inbox');
   expect(seen.writes).toEqual([]);
+});
+
+// A stopped agent's customer chats are kept in the agent's own container, which only runs with the agent: they cannot be read, and the page
+// may not say in the next line that there are none.
+for (const lang of ['en', 'fa'] as const) test(`a stopped agent's chats that cannot be read are never called "none yet" (${lang})`, async ({ page }) => {
+  if (lang === 'fa') await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  const none = lang === 'fa' ? 'هنوز گفتگویی نیست' : 'No conversations yet';
+  let live: ConversationSourceState = notLive, tests: StudioRow[] = [];
+  await host(page, { list: query => ({ json: listOf(query.get('source') === 'live' ? [] : tests, { live }) }) });
+  let status = 'stopped';
+  await page.route(address => address.pathname.endsWith('/designer/live'), route => route.fulfill({ json: liveView({ status }) }));
+  await page.goto(url);
+  const note = page.getByRole('status').filter({ hasText: lang === 'fa' ? 'متوقف' : 'This agent is stopped' });
+  await expect(note).toBeVisible();
+  await expect(page.getByText(none, { exact: true })).toHaveCount(0);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/stopped-conversations-${lang}.png` });
+  if (lang === 'fa') return;
+  // its own try-outs are the platform's, so they are still listed, and the Test chip knows when there are none
+  await chip(page, 'Test').click();
+  await expect(page.getByRole('heading', { name: none, exact: true })).toBeVisible();
+  tests = [A];
+  await page.reload();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(note).toBeVisible();
+  // a live agent whose server did not answer: not known, so not none
+  tests = []; live = { state: 'unavailable', reason: 'timeout', message: 'x' }; status = 'live';
+  await page.reload();
+  await expect(page.getByRole('status').filter({ hasText: 'The server did not answer in time.' })).toBeVisible();
+  await expect(page.getByText(none, { exact: true })).toHaveCount(0);
+  // an agent that never went live has no customer chats: that is known
+  live = notLive; status = 'not_live';
+  await page.reload();
+  await expect(page.getByRole('heading', { name: none, exact: true })).toBeVisible();
 });
 
 test('T05.58d live unavailable is a calm note by reason code (not an error) and the test rows still show', async ({ page }) => {

@@ -61,7 +61,8 @@ class Improvement:
     async def improvement_task(self, actor, wid):
         return self.task
 
-    async def critique(self, actor, wid, task, evaluation_id):
+    async def critique(self, actor, wid, task, evaluation_id, *, diagnosis):
+        assert diagnosis is True, 'the claim says that the platform looks, not a round'
         self.critiques += 1
         if self.refuse is not None:
             raise self.refuse

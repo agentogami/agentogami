@@ -398,3 +398,29 @@ for (const language of ['en', 'fa'] as const) test(`a message sent while the pla
     expect(posts).toHaveLength(2);
   } finally { for (const response of responses.values()) response.destroy(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
 });
+
+// Back to a conversation whose address still names the person's own turn: the page then follows the platform's newer turn, which ended long
+// ago. For a moment it said that this turn was still at work and that a message would wait, by the state of the turn it had just left.
+test('back in the conversation, an ended turn of the platform is never said to be running', async ({ page }) => {
+  await shell(page);
+  await page.addInitScript(() => {
+    const seen: string[] = []; (window as unknown as { seen: string[] }).seen = seen;
+    new MutationObserver(() => { const wait = document.querySelector('.studio-wait'); if (wait) seen.push(wait.textContent ?? ''); })
+      .observe(document, { subtree: true, childList: true });
+  });
+  await page.route('**/api/workspaces/*/brain/transcript', route => route.fulfill({ json: { session_id: `brain:${workspace}`, latest_run_id: 'wake', messages: [
+    { role: 'user', parts: [{ kind: 'text', text: 'Build it', id: 'mine:0:0' }] }, { role: 'assistant', parts: [{ kind: 'text', text: 'It is built.', id: 'mine:1:0' }] },
+    { role: 'user', parts: [{ kind: 'event', event: 'self_test_report', id: 'wake:0:0' }] }, { role: 'assistant', parts: [{ kind: 'text', text: 'Your self-test passed.', id: 'wake:1:0' }] }] } }));
+  const read: string[] = [];
+  await page.route('**/api/workspaces/*/brain/runs/*', async route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)!;
+    if (id === 'wake') await new Promise(resolve => setTimeout(resolve, 300));
+    await route.fulfill({ json: { ...result, run_id: id, status: 'completed', output: id === 'wake' ? 'Your self-test passed.' : 'It is built.' } });
+    read.push(id);
+  });
+  await page.goto(`/workspaces/${workspace}/studio?run=mine`);
+  await expect.poll(() => read.includes('wake')).toBe(true);   // the platform's turn took the place of the one the address names
+  await expect(page.getByText('Your self-test passed.')).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
+});

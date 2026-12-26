@@ -65,9 +65,11 @@ class CandidateRef(Frozen):
 
 
 class RunningWork(Frozen):
-    """Work of this agent that the engine recorded as admitted and not ended: an improvement round (a run of the improvement task) or
-    the committed build's self-test, with when its run started (None when that run cannot be read)."""
-    kind: Literal['improvement', 'self_test']
+    """Work of this agent that the engine recorded as admitted and not ended, with when its run started (None when that run cannot be read):
+    an improvement round (`improvement`, a run of the improvement task), the committed build's self-test (`self_test`), or what the
+    platform does by itself on that task: it looks into what failed in a self-test (`diagnosis`) or writes test questions from the
+    client's words (`test_questions`). The kind comes from the engine's own claim (`improvement_task.active_work`), never from a text."""
+    kind: Literal['improvement', 'self_test', 'diagnosis', 'test_questions']
     started_at: datetime | None = None
 
 
@@ -167,18 +169,18 @@ class ImprovementHost:
             weekly_schedule_approved=await self.weekly_scheduled(actor, workspace_id))
 
     async def running(self, actor, workspace_id, candidates=None) -> RunningWork | None:
-        """What of this agent is running now, from stored rows: an improvement round (a task run that has not ended, on the
-        committed build's improvement task or a task holding this workspace's candidates) first, else an open self-test of the
-        committed build."""
-        from agentogami.hosts.improvement_task import active_run_started
+        """What of this agent is running now, from stored rows: an improvement round or the platform's own work (a task run that has not
+        ended, on the committed build's improvement task or a task holding this workspace's candidates) first, else an open self-test
+        of the committed build."""
+        from agentogami.hosts.improvement_task import active_work
         from agentogami.hosts.quality_progress import open_evaluations
         tasks = {item.task for item in (await self.candidates(actor, workspace_id) if candidates is None else candidates)}
         if (own := await self.improvement_task(actor, workspace_id)) is not None:
             tasks.add(own)
         async with self.kernel.host.units(scope_of(actor)) as uow:
-            started = await active_run_started(uow, tasks)
-            if started is not None:
-                return RunningWork(kind='improvement', started_at=started)
+            work = await active_work(uow, tasks)
+            if work is not None:
+                return RunningWork(kind=work[0], started_at=work[1])
             build = await asyncio.to_thread(self.evaluation._build_ref, actor, workspace_id)
             if build is None:
                 return None
@@ -191,7 +193,8 @@ class ImprovementHost:
         candidates = await self.candidates(actor, workspace_id)
         running = await self.running(actor, workspace_id, candidates)
         if running is not None:    # the Improve decision reads the same stored fact the panel shows
-            facts = facts.model_copy(update={'improvement_running': running.kind == 'improvement',
+            # the platform's own work holds the improvement task too: no round can start beside it
+            facts = facts.model_copy(update={'improvement_running': running.kind != 'self_test',
                                              'self_test_running': running.kind == 'self_test'})
         baseline = None
         if facts.has_committed_build:
@@ -321,17 +324,19 @@ class ImprovementHost:
                 return
         raise refusal
 
-    async def critique(self, actor, workspace_id, task, evaluation_id, *, baseline=None):
+    async def critique(self, actor, workspace_id, task, evaluation_id, *, baseline=None, diagnosis=False):
         """Ask the read-only critic why the cases of one finished evaluation failed; its checked findings.
 
-        Hypotheses already tried and dropped in this task go in as rejected changes, so it does not propose them again."""
+        Hypotheses already tried and dropped in this task go in as rejected changes, so it does not propose them again. `diagnosis`:
+        the platform itself asks, after a self-test (`quality_diagnosis`, a weekly check): its claim says so and it is no round on the page."""
+        from agentogami.hosts.quality_critic_run import DIAGNOSIS_TAG
         await self.evaluation._human(actor, workspace_id)
         await self._own_task(actor, workspace_id, task)
         judge, agent_version = await self._judge(actor, workspace_id, evaluation_id)
         rejected = () if baseline is None else (await self.step(actor, workspace_id, task, baseline)).rejected
         snapshot = await self.kernel.composer._snapshot(agent_version)
         design = critic_brief.design_of(snapshot, (), protected=await self.protected_lines(actor, workspace_id, snapshot.instructions))
-        runner = QualityCriticRunner(self.kernel, actor=actor, task_id=task, judge=judge)
+        runner = QualityCriticRunner(self.kernel, actor=actor, task_id=task, judge=judge, tag=DIAGNOSIS_TAG if diagnosis else '')
         try:
             return await run_critic(self.reader, runner, actor, workspace_id, evaluation_id, design, rejected=rejected)
         finally:
@@ -458,7 +463,7 @@ class ImprovementHost:
         findings = None
         if new_failures(card, prior):
             try:
-                findings = await self.critique(actor, workspace_id, task, evaluation_id)
+                findings = await self.critique(actor, workspace_id, task, evaluation_id, diagnosis=True)
             except (GuardViolation, ValueError):
                 findings = None
         alert = await quality_weekly.weekly_alert(self.evaluation, actor, workspace_id, evaluation_id, findings)

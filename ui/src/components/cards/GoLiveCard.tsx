@@ -150,7 +150,8 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
       {errorLine}
     </section>;
     return <section className="talk-card" aria-label="Go live" data-state={view?.status ?? 'requested'} data-card={startable ? 'golive' : undefined}>
-      <header><IconTile icon={Rocket} /><div><h3>{version('card.golive.goingN', 'card.golive.goingBare', n)}</h3>
+      <header><IconTile icon={Rocket} /><div><h3>{view?.status === 'stopping' ? version('card.golive.stoppingN', 'strip.stopping', n)
+        : version('card.golive.goingN', 'card.golive.goingBare', n)}</h3>
         <p role="status" className="talk-card-meta"><Badge mark tone={refusedStart ? 'warning' : failed ? 'danger' : 'neutral'}>
           {refusedStart ? t('live.status.refused') : view ? t(`live.status.${view.status}` as MessageKey) : t('review.goLiveRequested')}</Badge>
           {view?.step && view.status === 'starting' ? <> <span dir="auto" className="bidi-auto">{view.step}</span></> : null}</p></div></header>

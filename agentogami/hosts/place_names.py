@@ -41,6 +41,8 @@ PLACES: dict[str, Place] = {
 # The buttons a platform text names by their label, with the message key of that label.
 BUTTONS: dict[str, Place] = {
     'rerun': Place('Run the self-test again', ('quality.rerun.button',)),
+    # A stopped agent's one way back, on its card in Talk to Brain (the brain's platform fact of a stopped agent says it)
+    'start_again': Place('Start again', ('live.start',)),
     # A live team agent's team chat in Studio (the strip, the Go live card and the Use your agent tab link to it)
     'team_chat': Place('Talk to your agent', ('strip.do.talk', 'live.talk')),
     # The client's own switch of a customer agent's public chat page and website chat box (the strip, the card and the Use your agent tab)

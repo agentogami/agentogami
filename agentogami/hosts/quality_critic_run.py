@@ -73,6 +73,9 @@ class CriticNoReply(CriticRefused):
 WRITER_TAG = 'writer:'
 # A second look's claims carry this tag the same way: claims of their own on top of the loop's rounds
 LOOK_TAG = 'look:'
+# The platform's own critic after a self-test (hosts/quality_diagnosis): a claim like any critic's, tagged only so that the page does not
+# call it an improvement round (hosts/improvement_task.active_work)
+DIAGNOSIS_TAG = 'diagnosis:'
 
 
 class QualityCriticRunner:
@@ -85,7 +88,7 @@ class QualityCriticRunner:
         if judge is None:
             raise CriticRefused('the critic needs the pinned set judge settings')
         self.source, self.actor, self.task_id, self.judge = source, actor, task_id, judge
-        if tag not in ('', WRITER_TAG, LOOK_TAG):
+        if tag not in ('', WRITER_TAG, LOOK_TAG, DIAGNOSIS_TAG):
             raise GuardViolation('the critic runner takes no other tag')
         self.tag = tag
         self.authority = source.composer._authority
@@ -122,11 +125,12 @@ class QualityCriticRunner:
         every other worker, scanner and recovery excludes these runs (EvaluationOwnership). A run that is
         still not terminal afterwards defers the new attempt: it is never started beside a dangling one.
         """
+        own = self.tag if self.tag in (WRITER_TAG, LOOK_TAG) else ''   # the critic's runs, whoever asked for them
         async with self.source.host.units(scope_of(self.actor)) as uow:
             rows =(await uow.session.execute(select(starts.c.run_id, starts.c.wake_key).where(
                 *in_scope(starts, uow.scope), starts.c.task_id == self.task_id, starts.c.reason == 'input',
-                starts.c.wake_key.like(CRITIC_WAKE_PREFIX + self.tag + '%'), starts.c.run_id.is_not(None)))).all()
-            if not self.tag:   # The critic's own runs only; the case writer's (and the second looks') are their own
+                starts.c.wake_key.like(CRITIC_WAKE_PREFIX + own + '%'), starts.c.run_id.is_not(None)))).all()
+            if not own:   # The critic's own runs only; the case writer's (and the second looks') are their own
                 rows = [row for row in rows if not row.wake_key.startswith((CRITIC_WAKE_PREFIX + WRITER_TAG,
                                                                             CRITIC_WAKE_PREFIX + LOOK_TAG))]
             open_ = [(row.run_id, row.wake_key) for row in rows

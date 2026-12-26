@@ -98,6 +98,7 @@
   "card.golive.notReady": "This version is not ready to go live yet.",
   "card.golive.goingN": "Version {n} is going live",
   "card.golive.goingBare": "Your agent is going live",
+  "card.golive.stoppingN": "Version {n} is stopping",
   "card.golive.liveN": "Version {n} is live",
   "card.golive.liveBare": "Your agent is live",
   "card.golive.chatPage": "Open the chat page",

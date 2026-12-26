@@ -53,7 +53,7 @@ const WORDS = {
     title: 'Questions the test could not run', sentence: 'The test could not run these, so they say nothing about your agent.', more: 'And 5 more, on the Tests page.',
     own: ['They ask whether we deliver. — met.', 'They ask about parking. — met. Another check of the same question did not pass or gave no result.',
       'They ask when shop 1 is open. — could not run.', 'They ask when shop 2 is open. — could not run.', 'They ask when shop 3 is open. — could not run.'],
-    improve: 'Things to improve', net: ['Questions graded in both tests: 12. Only these are compared.', '2 fewer passed than before.', 'New questions in this test: 1.'] },
+    improve: 'Things to improve', net: ['Questions graded in both this test and the test of version v1: 12. Only these are compared.', '2 fewer passed than in version v1.', 'New questions in this test: 1.'] },
   fa: { strip: '۱۱ از ۱۳ آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد', record: 'خودآزمایی تمام شد: ۱۱ از ۱۳ آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد',
     panel: 'از ۱۳ پرسش آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد', notice: 'خودآزمایی تمام شد: ۱۱ از ۱۳ آزمون ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد.',
     head: '۱۱ از ۱۳ ارزیابی‌شده قبول شد · ۲ مورد قبول نشد · ۱ ارزیابی نشد · ۸ اجرا نشد', before: '۱۴ از ۱۴ ارزیابی‌شده قبول شد · ۷ اجرا نشد',
@@ -101,19 +101,19 @@ for (const lang of ['en', 'fa'] as const) {
 }
 
 // The same version tested twice: the page compares the two tests, and says whether the agent's answer changed or only its grade.
-const again = { completed_at: done, totals: totals(12, 1, 1, 8), graded: 13, changed: [
+const again = { completed_at: done, totals: totals(12, 1, 1, 8), graded: 13, could_not_run: 0, no_grade: 0, newly_graded: 0, added: 0, dropped: 0, changed: [
   { id: 'case-When do you close?', name: 'When do you close?', before: 'passed', after: 'failed', same_answer: true },
   { id: 'case-Who runs the shop?', name: 'Who runs the shop?', before: 'passed', after: 'failed', same_answer: false },
   { id: 'case-ok', name: 'Do you deliver?', before: 'failed', after: 'passed', same_answer: null }] };
 const AGAIN = {
   en: { rows: ['The test before, same version12 of 13 graded passed · 1 not graded · 8 could not run', 'This test11 of 13 graded passed · 1 not graded · 8 could not run'],
-    changed: ['When do you close?Passed before, did not pass now. The agent gave the same answer; the check graded it differently.',
-      'Who runs the shop?Passed before, did not pass now. The agent answered differently.', 'Do you deliver?Did not pass before, passed now.'],
-    none: 'Every question graded in both tests got the same result.', earlier: 'There is no earlier version tested' },
+    changed: ['When do you close?Passed in the test before of this version, did not pass now. The agent gave the same answer; the check graded it differently.',
+      'Who runs the shop?Passed in the test before of this version, did not pass now. The agent answered differently.', 'Do you deliver?Did not pass in the test before of this version, passed now.'],
+    counted: 'Questions graded in both this test and the test before of this version: 13. Only these are compared.', none: 'Each of these questions got the same result in both tests.', earlier: 'There is no earlier version tested' },
   fa: { rows: ['آزمایش قبلی، همین نسخه۱۲ از ۱۳ ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد', 'این آزمایش۱۱ از ۱۳ ارزیابی‌شده قبول شد · ۱ ارزیابی نشد · ۸ اجرا نشد'],
-    changed: ['When do you close?قبلاً قبول شده بود، حالا قبول نشد. دستیار همان پاسخ را داد؛ بررسی آن را متفاوت ارزیابی کرد.',
-      'Who runs the shop?قبلاً قبول شده بود، حالا قبول نشد. دستیار پاسخ متفاوتی داد.', 'Do you deliver?قبلاً قبول نشده بود، حالا قبول شد.'],
-    none: 'هر پرسشی که در هر دو آزمایش ارزیابی شد، همان نتیجه را گرفت.', earlier: 'نسخهٔ قبلی‌ای که' },
+    changed: ['When do you close?در آزمایش قبلی همین نسخه قبول شده بود، حالا قبول نشد. دستیار همان پاسخ را داد؛ بررسی آن را متفاوت ارزیابی کرد.',
+      'Who runs the shop?در آزمایش قبلی همین نسخه قبول شده بود، حالا قبول نشد. دستیار پاسخ متفاوتی داد.', 'Do you deliver?در آزمایش قبلی همین نسخه قبول نشده بود، حالا قبول شد.'],
+    counted: 'پرسش‌هایی که هم در این آزمایش و هم در آزمایش قبلی همین نسخه ارزیابی شدند: ۱۳. فقط همین‌ها با هم مقایسه می‌شوند.', none: 'هر یک از این پرسش‌ها در هر دو آزمایش همان نتیجه را گرفت.', earlier: 'نسخهٔ قبلی‌ای که' },
 } as const;
 
 for (const lang of ['en', 'fa'] as const) {
@@ -132,6 +132,50 @@ for (const lang of ['en', 'fa'] as const) {
     if (process.env.KSHOTS_DIR) { mkdirSync(process.env.KSHOTS_DIR, { recursive: true }); await compare.screenshot({ path: `${process.env.KSHOTS_DIR}/same-version-${lang}.png` }); }
     same = { ...again, totals: now, changed: [] };
     await page.reload();
-    await expect(compare).toContainText(words.none);
+    await expect(compare.locator('p')).toHaveText([words.counted, words.none]);
+  });
+}
+
+// A test run again on one version, of an agent that has an earlier version too: two comparisons stand under each other. Every line says which
+// test it compares with, how many questions were graded in both is always said, and why the two tests graded another number of them.
+const EACH = {
+  en: { same: ['Questions graded in both this test and the test before of this version: 12. Only these are compared.', 'Each of these questions got the same result in both tests.',
+      'Questions graded in the test before of this version that could not run this time: 1. The reason is under each of them below.'],
+    rows: ['Before: version 1', 'Now: version 2'], net: ['Questions graded in both this test and the test of version 1: 11. Only these are compared.', '1 fewer passed than in version 1.'],
+    broke: 'Passed in version 1, not now', badge: 'Passed in version 1', every: ['13 of 13 passed', '11 of 12 graded passed · 1 could not run'], vague: /passed before|than before|earlier version/i },
+  fa: { same: ['پرسش‌هایی که هم در این آزمایش و هم در آزمایش قبلی همین نسخه ارزیابی شدند: ۱۲. فقط همین‌ها با هم مقایسه می‌شوند.', 'هر یک از این پرسش‌ها در هر دو آزمایش همان نتیجه را گرفت.',
+      'پرسش‌هایی که در آزمایش قبلی همین نسخه ارزیابی شده بودند و این بار اجرا نشدند: ۱. دلیل هر کدام پایین‌تر زیر خود آن آمده است.'],
+    rows: ['قبل: نسخهٔ ۱', 'اکنون: نسخهٔ ۲'], net: ['پرسش‌هایی که هم در این آزمایش و هم در آزمایش نسخهٔ ۱ ارزیابی شدند: ۱۱. فقط همین‌ها با هم مقایسه می‌شوند.', '۱ مورد کمتر از نسخهٔ ۱ قبول شد.'],
+    broke: 'در نسخهٔ ۱ قبول بود، اکنون نه', badge: 'در نسخهٔ ۱ قبول بود', every: ['۱۳ از ۱۳ قبول شد', '۱۱ از ۱۲ ارزیابی‌شده قبول شد · ۱ اجرا نشد'], vague: /قبلاً قبول|بیشتر از قبل|کمتر از قبل/ },
+} as const;
+for (const lang of ['en', 'fa'] as const) {
+  test(`with a test before and an earlier version, each line says which one it compares with (${lang})`, async ({ page }) => {
+    const words = EACH[lang];
+    await page.setViewportSize({ width: 1280, height: 1700 });
+    await serve(page, lang);
+    const mine = totals(11, 1, 0, 1), first = totals(12, 0, 0, 1);
+    const old = 'b'.repeat(64);   // a version is a content hash; its number is the host's to say
+    const report = { ...quality.report!, totals: mine, current: { ...quality.report!.current, number: 2, totals: mine },
+      baseline: { ...quality.report!.baseline!, version: old, number: 1, totals: first }, net_passes: -1, shared: 13, not_compared: 2,
+      failures: [missed('When do you close?')], regressions: [{ id: 'case-When do you close?', name: 'When do you close?', tile: 'knowledge', before: 'passed', after: 'failed' }],
+      untested: gaps.slice(0, 1), client_requests: [], client_request_tests: null,
+      same_version: { completed_at: done, totals: totals(13, 0, 0, 0), graded: 12, changed: [], could_not_run: 1, no_grade: 0, newly_graded: 0, added: 0, dropped: 0 } };
+    await page.route('**/api/workspaces/*/quality', route => route.fulfill({ json: { ...quality, report } }));
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const compare = page.getByRole('region', { name: 'Before and after', exact: true });
+    await expect(compare.locator('p')).toHaveText([...words.same, ...words.net]);
+    await expect(compare.locator('ul').first()).toContainText(words.every[0]);
+    await expect(compare.locator('ul').first()).toContainText(words.every[1]);
+    for (const row of words.rows) await expect(compare.getByText(row, { exact: true })).toBeVisible();
+    await expect(compare.getByRole('heading', { name: words.broke, exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Questions that did not pass', exact: true }).getByText(words.badge, { exact: true })).toBeVisible();
+    await expect(compare).not.toContainText(words.vague);
+    if (process.env.KSHOTS_DIR) { mkdirSync(process.env.KSHOTS_DIR, { recursive: true });
+      await page.getByRole('region', { name: 'Questions that did not pass', exact: true }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.KSHOTS_DIR}/both-comparisons-${lang}.png`, fullPage: true }); }
+    // each other reason a question was graded in one test only has its own true sentence
+    report.same_version = { ...report.same_version, could_not_run: 0, no_grade: 2, newly_graded: 3, added: 4, dropped: 5 };
+    await page.reload();
+    await expect(compare.locator('p')).toHaveCount(words.same.length - 1 + 4 + words.net.length);
   });
 }
