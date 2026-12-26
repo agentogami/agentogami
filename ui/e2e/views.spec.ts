@@ -198,6 +198,8 @@ test('T05.27 both views show the same agent, where it stands, tools and approval
   const read = async () => {
     await page.goto(`/workspaces/${wid}/agent/tools`);
     await expect(page.getByRole('heading', { name: 'Tools', exact: true }).first()).toBeVisible();
+    // the heading stands before the proposed tool's own read answers: read the page once the tool is on it
+    await expect(page.locator('.agent-tab-content').getByText('Proposed tool: refund_lookup')).toBeVisible();
     const tools = await page.locator('.agent-tab-content').innerText();
     await page.goto('/inbox');
     await expect(page.getByRole('list', { name: 'Requests' }).getByText('Publish the new test set', { exact: true })).toBeVisible();
