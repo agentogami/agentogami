@@ -274,7 +274,7 @@
   "quality.untested.passedBefore": "Réussi dans {version}, n’a pas pu être testé maintenant",
   "quality.passed.title": "Questions réussies",
   "quality.untested.ran": "{ran} questions exécutées sur {of}.",
-  "quality.untested.text": "Elles ne sont pas comptées dans la proportion ci-dessous. Chacune indique pourquoi et ce qui aide. Avant la mise en ligne, vous pouvez accepter qu’elles n’aient pas été testées (Accepter le risque).",
+  "quality.untested.text": "Elles ne sont pas comptées dans le résultat ci-dessus. Chacune indique pourquoi.",
   "quality.gate.untested": "Chaque question a pu s’exécuter dans le monde de test",
   "quality.gate.client_requests": "La demande de chaque test rédigé à partir de vos propres mots a été satisfaite",
   "quality.gate.requestsMet": "{met} sur {graded}",

@@ -288,7 +288,7 @@
   "quality.untested.passedBefore": "نجح في {version}، وتعذّر اختباره الآن",
   "quality.passed.title": "أسئلة نجحت",
   "quality.untested.ran": "شُغّل {ran} من {of} أسئلة.",
-  "quality.untested.text": "ولا تُحتسب في النسبة أدناه. يذكر كل سؤال السبب وما يساعد. قبل الإطلاق يمكنك قبول أنها لم تُختبر («قبول المخاطرة»).",
+  "quality.untested.text": "ولا تُحتسب في النتيجة أعلاه. يذكر كل سؤال السبب.",
   "quality.gate.untested": "أمكن تشغيل كل سؤال في عالم الاختبار",
   "quality.gate.client_requests": "لُبّي الطلب في كل اختبار كُتب من كلماتك",
   "quality.gate.requestsMet": "{met} من {graded}",

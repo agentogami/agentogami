@@ -7,7 +7,7 @@ import { readAgain } from '../api/readAgain';
 import { readImprovement, readWeekly, readWeeklyAlerts, switchWeekly } from '../api/improvementClient';
 import { randomKey } from '../chat/api';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
-import { testOpen, useHeaderTest } from '../hooks/useHeaderTest';
+import { useTestRuns } from '../hooks/useHeaderTest';
 import { pressWaits, useSelfTestPress } from '../store/selfTestPress';
 import { useQualityView } from './SelfTestState';
 import { VersionCard } from './VersionCard';
@@ -72,10 +72,9 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   // press on, as "Run the self-test again" does (the same press and the same review read; store/selfTestPress.ts).
   const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false,
     queryFn: ({ signal }) => readReview(workspaceId, signal) });
-  const header = useHeaderTest(workspaceId);
   const pressed = useSelfTestPress(workspaceId);
   const waits = pressWaits(pressed, review.dataUpdatedAt);
-  const testing = header.open || testOpen(review.data);
+  const testing = useTestRuns(workspaceId, review.data);
   // a self-test's own end is said by `testing` below, so nothing is asked on a clock while one runs
   const state = useQuery({ queryKey: key, retry: false, queryFn: ({ signal }) => readImprovement(workspaceId, signal),
     refetchInterval: current => current.state.data?.running && !testing ? WORK_MS : false });
@@ -119,7 +118,8 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   const testFirst = decision.action === 'evaluate_baseline' || untested;
   const reason = running ? runningSentence(t, language, running) : waits !== null ? null   // the pressed button's own place says that the test starts
     : testing ? t('quality.improve.reason.selfTest') : starting ? t('quality.improve.reason.starting') : untested ? t('review.built.untestedAsk')
-    : settling && reasonKey === 'quality.improve.reason.ready' ? null : reasonKey ? t(reasonKey) : decision.reason;
+    // the read is from while the test ran, or from the moment before the platform's own look into it
+    : settling && (reasonKey === 'quality.improve.reason.ready' || reasonKey === 'quality.improve.reason.selfTest') ? null : reasonKey ? t(reasonKey) : decision.reason;
   const runningNote = running || testing ? reason : waits !== null ? t('quality.rerun.starting') : null;   // while a self-test holds the build's testing budget the host refuses a round too
   const candidates = data.candidates ?? [];
   const label = testFirst ? t('quality.improve.testFirst') : t('quality.improve.start');

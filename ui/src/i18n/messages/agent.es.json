@@ -274,7 +274,7 @@
   "quality.untested.passedBefore": "Superada en {version}, pero no se pudo probar ahora",
   "quality.passed.title": "Preguntas superadas",
   "quality.untested.ran": "Se ejecutaron {ran} de {of} preguntas.",
-  "quality.untested.text": "No se incluyen en el porcentaje siguiente. Cada una explica el motivo y qué puede ayudar. Antes de activar el agente, puedes aceptar que no se hayan probado (Aceptar el riesgo).",
+  "quality.untested.text": "No se cuentan en el resultado de arriba. Cada una explica el motivo.",
   "quality.gate.untested": "Todas las preguntas pudieron ejecutarse en el entorno de prueba",
   "quality.gate.client_requests": "Se cumplió la solicitud de cada prueba redactada a partir de tus propias palabras",
   "quality.gate.requestsMet": "{met} de {graded}",

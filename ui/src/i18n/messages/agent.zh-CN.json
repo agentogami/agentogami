@@ -267,7 +267,7 @@
   "quality.untested.passedBefore": "在{version}中通过，现在无法测试",
   "quality.passed.title": "通过的问题",
   "quality.untested.ran": "运行了 {of} 个问题中的 {ran} 个。",
-  "quality.untested.text": "它们也不计入下面的占比。每个都说明了原因和应对办法。上线前，你可以接受它们未被测试（接受风险）。",
+  "quality.untested.text": "它们不计入上面的结果。每个都说明了原因。",
   "quality.gate.untested": "每个问题都能在测试环境中运行",
   "quality.gate.client_requests": "每项根据你自己的话编写的测试，其请求都得到了满足",
   "quality.gate.requestsMet": "{graded} 个中的 {met} 个",

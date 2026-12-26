@@ -425,7 +425,7 @@ async function openStopped(page: Page, failed: number) {
   moveTo(state, 'built');
   const review = state.review as Record<string, any>;
   state.review = { ...review, test: { state: 'issues', passed: 2, of: 11, failed },
-    gates: { ...review.gates, passed: 2, of: 11, failed, eligible: false } };
+    gates: { ...review.gates, passed: 2, of: 11, failed, eligible: false, incomplete: 9 - failed, incomplete_reason: 'cap_reached' } };
   await page.goto(design);
   await expect(page.getByText('Help my customers with return questions from my shop website.')).toBeVisible({ timeout: 15_000 });
   return state;
@@ -445,7 +445,7 @@ test('a self-test with cases not graded counts the graded ones in the header, th
 test('a self-test whose only misses could not run asks for no repair and says they are nothing against the agent', async ({ page }) => {
   const state = await openStopped(page, 0);
   const review = state.review as Record<string, any>;
-  state.review = { ...review, test: { ...review.test, passed: 9 }, gates: { ...review.gates, passed: 9, untested: 2 } };
+  state.review = { ...review, test: { ...review.test, passed: 9 }, gates: { ...review.gates, passed: 9, untested: 2, incomplete: 0, incomplete_reason: null } };
   await page.reload();
   const report = page.getByRole('region', { name: 'Test report' }).first();
   await expect(report).toContainText('of 9 graded test questions passed · 2 could not run');

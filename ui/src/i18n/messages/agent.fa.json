@@ -272,7 +272,7 @@
   "quality.untested.passedBefore": "در {version} قبول شده بود، این بار آزمایش نشد",
   "quality.passed.title": "پرسش‌هایی که قبول شدند",
   "quality.untested.ran": "{ran} از {of} پرسش اجرا شد.",
-  "quality.untested.text": "در سهم زیر شمرده نمی‌شوند. هر کدام می‌گوید چرا و چه کمکی می‌کند. پیش از راه‌اندازی می‌توانید بپذیرید که آزمایش نشده‌اند (پذیرفتن خطر).",
+  "quality.untested.text": "در نتیجهٔ بالا شمرده نمی‌شوند. هر کدام می‌گوید چرا.",
   "quality.gate.untested": "همهٔ پرسش‌ها در محیط آزمایش اجرا شدند",
   "quality.gate.client_requests": "درخواستِ هر آزمایشی که از گفته‌های خود شما نوشته شد برآورده شد",
   "quality.gate.requestsMet": "{met} از {graded}",

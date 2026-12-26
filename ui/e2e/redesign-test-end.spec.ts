@@ -331,3 +331,133 @@ for (const language of LANGUAGES) test(`the side panel keeps the result of the t
   expect(await page.evaluate(() => (window as unknown as { unmarked: number }).unmarked)).toBe(0);
 });
 
+
+/** The header's read and the review card's, each answered on its own: in the seconds round a test's start and end one of them is older. */
+async function twoReads(page: Page, first: Record<string, any>) {
+  const host = { header: first, review: first, report: testReport('ev-1', 20) as Record<string, any> };
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/next`, route => route.fulfill({ json: nextOf(WS, { review: host.header, live: null, version: 1 }) }));
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/designer/review`, route => route.fulfill({ json: host.review }));
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, async route => { const json = host.report; await new Promise(resolve => setTimeout(resolve, 1500)); return route.fulfill({ json }); });
+  return host;
+}
+const gatesOf = (evaluation: string, passed: number, more = {}) => ({ evaluation_id: evaluation, report_sha256: 'r'.repeat(64), phase: 'completed', gates: {}, failing: [], eligible: true,
+  accepted_exceptions: [], passed, of: 20, failed: 20 - passed, ...more });
+/** Notes for how long each named state stood on the page without a break; two parts of the page may be drawn some milliseconds apart. */
+async function watchStates(page: Page) {
+  await page.evaluate(() => {
+    const seen = (window as unknown as { longest: Record<string, number> }).longest = {} as Record<string, number>, since: Record<string, number> = {};
+    window.setInterval(() => {
+      const card = document.querySelector('[aria-label="Test report"]'), body = document.body.textContent ?? '';
+      const over = (document.querySelector('.status-strip-line')?.textContent ?? '').includes('19 of 20 tests passed');
+      const now: Record<string, boolean> = { noResult: !card?.querySelector('strong')?.textContent, saysTesting: over && body.includes('It is being tested now') };
+      for (const [name, on] of Object.entries(now)) { if (!on) delete since[name]; else { since[name] ??= performance.now(); seen[name] = Math.max(seen[name] ?? 0, performance.now() - since[name]); } }
+    }, 20);
+  });
+  return () => page.evaluate(() => (window as unknown as { longest: Record<string, number> }).longest);
+}
+
+// The card was away for a second or two right after a test's start and again at its end, and the panel said "It is being tested now" beside a
+// header that already had the result.
+test('the side panel shows a result from the start of a self-test to the result of it, and says "being tested" no longer than the header', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await journeyHost(page, 'built');
+  const finished = { ...state.review, test: { state: 'passed', passed: 20, of: 20, failed: 0 }, gates: gatesOf('ev-1', 20) } as Record<string, any>;
+  const running = { ...finished, gates: null, test: { state: 'running' }, self_test: { done: 1, total: 20, evaluation_id: 'ev-2' } };
+  const host = await twoReads(page, finished);
+  await page.goto(`${agent}/design?sheet=tests`);
+  const card = page.getByRole('region', { name: 'Test report', exact: true });
+  await expect(card.locator('strong')).toHaveText('20', { timeout: 15_000 });
+  const longest = await watchStates(page);
+  // the start: the review card knows of the test before the header does
+  host.review = running;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await card.getByRole('button', { name: 'Run the self-test again' }).click();
+  await expect.soft(card).toContainText('These are the results of the test before it', { timeout: 5000 });
+  await page.waitForTimeout(1000);
+  host.header = running;
+  await expect(strip(page)).toContainText('1 of 20', { timeout: 20_000 });
+  // the end: the header has the result, the review card and the report come later
+  const after = { ...finished, test: { state: 'issues', passed: 19, of: 20, failed: 1 }, gates: gatesOf('ev-2', 19) };
+  host.header = after;
+  await expect(strip(page)).toContainText('19 of 20 tests passed', { timeout: 20_000 });
+  await expect.soft(card.locator('strong')).toHaveText('19', { timeout: 1000 });
+  await expect.soft(card).not.toContainText('the test before it');
+  await page.waitForTimeout(1500);
+  host.report = testReport('ev-2', 19); host.review = after;
+  await page.waitForTimeout(7000);
+  await expect(card.locator('strong')).toHaveText('19');
+  const seen = await longest();
+  expect.soft(seen.noResult ?? 0, 'ms without a result').toBeLessThan(100);
+  expect.soft(seen.saysTesting ?? 0, 'ms "being tested" beside a header with the result').toBeLessThan(100);
+});
+
+test('the Improve section does not say that a self-test runs once the header has its result', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await journeyHost(page, 'testing');
+  const running = { ...state.review, gates: null, test: { state: 'running' }, self_test: { done: 19, total: 20, evaluation_id: 'ev-2' } } as Record<string, any>;
+  const host = await twoReads(page, running);
+  let improve: unknown = { ...improvement(null), improve: { action: 'nothing', reason: 'A self-test is already running.' } };
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/improvement`, async route => { const json = improve; await new Promise(resolve => setTimeout(resolve, 800)); return route.fulfill({ json }); });
+  await page.goto(`${agent}/quality`);
+  const panel = page.getByRole('region', { name: 'Improve your agent' });
+  await expect(panel).toContainText('A self-test is already running', { timeout: 15_000 });
+  await expect(strip(page)).toContainText('19 of 20');
+  host.header = { ...running, self_test: null, test: { state: 'passed', passed: 20, of: 20, failed: 0 }, gates: gatesOf('ev-2', 20) };
+  await expect(strip(page)).toContainText('20 of 20 tests passed', { timeout: 20_000 });
+  await expect(panel).not.toContainText('A self-test is already running', { timeout: 100 });
+  improve = improvement(null); host.review = host.header; host.report = testReport('ev-2', 20);
+  await expect(panel).toContainText('can be improved now', { timeout: 15_000 });
+});
+
+/** A finished test with no failed answer: what stands under its count, by why the other questions have no grade. */
+const noData = 'the platform could not run this case: the test world cannot answer the stock of a size (no rows for it); this says nothing about your agent';
+const waits = "this action waits for the client's confirmation in the live agent too, so the test could not try it; that is expected and no fault of the agent: Delete one task; the action itself was not sent in this test";
+async function ended(page: Page, notGraded: string[], couldNotRun: string[], more: Record<string, unknown> = {}) {
+  const state = await journeyHost(page, 'built');
+  const passed = 20 - notGraded.length - couldNotRun.length;
+  const gates = gatesOf('ev-1', passed, { failed: 0, untested: couldNotRun.length, incomplete: 0, incomplete_reason: null, eligible: false, ...more });
+  const report = testReport('ev-1', passed) as Record<string, any>;
+  const totals = { ...report.report.totals, failed: 0, indeterminate: notGraded.length, invalid: couldNotRun.length };
+  report.report = { ...report.report, totals, current: { ...report.report.current, totals },
+    failures: notGraded.map((why, n) => ({ id: `n${n}`, name: `Question n${n}`, result: 'indeterminate', source: 'client', tile: 'x', why: [why], before: null })),
+    untested: couldNotRun.map((why, n) => ({ id: `u${n}`, name: `Question u${n}`, why, passed_before: false })) };
+  state.review = { ...state.review, test: { state: 'issues', passed, of: 20, failed: 0, untested: couldNotRun.length, stop_reason: more.incomplete_reason ?? null }, gates };
+  await page.route(url => url.pathname === `/api/workspaces/${WS}/quality`, route => route.fulfill({ json: report }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${agent}/design?sheet=tests`);
+  const card = page.getByRole('region', { name: 'Test report', exact: true });
+  await expect(card.locator('strong')).toHaveText(String(passed), { timeout: 15_000 });
+  return card;
+}
+const unfinished = 'The test could not finish';
+const lasting = 'the test data holds nothing for them, and a new test will not change that';
+const again = 'a new test may grade them';
+
+test('questions the test data holds nothing for: the test did finish, and a new one changes nothing', async ({ page }) => {
+  const card = await ended(page, ['the check could not tell'], [noData, noData]);
+  await expect(card).toContainText(lasting);
+  await expect(card).toContainText(again);          // the one without a grade is said apart
+  await expect(page.locator('body')).not.toContainText(unfinished);
+  await page.goto(`${agent}/quality`);
+  const list = page.getByRole('region', { name: 'Questions that could not run' });
+  await expect(list).toContainText('not counted in the result above');
+  await expect(list).not.toContainText('Accept the risk');
+  await expect(list).not.toContainText('below');
+});
+
+test('questions without a grade in a test that ran to its end: a new test may grade them, unless they wait for the person', async ({ page }) => {
+  const card = await ended(page, ['the check could not tell'], []);
+  await expect(card).toContainText(again);
+  await expect(page.locator('body')).not.toContainText(unfinished);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  const other = await ended(page, [waits], []);
+  await expect(other).toContainText('waits for your confirmation');
+  await expect(other).not.toContainText(again);
+  await expect(page.locator('body')).not.toContainText(unfinished);
+});
+
+test('a test that stopped early still says that it could not finish', async ({ page }) => {
+  const card = await ended(page, ['scheduled case has no result', 'scheduled case has no result'], [], { incomplete: 2, incomplete_reason: 'cap_reached' });
+  await expect(card).toContainText(unfinished);
+});

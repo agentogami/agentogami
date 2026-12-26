@@ -6,12 +6,13 @@ import { ApiFixError, getApiAuthRevision } from '../../api/client';
 import { acceptCarried, clickCopySelfTest, readReview, testOf, type ReviewCard } from '../../api/designerFlowClient';
 import { startEvaluation } from '../../api/qualityClient';
 import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
+import { useTestedCard } from '../../hooks/useHeaderTest';
 import { useTestBefore } from '../../hooks/useTestBefore';
 import { useLanguage, useText } from '../../i18n';
 import { ClientRequestLines } from '../ClientRequestLines';
 import { GroundingLines } from '../GroundingLines';
-import { gradedCounts, notRunLine, restLine } from '../gradedCounts';
-import { ungradedOf } from '../testWords';
+import { gradedCounts, notRunLine, restLine, testStopped } from '../gradedCounts';
+import { caseLineWords, ungradedOf, waitsForYou } from '../testWords';
 import { useNumber } from '../hostPhrases';
 import { money } from '../money';
 import { RequestTestLines } from '../RequestTestLines';
@@ -42,10 +43,10 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   const cache = useQueryClient();
   const queryKey = ['designer-review', revision, workspaceId] as const;
   const review = useQuery({ queryKey, retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
-  const card = review.data;
+  const card = useTestedCard(workspaceId, review.data);
   const quality = useQualityView(workspaceId, card?.spec != null);
   const build = useCurrentBuild(workspaceId);
-  const { before, reading } = useTestBefore(workspaceId, quality.data && (quality.data.report?.evaluation_id ?? null));
+  const { open, before, reading } = useTestBefore(workspaceId, quality.data && (quality.data.report?.evaluation_id ?? null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const inFlight = useRef(false);
@@ -61,14 +62,15 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   const copyOffer = card.copy_self_test ?? null;
   const carried = gates?.carried && !gates.carried.accepted ? gates.carried : null;
   // while a newer test runs, the last finished result stays on the page and says that it is the test before's; once that test ended, only its
-  // own result is drawn (the report is read again first)
+  // own result is drawn: from the header's counts when the report is not read yet, and from the report when the card's counts are not. From
+  // the press to the new result there is always one of the two
   const last = quality.data?.report;
-  if (last && ((before && (!finished || gates?.evaluation_id === last.evaluation_id)) || (reading && !finished))) {
+  if (last && ((before && (!finished || gates?.evaluation_id === last.evaluation_id)) || ((open || reading) && !finished))) {
     const counts = gradedCounts(last.totals.passed, last.totals.of, last.totals.failed, last.untested?.length ?? 0);
-    return <section className="talk-card" aria-label="Test report" data-state="before">
+    return <section className="talk-card" aria-label="Test report" data-state={before ? 'before' : undefined}>
       <header><IconTile icon={FlaskConical} /><div><h3>{t('card.test.title')}</h3></div></header>
       {reading ? <Loader label={t('quality.loading')} /> : <>
-        <p className="talk-card-meta" role="note">{t('quality.testBefore')}</p>
+        {before && <p className="talk-card-meta" role="note">{t('quality.testBefore')}</p>}
         {counts.graded > 0 && <><p className="talk-card-big"><strong className="nums">{num(last.totals.passed)}</strong> <span>{counts.graded < last.totals.of
           ? `${t('card.test.ofRanPassed', { graded: num(counts.graded) })} · ${restLine(t, num, counts.notGraded, last.untested?.length ?? 0)}` : t('card.test.ofPassed', { of: num(last.totals.of) })}</span></p>
           <TestRunBar passed={last.totals.passed} failed={last.totals.failed} total={last.totals.of} /></>}
@@ -94,13 +96,21 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
   const passed = test.passed ?? gates?.passed ?? null;
   const of = test.of ?? gates?.of ?? null;
   const hasIssues = test.state === 'issues' || (finished && passed !== null && of !== null && passed < of);
-  const untested = gates?.untested ?? 0;   // the ones the test world could not run: said apart, nothing to fix and nothing to run again
+  const untested = gates?.untested ?? test.untested ?? 0;   // the ones the test world could not run: said apart, nothing to fix and nothing to run again
   const counts = gradedCounts(passed ?? 0, of ?? 0, gates?.failed ?? test.failed, untested);
   const nothingGraded = finished && passed !== null && of !== null
     ? ungradedOf({ passed, of, failed: gates?.failed ?? test.failed, untested: gates?.untested, stopped: gates?.incomplete, ungraded: test.ungraded }) : null;
-  // no answer failed, the rest was never graded: nothing to fix yet, only the rest to run (Test again), never "Ask designer to fix"
+  // no answer failed, the rest was never graded: nothing to fix yet, never "Ask designer to fix"
   const onlyNotGraded = counts.notGraded > 0 && counts.failed === 0;
   const nothingToFix = counts.failed === 0 && (counts.notGraded > 0 || untested > 0);
+  // the rest by why it has no grade, from the stored reason of each question: what the test data holds nothing for stays so in a new test, an
+  // action that waits for the person is expected, and a question without a verdict may get one
+  const own = last && gates?.evaluation_id === last.evaluation_id ? last : null;
+  const noData = Boolean(own?.untested?.length) && own!.untested!.every(item => caseLineWords(item.why)?.key === 'quality.whyLine.noTestData');
+  const without = own?.failures.filter(item => item.result !== 'failed' && !own.untested?.some(other => other.id === item.id)) ?? [];
+  const waiting = without.length > 0 && without.length === counts.notGraded && without.every(item => waitsForYou(item.why));
+  const restText = [t(untested === 0 ? 'card.test.allGraded' : noData ? 'card.test.ranNoData' : 'card.test.ranPassed'),
+    ...counts.notGraded > 0 ? [t(waiting ? 'card.test.noGradeWaits' : 'card.test.noGrade')] : []].join(' ');
   const requests = gates?.client_requests ?? [];
   const grounding = gates?.grounding ?? [];
   const details = requests.length > 0 || grounding.length > 0 || (gates?.client_request_tests?.length ?? 0) > 0 || (gates?.safety_withheld ?? 0) > 0;
@@ -118,7 +128,8 @@ export function TestReportCard({ workspaceId, onAskFix }: { workspaceId: string;
         ? `${t('card.test.ofRanPassed', { graded: num(counts.graded) })} · ${restLine(t, num, counts.notGraded, untested)}` : t('card.test.ofPassed', { of: num(of) })}</span></p>
       {/* red only for answers that failed (an older host sends no count: every case not passed, as before) */}
       <TestRunBar passed={passed} failed={gates?.failed ?? of - passed} total={of} />
-      <p className="talk-card-meta">{t(passed === of ? 'card.test.allGood' : onlyNotGraded ? 'card.test.notFinished' : nothingToFix ? 'card.test.ranPassed' : 'card.test.report')}</p></>}
+      <p className="talk-card-meta">{passed === of ? t('card.test.allGood') : !nothingToFix ? t('card.test.report')
+        : onlyNotGraded && testStopped(gates, test) ? t('card.test.notFinished') : restText}</p></>}
     {details && <details className="talk-card-details"><summary>{t('card.test.found')}</summary>
       <ClientRequestLines className="spec-review-requests" accepted={gates?.accepted_exceptions.includes('client_requests') ?? false} couldNotRun={untested}
         items={requests.map(item => ({ id: item.id, quote: item.quote, question: item.question ?? '', outcome: item.outcome,

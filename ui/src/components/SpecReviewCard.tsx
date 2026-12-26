@@ -8,6 +8,8 @@ import { startEvaluation } from '../api/qualityClient';
 import { money } from './money';
 import type { ReviewCard } from '../api/designerFlowClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
+import { useTestedCard } from '../hooks/useHeaderTest';
+import { useSameReport } from '../hooks/useSameReport';
 import { useAfterBuildDecision } from '../hooks/afterBuildDecision';
 import { SelfTestState, useQualityView } from './SelfTestState';
 import { routeRefusedStart, useLiveView } from './LivePanel';
@@ -17,7 +19,7 @@ import { startLive } from '../api/goLiveClient';
 import type { LiveView } from '../api/goLiveClient';
 import { AgentSteps, phaseLabel, stepsOf } from './AgentSteps';
 import { builtBadge, builtState } from './builtState';
-import { builtTestLine, gradedCounts, notRunLine, restLine } from './gradedCounts';
+import { builtTestLine, gradedCounts, notRunLine, restLine, testStopped } from './gradedCounts';
 import { useDesignerWorking } from './StatusStrip';
 import { IngestCards } from './IngestCards';
 import { ClientRequestLines } from './ClientRequestLines';
@@ -89,19 +91,13 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
       }, { newOnly: true });
     return () => { alive.current = false; close(); };
   }, [cache, workspaceId, revision]);
-  // A new test report arrived through a read: the Quality view (and its self-test line) is read again with it.
-  const reportId = query.data?.gates?.evaluation_id ?? null;
-  const seenReport = useRef<string | null | undefined>(undefined);   // undefined until the first read, which the Quality view was read with
-  useEffect(() => {
-    if (!query.data) return;
-    if (seenReport.current !== undefined && reportId && reportId !== seenReport.current) void readAgain(cache, ['quality', revision, workspaceId]);
-    seenReport.current = reportId;
-  }, [reportId, Boolean(query.data)]);
 
   // the build is committed after the client's approval, while the designer's turn may still be running.
   useAfterBuildDecision(() => { void cache.invalidateQueries({ queryKey }); void cache.invalidateQueries({ queryKey: ['quality', revision, workspaceId] }); });
   // P13: once something is built, a self-test the host could not start (or continue) says why, here as on the Quality tab.
   const quality = useQualityView(workspaceId, query.data?.spec != null);
+  // A new test report arrived through a read: the Quality view (and its self-test line) is read again with it.
+  useSameReport(workspaceId, query.data?.gates?.evaluation_id, quality.data && (quality.data.report?.evaluation_id ?? null));
   const live = useLiveView(workspaceId, query.data?.spec != null);
   // M7: the agent's own name and "Version N" in Simple view; a short hash only in Advanced.
   const build = useCurrentBuild(workspaceId);
@@ -130,7 +126,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   if (query.isError && query.error instanceof ApiFixError && (query.error.status === 404 || query.error.status === 403)) return null;
   if (query.isError) return <Card className="spec-review" aria-label="Review your agent">
     <p role="alert">{t('review.unreadable')}</p><Button onClick={() => void query.refetch()}>{t('review.retry')}</Button></Card>;
-  const card = query.data;
+  const card = useTestedCard(workspaceId, query.data);
   const reads = knowledge.data?.jobs ?? [];
   if (!card || (card.phases.length === 0 && card.spec === null && card.draft === null)) return reads.length > 0
     ? <Card className="spec-review" aria-label="Review your agent"><TechnicalDetails open={techOpen ?? advanced} onToggle={setTechOpen} title={t('agent.tech.title')} hint={t('agent.tech.hint')}>
@@ -200,7 +196,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   const counts = test.passed !== null && test.of !== null ? { passed: test.passed, of: test.of } : null;
   // cases a limit stopped before their verdict are not graded: never "things to improve" to fix when no answer failed
   const builtLine = (kind: 'issues' | 'passed') => builtTestLine(t, num, kind, { ...counts!, failed: card.gates?.failed ?? test.failed,
-    untested: card.gates?.untested ?? test.untested ?? 0, ungraded: test.ungraded });
+    untested: card.gates?.untested ?? test.untested ?? 0, ungraded: test.ungraded, stopped: testStopped(card.gates, test) });
   const builtDetail = state === 'improving' ? t('review.built.improving') : state === 'changed' ? t('review.built.changed') : state === 'testing' ? t('review.built.testing') : state === 'starting' ? t('review.built.starting') : state === 'finishing' ? t('review.built.finishing') : state === 'untested' ? t('review.built.untested')
     : state === 'not_run' ? test.of !== null ? notRunLine(t, num, test.ungraded, test.of) : t('review.built.notTestable')
     : state === 'issues' && !counts ? t('review.built.issuesBare') : counts ? builtLine(state === 'issues' ? 'issues' : 'passed') : '';
