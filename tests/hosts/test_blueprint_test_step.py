@@ -118,6 +118,31 @@ def test_an_incomplete_report_a_stale_build_or_another_versions_report_never_ver
 
 
 @pytest.mark.postgres
+def test_a_version_returned_to_is_judged_by_its_own_test_not_by_a_later_versions(state_db, owned, monkeypatch):
+    """Version 1 was tested, then version 2; after a return to version 1 the page read "for a different version" and the Tests page
+    showed version 2's answers. The version's own newest report is the one, also under the reference its return gave it."""
+    from agentogami.hosts.report_card_routes import latest_evaluation_id
+    products, store, wid, alice = owned
+    committed(monkeypatch, store, wid, V1)
+
+    async def scenario(engine):
+        pins = Pins(scope=dict(client_id='c1', tenant_id='t1', workspace_id=wid, subject_id='u1'))
+        service = host(engine, products, alice)
+        await evaluate(engine, pins, V1)
+        first = await latest_evaluation_id(Units(engine), alice, wid)
+        committed(monkeypatch, store, wid, V2)
+        await evaluate(engine, pins, V2, {0: 'failed'})
+        assert await latest_evaluation_id(Units(engine), alice, wid) != first
+        returned = V1.model_copy(update={'version': 'returned', 'spec_hash': 'e' * 64})
+        refs = [item.model_dump(mode='json') for item in (returned, V1)]
+        assert await latest_evaluation_id(Units(engine), alice, wid, refs) == first
+        from agentogami.hosts.blueprint import _test_step
+        read = await _test_step(Units(engine), service, alice, wid, {'ref': refs[0], 'refs': refs}, False)
+        assert read.state == 'verified', read.summary
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
 def test_only_the_current_human_owner_can_read_it(state_db, owned, monkeypatch):
     products, store, wid, alice = owned
     committed(monkeypatch, store, wid, V1)

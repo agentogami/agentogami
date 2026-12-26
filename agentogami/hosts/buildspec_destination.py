@@ -1419,6 +1419,10 @@ class _KernelBuildDestination(BrainBuildDestination):
                 request_id=action.approval_id or action.prepared.op_id, grant_id=action.grant_id)
             version = self.store.write_spec_version(self.workspace_id, resolved,
                                                    spec_hash=manifest["source_hash"])
+            typed = self._typed()
+            if typed is not None:   # so a return to this version brings its design back whole
+                from brain.designer_destination import keep_design
+                keep_design(self.store, self.workspace_id, typed)
             previous = expected["expected_spec_version"]
             if previous is not None:
                 # The artifact behind the Changes view (design 6.4): what this build added, removed and changed against the

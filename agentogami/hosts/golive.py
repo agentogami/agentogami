@@ -191,6 +191,8 @@ class LiveView(_View):
     # Which part of the agent a packaging refusal is about, so Studio says it in plain words and keeps `reason` as a detail: `model`,
     # `connection`, `knowledge`, `skill`, `tool` (the export's part) or `package` (any other packaging refusal). None for any other state.
     refusal_cause: Literal['model', 'connection', 'knowledge', 'skill', 'tool', 'package'] | None = None
+    # When the person pressed Stop (the ledger's stamp of that record), while the agent is stopped; None otherwise
+    stopped_at: str | None = None
 
 
 # The 402 codes a Go live can be refused with; any other (none, or a word Studio does not know) is kept as `plan_required`
@@ -349,6 +351,11 @@ class GoLive:
             kept = store.recall_result(wid, ((event or {}).get('payload') or {}).get('request_id', '')) or {}
         note = kept.get('golive')
         return note if isinstance(note, dict) else {}
+
+    @staticmethod
+    def _stamp(store, wid, event_id) -> str | None:
+        with store.writer(wid):
+            return next((item.get('at') for item in store._events(wid) if item.get('event_id') == event_id), None)
 
     def _record(self, actor, wid, ref, decision, request_id, note):
         store = self.products.owned(actor, wid)
@@ -929,6 +936,8 @@ class GoLive:
         if status == 'failed' and write and rid is not None:
             await asyncio.to_thread(self._note_refusal, store, wid, rid, reason)   # (N2)
         shown = target
+        if delivered and target != ref and status == 'stopped':
+            shown = ref     # a stopped agent whose person returned to a version that was live before: that is the version Start again starts
         serving_kind = desired[0] if desired is not None else None
         # Issue #80 gap 3: the build being served is the committed one (the deployer's `serving` is what runs NOW, whatever its newest request
         # is about), so another serve request for it is a refresh; a newer build or a first Go live (serving is another version or None) is not.
@@ -963,7 +972,9 @@ class GoLive:
             if earlier is not None:
                 still = VersionView(name=earlier.name, version=earlier.version, spec_hash=earlier.spec_hash)
         pending = status == 'live' and await self._model_change_pending(wid, state)
-        return LiveView(still_serving=still, configured=True, status=status, step=step, reason=reason, deployer_running=alive,
+        stopped_at = (await asyncio.to_thread(self._stamp, store, wid, desired[1])
+                      if status == 'stopped' and desired is not None and desired[0] == 'stop' else None)
+        return LiveView(still_serving=still, configured=True, stopped_at=stopped_at, status=status, step=step, reason=reason, deployer_running=alive,
             model_change_pending=pending,
             version=None if shown is None else VersionView(name=shown.name, version=shown.version, spec_hash=shown.spec_hash),
             current=shown is not None and shown == ref, **{key: value for key, value in public.items() if value is not None},

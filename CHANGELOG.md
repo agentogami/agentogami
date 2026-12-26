@@ -15,6 +15,14 @@ The date records this development entry, not a publication date.
   line names the first one and counts those it leaves out; the Brain had told a longer history as one unbroken time live.
 - Fix: where a client's sentence is read once more because its test question left a blank, everything the client said since is sent with it,
   in the order it was said. The old sentence came after the new words, so a rule the client had changed could come back as a test question.
+- Fix: a version you return to can be put live. A return bound the agent to the earlier version but left the newer version's text as the
+  saved design, so Go live was refused as "The design changed after it was built". Now the saved design goes back too, the Brain makes the
+  next change on it, the version's own last test and Go live count for it again, and on a stopped agent Start again starts it.
+- Fix: a version whose actions write in another system can be returned to. It was refused by today's rules because the return tried it under
+  a stricter profile than a build of it uses; every rule and approval of a build today stays in force. What still refuses names the reason.
+- Fix (Studio): Versions explains a return above its button, with Cancel beside it, in plain words; the result names the version's last test
+  and the actions that run without asking first, and a refused return can hand the request to the Brain. A return has its line in the Talk
+  to Brain conversation. The Build record says when a stopped agent was stopped, and its Start again works.
 - Fix: the Brain is told when its agent went live and was stopped, and by whom, from the platform's own records: the state now and the
   last three changes with their times. It knew only the state now, so after a Stop it took back a report that had been right.
 - Fix (Studio): Chat and Work wait until the current run's status is known, and say so when that read fails or takes long. A click just after the page opened asked

@@ -364,8 +364,9 @@ def quality_evaluation(kernel, products, authenticator):
         products=products, clock=kernel.clock, snapshot=None, client_root=kernel.client.root)
 
 
-async def latest_evaluation_id(units, actor, workspace_id):
-    """The owner's newest stored report (database-clock `completed_at`, ties by id), or None.
+async def latest_evaluation_id(units, actor, workspace_id, of=()):
+    """The owner's newest stored report (database-clock `completed_at`, ties by id), or None. `of`: the version the person returned to
+    (`committed_build.tested_as`), whose own newest report is then the one, when it has any.
 
     Same ownership rule as quality.store.approved_case_versions: the workspace root must be this owner's
     and active. The report itself is verified by `report_card`, not here.
@@ -380,9 +381,10 @@ async def latest_evaluation_id(units, actor, workspace_id):
         if root['owner_subject_id'] != actor.subject_id or root['state'] != 'active':
             raise GuardViolation('quality workspace is unavailable')
         found = (await uow.session.execute(select(evaluation_reports.c.evaluation_id,
-            evaluation_reports.c.report['completed_at'].astext.label('completed_at')).where(
+            evaluation_reports.c.report['completed_at'].astext.label('completed_at'),
+            evaluation_reports.c.report['pins']['agent_spec_ref'].label('agent')).where(
             *_scope(evaluation_reports, scope)))).mappings().all()
-    ranked = [((row['completed_at'] or ''), row['evaluation_id']) for row in found]
+    ranked = [((row['completed_at'] or ''), row['evaluation_id']) for row in [row for row in found if row['agent'] in of] or found]
     return max(ranked)[1] if ranked else None
 
 
@@ -508,7 +510,9 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
         from agentogami.hosts.promised_test import outlook
         reason, due = await outlook(kernel, actor, workspace_id)
         self_test = None if reason is None else QualitySelfTest(state='not_started', reason=reason, retrying=False)
-    evaluation_id = await latest_evaluation_id(kernel.host.units, actor, workspace_id)
+    from agentogami.hosts.committed_build import tested_as
+    status = await asyncio.to_thread(lambda: evaluation.products.owned(actor, workspace_id).status(workspace_id))
+    evaluation_id = await latest_evaluation_id(kernel.host.units, actor, workspace_id, tested_as(status))
     if evaluation_id is None:
         return QualityView(report=None, coverage=coverage, self_test=self_test, self_test_due=due)
     card = await evaluation.report_card(actor, workspace_id, evaluation_id, configured_tiles=tiles)

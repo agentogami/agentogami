@@ -12,14 +12,16 @@ import hashlib
 import json
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from decimal import Decimal
 
 from starlette.exceptions import HTTPException
 
 from agentogami.buildspec_schema import resolve
 from agentogami.contracts import AgentSpec, McpAllowEntry, ModelRoleSpec, PrincipalKind, Profile, SpecRef
 from brain.ext.workspace import WorkspaceError
+from agentogami.hosts.build_checks import at_once_before, tool_names
 from agentogami.hosts.buildspec_candidate import BuildMeta, _candidate_meta, _compile_candidate, _metadata_manifest, capture_kept_queries
-from agentogami.hosts.buildspec_destination import _digest, compile_typed_draft, typed_snapshot
+from agentogami.hosts.buildspec_destination import _NEEDS_ACT, _digest, compile_typed_draft, typed_snapshot
 from agentogami.hosts.brain_named_queries import capture_staged_modules
 from agentogami.hosts.committed_build import read_historical_build
 from agentogami.hosts.product import principal_binding
@@ -41,18 +43,30 @@ REFUSALS = {
     'credential_unavailable': 'A credential a tool of this version needs is missing or was revoked, so it cannot be restored.',
     'query_credential_changed': ('The database connection behind a saved query of this version changed or is no longer '
                                  'verified read-only, so it cannot be restored.'),
-    'policy_rejects': ("Today's rules for agents refuse this version, so it cannot be restored. "
-                       'Build its design again instead.'),
+    'policy_rejects': "Today's rules for agents refuse this version, so it cannot be restored. Ask the Brain to build it again.",
 }
+# Why today's rules refuse it, where the refused rule has plain words of its own; the first match is said (reason `policy_rejects`)
+POLICY_WORDS = (
+    ({'model-unresolved', 'main-role', 'embedding-role'},
+     'A model this version was built with is no longer set up here, so it cannot be restored. Ask the Brain to build it again.'),
+    ({'tools-import', 'mcp', 'execute'},
+     'A tool of this version can no longer run here, so it cannot be restored. Ask the Brain to build it again.'),
+    ({'write-without-reviewer'},
+     'Nobody is set to confirm an action of this version, so it cannot be restored. Ask the Brain to build it again.'),
+)
 GENERIC_REFUSAL = 'The saved version cannot be restored with current provenance, tools, or policy.'
 
 
 class RestoreRefused(WorkspaceError):
     """A restore the checks refuse, under a named reason (`REFUSALS`)."""
 
-    def __init__(self, reason):
-        super().__init__(REFUSALS[reason])
-        self.reason, self.text = reason, REFUSALS[reason]
+    def __init__(self, reason, text=None):
+        self.reason, self.text = reason, text or REFUSALS[reason]
+        super().__init__(self.text)
+
+
+def _policy_refusal(rules):
+    return RestoreRefused('policy_rejects', next((words for named, words in POLICY_WORDS if named & rules), None))
 
 
 def _public(result):
@@ -89,6 +103,38 @@ def _metadata(record):
         max_output_tokens=record['max_output_tokens'], profile=Profile(record['profile']),
         tool_modules=modules, mcp_tools=mcp, capability_configs=record['capability_configs'],
         skill_pins=tuple(record['skill_pins']), audience=audience, summarizer=summarizer, fallback=tuple(fallback))
+
+
+def _built_design(original, version, store, wid):
+    """The designer's draft of a version, read back from its own verified build manifest: for a version built before the platform
+    kept each build's design (`brain.designer_destination.keep_design`). Its settings are exactly the built agent's; of the words
+    behind them only those the manifest holds come back."""
+    from brain import designer_ops as ops
+    from brain.designer_destination import read_draft
+    from agentogami.hosts.buildspec_destination import ANSWER_ONLY_PER_RUN, answer_only
+    spec, log = original['spec'], []
+
+    def add(setting, value, tile, words=None):
+        log.append(ops.EvidenceEntry(setting=setting, value=value, kind='page' if words is None else 'client_words', tile=tile,
+                                     evidence=f'the build card of version {version}' if words is None else words))
+    current = read_draft(store, wid)
+    log += [entry for entry in (() if current is None else current.evidence) if entry.setting == ops.NAME_SETTING]
+    if original.get('audience_from_words'):
+        add(ops.AUDIENCE_SETTING, spec.get('audience', 'customer'), 'guardrails', original['audience_from_words'])
+    if original.get('self_test_rigour'):
+        add(ops.RIGOUR_SETTING, original['self_test_rigour'], 'guardrails', original['self_test_rigour_words'])
+    if original.get('visitor_documents'):
+        add(ops.VISITOR_DOCUMENTS_SETTING, original['visitor_documents'], 'guardrails', original['visitor_documents_words'])
+    if original.get('assumed'):
+        add(ops.ASSUMED_SETTING, '\n'.join(original['assumed']), 'guardrails')
+    if original.get('knowledge_search'):
+        found = original['knowledge_search']
+        add(ops.KNOWLEDGE_SEARCH_SETTING, ops.SEARCH_CHOSEN + found['why'] if found['reason'] == 'chosen' else found['reason'], 'knowledge')
+    spend = (spec.get('budget') or {}).get('per_run')
+    if answer_only(spec) and spend is not None and Decimal(spend) != Decimal(ANSWER_ONLY_PER_RUN):
+        add('budget_per_run', f'{Decimal(spend).normalize():f}', 'guardrails')   # set for this agent: a later build keeps it
+    return ops.DraftState(spec=spec, spec_hash=original['source_hash'].removeprefix('sha256:'), evidence=tuple(log),
+                          knowledge_names={item['source_id']: item['name'] for item in original.get('knowledge_sources') or () if item['name']})
 
 
 class ProductRollback:
@@ -203,18 +249,16 @@ class ProductRollback:
             self.routes.bounded(compiled, _preparing_target=True)
             verdict = self.routes.composer.validate(compiled)
             if (not verdict.ok and historical.profile is not Profile.ASSIST
-                    and {refusal.rule for refusal in verdict.refusals} == {'approval-under-assist'}):
-                # (9) redeploys a version under ASSIST, and the policy is never pruned to make it fit. A version that
-                # can have a tool the deployment's policy asks approval for (a connector or a writing capability; since D5 a
-                # design whose tools are all reads no longer is refused for the deployment's rules about its own tools) cannot
-                # compose ASSIST (a build is prepared as ACT for the same reason: the card says so). The version was built,
-                # and its card approved, under its own profile with exactly that policy, so it is restored under it: no
-                # authority beyond what its owner approved is granted, and every approval rule stays in force.
+                    and {refusal.rule for refusal in verdict.refusals} <= _NEEDS_ACT):
+                # (9) redeploys a version under ASSIST, and the policy is never pruned to make it fit. A version with an action that
+                # changes something, or with a tool the policy asks approval for, cannot compose ASSIST at all: a build is
+                # prepared as ACT for the same rules. The version was built, and its card approved, under its own profile, so it comes
+                # back under that one: no authority beyond what its owner approved, and every approval rule of today is in force.
                 compiled, metadata, mapping = restored_as(historical.profile)
                 self.routes.bounded(compiled, _preparing_target=True)
                 verdict = self.routes.composer.validate(compiled)
             if not verdict.ok:
-                raise RestoreRefused('policy_rejects')
+                raise _policy_refusal({refusal.rule for refusal in verdict.refusals})
             ref = SpecRef(client_id=actor.client_id, name=compiled.name, version=compiled.version,
                           spec_hash=spec_hash(compiled))
             previous = {key: status.get(key) for key in ('principal', 'spec_current', 'client_agent_id', 'spec_ref')}
@@ -272,6 +316,9 @@ class ProductRollback:
                 'superseded_agent_id': captured['previous']['client_agent_id'],
                 'profile': captured['manifest']['spec']['profile'],
                 'spec_ref': captured['manifest']['spec_ref'], 'restored': ['spec'],
+                # The version's own answers are back: which of its actions run without asking, said to the person who returned to it
+                'at_once': at_once_before(captured['manifest'], self.kernel.client.root,
+                                          tool_names(captured['manifest'], self.kernel.client.root)),
                 'not_restored': ['conversation', 'workspace_files', 'memory', 'knowledge_base', 'outside_effects'],
                 'conversation': 'retained', 'file_snapshots': '.versions/'}
             store.remember_result(wid, request_id, result)
@@ -291,9 +338,14 @@ class ProductRollback:
             if ref.model_dump(mode='json') != manifest['spec_ref']:
                 raise WorkspaceError('registered restore differs from original intent')
             previous = captured['previous']
+            if manifest.get('typed') is True:
+                # The saved design goes back with the version, else the restored build reads as made from another design and can never
+                # go live. Before the binding: a crash between the two leaves this request open, and its retry does both again.
+                from brain.designer_destination import return_to_design
+                return_to_design(store, wid, to, _built_design(captured['original'], to, store, wid))
             store.commit_agent_binding(wid, expected_version=previous['spec_current'],
                 expected_agent_id=previous['client_agent_id'], version=to, agent_id=result['agent_id'],
-                reason='rollback', spec_hash=manifest['source_hash'], built=_public(result),
+                reason='rollback', spec_hash=manifest['source_hash'], built={**_public(result), 'spec_version': to},
                 key=self._key(actor, wid, request_id), spec_ref=ref, _kernel_manifest=manifest)
             result = {**result, '_pending': False}
             store.remember_result(wid, request_id, result)

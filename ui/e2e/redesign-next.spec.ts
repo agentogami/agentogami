@@ -167,8 +167,9 @@ for (const [lang, words] of [['en', 'The self-test has started. It is part of th
 
 // A walk through Studio with a real model: "You put version 1 live" and "You started version 1 again" stood in the conversation at once,
 // about half a minute before the agent was live. Each line is made at the person's click, so it says the click, and stays true after it.
+// A return is recorded once it is done, so its line says that.
 for (const [record, words] of [['go_live', 'You pressed Go live for version 2'], ['switch', 'You asked to switch to version 2'],
-  ['start', 'You pressed Start again for version 2'], ['restore', 'You asked to go back to version 2']] as const) {
+  ['start', 'You pressed Start again for version 2'], ['restore', 'You returned to version 2']] as const) {
   test(`the record line of a click that takes a while says the click, not its result (${record})`, async ({ page }) => {
     const state = await journeyHost(page, 'going-live');
     const transcript = state.transcript as { messages: unknown[] };
