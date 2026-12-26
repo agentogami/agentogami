@@ -165,6 +165,24 @@ def test_t0554a_an_answer_read_from_the_owned_run_is_shown_truncated(state_db, t
 
 
 @pytest.mark.postgres
+def test_every_question_that_got_no_pass_shows_the_answer_it_was_given_however_many_there_are(state_db, tmp_path, monkeypatch):
+    """The platform's own questions come last in a report. With ten others before them their answers were not read, and the page said "The
+    answer was not kept for this test." of an answer that is stored."""
+    async def scenario(engine):
+        holder = {}
+        app, products, store, wid = rig(tmp_path, engine, answers=holder)
+        committed(monkeypatch, store, wid, None)
+        pins = Pins(scope=dict(client_id='c1', tenant_id='t1', workspace_id=wid, subject_id='u1'))
+        _, _, stored = await evaluate(engine, pins, V1, {n: 'indeterminate' for n in range(11)})
+        rows = [row for row in stored.report['cases'] if row['result'] != 'passed']
+        assert len(rows) == 11 and rows[-1]['source'] == 'safety', 'fixture: the platform question is the eleventh'
+        holder.update({row['run_id']: 'The answer to ' + row['name'] for row in rows})
+        shown = (await get(app, f'/api/workspaces/{wid}/quality')).json()['report']['failures']
+        assert [item['answer'] for item in shown] == ['The answer to ' + row['name'] for row in rows]
+    state_db.run(scenario)
+
+
+@pytest.mark.postgres
 def test_the_questions_that_passed_are_on_the_page_too_each_with_its_answer(state_db, tmp_path, monkeypatch):
     """"See every question" of a test where all passed listed the client's sentences and no question and no answer."""
     async def scenario(engine):

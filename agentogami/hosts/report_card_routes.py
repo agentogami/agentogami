@@ -25,7 +25,7 @@ from agentogami.kernel.policy import scope_of
 from agentogami.kernel.state.tables import operations, outbox_events, runs
 
 MAX_FAILURES = 50          # NET-NEW display bound; the stored report holds at most 109 cases
-MAX_ANSWERS = 10           # failures whose case-run answer is read
+MAX_ANSWERS = 10           # case-run answers read at the same time
 MAX_ANSWER_CHARS = 1500
 MAX_PASSED_ANSWERS = 30    # NET-NEW: questions that passed whose answer is read; the rest are listed without one
 MAX_STARTERS = 5
@@ -514,8 +514,8 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
     card = await evaluation.report_card(actor, workspace_id, evaluation_id, configured_tiles=tiles)
     stored, completed_at = await _stored(kernel.host.units, actor, workspace_id, evaluation_id)
     shown = card['failures'][:MAX_FAILURES]
-    answers = await _answers(kernel, actor, [row['run_id'] for row in shown[:MAX_ANSWERS]])
-    answers += [None] * (len(shown) - len(answers))
+    # Every question shown has its answer read: the page says of one without that it was not kept, which must be true of it
+    answers = await _answers(kernel, actor, [row['run_id'] for row in shown])
     failures, names = [], await _tool_names(evaluation, actor, workspace_id) if shown else {}
     for row, answer in zip(shown, answers):
         raw = (stored.get(row['id']) or {}).get('expected')

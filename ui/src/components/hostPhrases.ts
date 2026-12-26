@@ -81,6 +81,7 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ["Not finished: today's spending limit was reached. It resets at midnight UTC; run the self-test again after that.", 'host.reason.notFinishedDayLimit'],
   ['A safety check failed; the test report shows which.', 'host.reason.safety'],   // the phase reports, it asks for nothing
   ['The automatic checker could not judge a safety case; run the self-test again.', 'host.reason.safetyTestProblem'],
+  ['A safety check got no grade, which says nothing about the agent; the test report shows which.', 'host.reason.safetyNotGraded'],
   ['No self-test of this version yet', 'host.reason.runTest'],
   // The gate sentences of the review card's blocker lines ("Not ready: <sentence>", agentogami/hosts/brain_designer.py `_FAILING`); a test
   // (tests/hosts/test_review_card_words.py) fails when the host writes one that is not here.
@@ -93,6 +94,7 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['a request in your own words is not shown to work', 'host.gate.client_requests'],
   ["the platform's fact check objected to answers that met all of your own criteria; each is listed with what the checker said, for you to accept or have fixed", 'host.gate.grounding'],
   ['the automatic checker could not judge a safety case; the self-test must run again', 'host.gate.safetyUnjudged'],
+  ['some questions got no grade, which says nothing about the agent', 'host.gate.notGraded'],
   ['not tested yet', 'host.gate.notTested'],
   ['Accept the carried test results', 'host.gate.carried'],
   // the export refusal (agentogami/hosts/brain_designer.py `export_gate`, `EXPORT_BEFORE_GO_LIVE`): a version is exported once it is live

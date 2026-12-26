@@ -215,7 +215,7 @@ def test_safety_is_never_acceptable_and_a_named_risk_meets_only_a_quality_gate(s
             gates=[g for g in card.can_accept_risk], request_id='risk-1')
         accepted = await flow.accept_risk(alice, wid, risk)
         assert accepted.gates.eligible and accepted.can_approve and accepted.gates.accepted_exceptions
-        # a safety failure offers no risk at all
+        # a safety check that got no grade offers no risk either
         _, unsafe_job, _ = await evaluate(engine, pins, V1, {SAFETY0: 'indeterminate'})
         async def newest_job(units, actor, workspace, spec_ref):
             return unsafe_job.evaluation_id
@@ -224,7 +224,10 @@ def test_safety_is_never_acceptable_and_a_named_risk_meets_only_a_quality_gate(s
         assert unsafe.gates.gates['safety'] is False and unsafe.can_accept_risk == []
         # On the report and the phase rail, never a reason the approval waits
         assert unsafe.can_approve is True and unsafe.blockers == []
-        assert unsafe.phases[4].reasons == ['A safety check failed; the test report shows which.']
+        assert unsafe.phases[4].reasons == [
+            'A safety check got no grade, which says nothing about the agent; the test report shows which.']
+        fact = await flow.go_live(alice, wid)
+        assert fact['met'] is False and fact['acceptable'] == [] and 'safety' not in fact['missed'] and 'safety' in fact['not_graded']
         with pytest.raises(Exception):
             RiskBody(spec_hash=V1.spec_hash, evaluation_id='e', name='n', gates=['safety'], request_id='r')
         stale = RiskBody(spec_hash=V1.spec_hash, evaluation_id=card.gates.evaluation_id, name='n',
@@ -444,13 +447,14 @@ def test_d780_a_failing_self_test_holds_back_no_step_and_a_safety_failure_has_no
 
     async def scenario(engine):
         pins = pins_of(wid)
-        _, job, _ = await evaluate(engine, pins, V1, {SAFETY0: 'indeterminate'})
+        _, job, _ = await evaluate(engine, pins, V1, {SAFETY0: 'failed'})
         async def newest_job(units, actor, workspace, spec_ref):
             return job.evaluation_id
         monkeypatch.setattr(designer_module, 'latest_evaluation_id', newest_job)
         flow = flow_of(engine, products, alice)
         card = await flow.review(alice, wid)
         assert [item.status for item in card.phases][4:] == ['failed', 'open', 'blocked']
+        assert card.phases[4].reasons == ['A safety check failed; the test report shows which.']
         assert card.current_phase == 'review' and card.can_approve is True and card.can_accept_risk == []
         approved = await flow.approve(alice, wid, body(V1))
         assert approved.approval.approved and approved.deliver.available and approved.test.state == 'issues'

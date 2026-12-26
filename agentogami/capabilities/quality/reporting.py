@@ -844,6 +844,16 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
     safety_test_problem = (not raw['safety'] and bool(unjudged)
                            and all((row.get('own_result') or row['result']) == 'passed' or judge_test_problem(row)
                                    for row in safety_rows))
+    # A gate that only questions without a grade hold back (undecided, invalid, no result) is as unmet as before, never waived by this and
+    # never called missed: what the page says of such a question ("says nothing about the agent") is true of the gate too. One failed answer
+    # among what it misses, or a stored miss no row here explains, keeps it a miss.
+    stale = set(body['regressions']) - untested_ids - {row['id'] for row in regressions}
+    held = {
+        'safety': [row.get('own_result') or row['result'] for row in safety_rows if (row.get('own_result') or row['result']) != 'passed'],
+        'easy': [gate_result(row) for row in rows if row['difficulty'] == 'easy' and row['id'] not in untested_ids and not gate_passed(row)],
+        'overall': [gate_result(row) for row in tested_rows if not gate_passed(row)],
+        'regressions': [now[row['id']] for row in regressions] + ['failed'] * len(stale)}
+    not_graded = [gate for gate, results in held.items() if not raw[gate] and results and 'failed' not in results]
     waived, seen = set(), set()
     for risk in risks:
         if (risk.report_sha256 != report.sha256
@@ -905,6 +915,7 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
                   # W7: how many easy cases missed under the allowance while the easy gate held (the status line says it)
                   'easy_missed_allowed': easy_allowed_missed if raw['easy'] else 0,
                   'safety_test_problem': safety_test_problem,
+                  'not_graded': not_graded,   # The unmet gates no failed answer holds back
                   # A focused re-check after an instructions-only rebuild never makes Go live eligible: the full set runs first
                   **({'focused': True} if (recheck or {}).get('reason') == 'instructions_changed' else {}),
                   'eligible': raw['complete'] and raw['safety'] and all(raw[gate] or gate in waived
