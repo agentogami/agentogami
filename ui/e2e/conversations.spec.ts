@@ -518,7 +518,8 @@ for (const lang of ['en', 'fa'] as const) test(`a stopped agent's chats that can
   await page.reload();
   // its own try-outs are the platform's, so they are still listed, and the Test chip knows when there are none
   await chip(page, 'Test').click();
-  await expect(page.getByRole('heading', { name: none, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing matches these filters.', exact: true })).toBeVisible();   // the filter has none; the rest is not known
+  await expect(page.getByText(none, { exact: true })).toHaveCount(0);
   tests = [A];
   await page.reload();
   await expect(rows(page)).toHaveCount(1);

@@ -11,7 +11,8 @@ import { readReportAfter } from './useSameReport';
  * before's: it is read at once and not shown meanwhile (a test that made no report leaves the last one, once that read is in). */
 export function useTestBefore(workspaceId: string, evaluation: string | null | undefined): { open: boolean; before: boolean; reading: boolean } {
   const revision = useApiAuthRevision();
-  const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], retry: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
+  // the page's own read of it (useReviewFollowsNext): looked at here, never asked again
+  const review = useQuery({ queryKey: ['designer-review', revision, workspaceId], enabled: false, queryFn: ({ signal }) => readReview(workspaceId, signal) });
   const open = useTestRuns(workspaceId, review.data);
   const count = useHeaderTest(workspaceId).count ?? review.data?.self_test;
   const test = useRef<string | null>(null);   // the self-test that runs, or ran last

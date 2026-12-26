@@ -164,7 +164,7 @@ test(' cases the test world could not run are listed apart, never as failures, a
   await expect(untested).toContainText('So this question could not be tried here. This says nothing against your agent.');
   await expect(untested).not.toContainText('test world cannot answer');
   await expect(untested).toContainText('9 of 12 questions ran.');
-  await expect(untested).toContainText('Each says why and what helps.');
+  await expect(untested).toContainText('They are not counted in the result above. Each says why.');   // no "below", and no risk to accept: nothing asks for it
   // review 1 (4): a case that passed on the build before and could not run now says so
   await expect(untested.getByRole('listitem').filter({ hasText: 'Revenue by region' }).getByText('Passed in version v1, could not be tested now', { exact: true })).toBeVisible();
   await page.getByText('More about this report', { exact: true }).click();
