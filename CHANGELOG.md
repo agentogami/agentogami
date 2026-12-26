@@ -19,6 +19,9 @@ The date records this development entry, not a publication date.
 - Fix: the self-test's checker is given everything the client told the Brain about the agent. It did not get what they wrote at Home
   before the message that made the agent, nor what they wrote on a card with "Request changes"; in a long conversation it lost their
   first message, and one very long message took all the others with it. A phone number or a rule given there was called invented.
+- Fix (Studio): a Start again, a Stop or a Go live pressed in one tab is said at once in the agent's other open tabs, and the live card follows
+  the header (it could say "Version 1 is live" for minutes under a header that said "Stopped"). While an agent stops, the header and the cards
+  change together and "Start again" waits until the stop is done. The Tests page says once, not twice, that a self-test is starting.
 - Fix (Studio): "Start again" and "Stop" put their line into the open conversation without a reload. A turn that runs while the page is
   still opening its live stream reads "Working", not "Activity paused", and no "0s" is shown. A request that was not met says "What was
   checked and not met". The test report shows a loading line until the tested version is known, and "Start improving" waits while a

@@ -63,7 +63,9 @@ export function useLiveView(workspaceId: string, enabled = true) {
     refetchInterval: current => ((current.state.data && MOVING.has(current.state.data.status))
       || (Number.isFinite(answered) && current.state.dataUpdatedAt < answered) ? 3000 : false) });
   const stop = useAttemptStore(state => state.stopping[workspaceId]);
-  if (stop !== undefined && query.data && query.dataUpdatedAt < stop) return { ...query, data: { ...query.data, status: 'stopping' as const, refresh: null } };
+  // Until the stop is done nothing is offered to start: the host takes a Start from the Stop's answer on, and `can_start` says that.
+  const stopping = query.data && ((stop !== undefined && query.dataUpdatedAt < stop) || query.data.status === 'stopping');
+  if (stopping) return { ...query, data: { ...query.data!, status: 'stopping' as const, refresh: null, can_start: false } };
   return answered !== undefined && query.data && query.dataUpdatedAt < answered ? { ...query, data: withoutLastFailure(query.data) } : query;
 }
 

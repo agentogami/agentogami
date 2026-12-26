@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { readReview } from '../api/designerFlowClient';
 import type { AgentNext } from '../api/nextClient';
+import type { LiveView } from '../api/goLiveClient';
 import { readAgain } from '../api/readAgain';
+import { useAttemptStore } from '../store/liveAttempt';
 import { useApiAuthRevision } from './useApiAuthRevision';
 import { testOpen } from './useHeaderTest';
 
@@ -16,7 +18,8 @@ const builtFacts = (next: AgentNext) => JSON.stringify([next.key ?? null, next.b
 
 /** The page's one poll is `GET …/next` (StatusStrip `nextInterval`). The review card and the design's steps cost the host as much and
  * say the same facts at more length, so they are read again when `/next` says that one of those facts moved, never on a clock of their own.
- * One place does it, the status line, which every page of an agent has. */
+ * The live view, which the live cards show, likewise: it is read again when `/next` names another live state than it does. One place does it,
+ * the status line, which every page of an agent has. */
 export function useReviewFollowsNext(workspaceId: string, next: AgentNext | undefined, unread: boolean) {
   const revision = useApiAuthRevision();
   const cache = useQueryClient();
@@ -39,5 +42,12 @@ export function useReviewFollowsNext(workspaceId: string, next: AgentNext | unde
     if (!before) return;   // the page's first read: the others were read with it
     if (before.built !== built) void readAgain(cache, ['designer-review', revision, workspaceId]);
     if (before.built !== built || before.live !== live) void readAgain(cache, ['blueprint', revision, workspaceId]);
+    const cards = ['golive', revision, workspaceId];
+    if (before.live !== live && live !== null && cache.getQueryData<LiveView>(cards)?.status !== live) void readAgain(cache, cards);
   }, [built, live, cache, revision, workspaceId]);
+  // Go live, Start again or Stop pressed in another tab of this agent: everything that says the live state is older than the click
+  const heard = useAttemptStore(state => state.heard[workspaceId]);
+  useEffect(() => {
+    if (heard !== undefined) for (const read of ['agent-next', 'golive', 'connect']) void readAgain(cache, [read, revision, workspaceId]);
+  }, [heard]);   // eslint-disable-line react-hooks/exhaustive-deps
 }

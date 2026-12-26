@@ -104,16 +104,16 @@ export function ImprovementPanel({ workspaceId, onAsk }: { workspaceId: string; 
   // says and offers what the Go live card does for it (one sentence, "Test my agent first"), never a "Start improving" that cannot start
   const untested = decision.action === 'nothing' && reasonKey === 'quality.improve.reason.noSet';
   const testFirst = decision.action === 'evaluate_baseline' || untested;
-  const reason = running ? runningSentence(t, language, running) : waits !== null ? t('quality.rerun.starting')
+  const reason = running ? runningSentence(t, language, running) : waits !== null ? null   // the pressed button's own place says that the test starts
     : testing ? t('quality.improve.reason.selfTest') : starting ? t('quality.improve.reason.starting') : untested ? t('review.built.untestedAsk') : reasonKey ? t(reasonKey) : decision.reason;
-  const runningNote = running || waits !== null || testing ? reason : null;   // while a self-test holds the build's testing budget the host refuses a round too
+  const runningNote = running || testing ? reason : waits !== null ? t('quality.rerun.starting') : null;   // while a self-test holds the build's testing budget the host refuses a round too
   const candidates = data.candidates ?? [];
   const label = testFirst ? t('quality.improve.testFirst') : t('quality.improve.start');
   const ask = () => { setAsked(true); onAsk(testFirst ? t('quality.improve.baselineRequest') : t('quality.improve.request'));
     void cache.invalidateQueries({ queryKey: key }); };
   return <section className="spec-review quality-section" aria-label="Improve your agent">
     <h3>{t('quality.improve.title')}</h3>
-    <p role="status" dir="auto" className="bidi-auto">{reason}</p>
+    {reason && <p role="status" dir="auto" className="bidi-auto">{reason}</p>}
     <div className="spec-review-actions">
       <Button disabled={running !== null || waits !== null || testing || starting || !(testFirst || decision.action === 'start_improvement') || asked} onClick={ask}>{label}</Button>
     </div>
