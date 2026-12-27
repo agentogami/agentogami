@@ -20,7 +20,8 @@ from tests.hosts.test_quality_test_world import _world_parts, owned_world_resour
 from tests.hosts.test_world_joins import _case, _fixture, _grade, _read, _target_with_the_kept_query
 
 from agentogami.adapters.secrets import variable_for
-from agentogami.adapters.sql import NamedQuery, PostgresDriver, SqlBinding, SqlRefused
+from agentogami.adapters.sql import MySQLDriver, NamedQuery, PostgresDriver, SqlBinding, SqlDestination, SqlRefused
+from agentogami.adapters.sql.free import FreeSqlAccess
 from agentogami.adapters.sql.kept import _candidate, _query_source
 from agentogami.capabilities.quality.models import normalize_fixture
 from agentogami.contracts import SecretRef
@@ -31,9 +32,10 @@ def asked(sql, parameters=None, *, name='stock', timeout_ms=5000, **marks):
 
 
 def _ask(api_db, database, tmp_path, monkeypatch, query, arguments=None, *, audience='customer', subject='u1', approved=True,
-         marked=True, driver=None, payload=None):
+         marked=True, driver=None, payload=None, where='self-test', destination=None):
     """One question of a self-test on the real host: the scripted model calls the saved `query`. Returns (what the agent was answered,
-    the statements the client's database got)."""
+    the statements the client's database got). `where`: the same call in a self-test, in a try of the draft or on the served agent;
+    `destination`: a stored login of another database (a MySQL one; its driver here only notes what it is asked)."""
     from agentogami.hosts import kept_query_reads
     from agentogami.hosts.api import create_app
     from agentogami.hosts.auth import authenticator_for
@@ -43,7 +45,7 @@ def _ask(api_db, database, tmp_path, monkeypatch, query, arguments=None, *, audi
     from agentogami.testing.census.models import CensusTransport, Text, ToolCall
     root = credential_root(tmp_path)
     settings = settings_for(api_db, tmp_path, root)
-    binding = SqlBinding(settings.client_id, 't1', subject, SecretRef(secret='shop'), '0', database.binding.destination)
+    binding = SqlBinding(settings.client_id, 't1', subject, SecretRef(secret='shop'), '0', destination or database.binding.destination)
     candidate = _candidate(binding, query)
     module = 'agentogami_kept_' + candidate['version']
     (root / 'src' / module).mkdir(parents=True)
@@ -66,18 +68,26 @@ def _ask(api_db, database, tmp_path, monkeypatch, query, arguments=None, *, audi
             statements.append(statement)
             return await super().read(destination, credential, named, statement, bound, **more)
     monkeypatch.setattr(kept_query_reads, 'PostgresDriver', LocalDriver)
+
+    class NotedDriver(MySQLDriver):
+        async def read(self, destination, credential, named, statement, bound, **more):
+            statements.append(statement)
+            raise SqlRefused('database_connection_refused')
+    monkeypatch.setattr(kept_query_reads, 'MySQLDriver', NotedDriver)
     secrets = key_secrets(**{**token_values(), variable_for(KEY_REF): KEY})
 
     async def scenario():
         async with httpx.AsyncClient(transport=model) as http, bootstrap(settings, secrets=secrets) as host:
             world, _ = _world_parts(host, client)
             world.approved_modules = frozenset({module} if approved else ())
-            async with open_kernel(host, client, http_client=http, _test_world=world) as kernel:
+            if where == 'try':
+                world.real_reads, world.read_sources = True, {}
+            async with open_kernel(host, client, http_client=http, **({} if where == 'served' else {'_test_world': world})) as kernel:
                 app = create_app(kernel, await authenticator_for(kernel))
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as api:
                     kept = await api.put('/api/credentials/shop', headers=ALICE, json={
-                        'value': database.credential.reveal(), 'kind': 'postgresql', 'expected_revision': None,
-                        'destination': asdict(database.binding.destination)})
+                        'value': database.credential.reveal(), 'kind': binding.destination.driver, 'expected_revision': None,
+                        'destination': asdict(binding.destination)})
                     assert kept.status_code == 204, kept.text
                     if marked:
                         mark = await api.post('/api/credentials/shop/dedicated', headers=ALICE, json={
@@ -87,6 +97,9 @@ def _ask(api_db, database, tmp_path, monkeypatch, query, arguments=None, *, audi
                                              json={'input': 'Is it in stock?', 'request_key': 'self-test'})
                     assert started.status_code == 202, started.text
                     [lease] = await kernel.runtime._claim_for_worker('self-test', 1)
+                    if where == 'served':
+                        await kernel.runtime.execute(lease)
+                        return
                     record = await world.prepare_demo(lease, payload=payload)
                     await kernel.runtime.execute(lease)
                     assert await world.close(record)
@@ -157,6 +170,30 @@ def test_a_statement_that_would_change_the_clients_rows_changes_nothing(api_db, 
     read, _ = _ask(api_db, sql_database, tmp_path, monkeypatch, query, audience='internal')
     assert read['ok'] is False and read['rows'] == [], read
     assert sql_database.admin.execute(pgsql.SQL('SELECT count(*) FROM {}').format(table)).fetchone()[0] == 4
+
+
+MYSQL = SqlDestination('db.client.test', 3306, 'shop', 'shop', 'mysql')
+
+
+@pg
+@pytest.mark.parametrize('where', ['served', 'self-test', 'try'])
+def test_an_agents_own_sql_never_reaches_a_mysql_database(api_db, sql_database, tmp_path, monkeypatch, owned_world_resources, where):
+    """Marked, approved and with the self-test's marker: still no statement of the agent's own reaches a MySQL login."""
+    access = FreeSqlAccess('ask_database', {'shop.orders': ('id', 'total')}, self_test=True)
+    read, statements = _ask(api_db, sql_database, tmp_path, monkeypatch, access, {'sql': 'SELECT count(*) AS n FROM shop.orders o', 'parameters': {}},
+                            audience='internal', where=where, destination=MYSQL)
+    assert statements == [] and read['ok'] is False and not read.get('rows'), read
+    assert read['error'] == ('free_sql_not_dedicated' if where == 'try' else 'free_sql_postgres_only'), read
+
+
+@pg
+@pytest.mark.parametrize('where', ['self-test', 'try'])
+def test_a_saved_question_reads_a_mysql_database_in_the_self_test_and_not_in_a_try(api_db, sql_database, tmp_path, monkeypatch,
+                                                                                owned_world_resources, where):
+    query = asked('SELECT s.quantity FROM shop.stock s', public=True)
+    read, statements = _ask(api_db, sql_database, tmp_path, monkeypatch, query, where=where, destination=MYSQL)
+    assert len(statements) == (1 if where == 'self-test' else 0), read
+    assert read['ok'] is False and (read['error'] == 'database_connection_refused') is (where == 'self-test'), read
 
 
 class _Down(PostgresDriver):
@@ -298,7 +335,7 @@ def test_a_question_about_one_person_stays_untried_and_not_against_the_agent(tmp
     assert grade.result == 'invalid' and grade.could_not_run
 
 
-def test_the_mark_of_a_mysql_database_counts_as_the_mark_of_any_other(tmp_path, monkeypatch):
+def test_the_mark_of_a_mysql_database_counts_for_a_saved_question_and_never_for_free_sql(monkeypatch):
     from contextlib import asynccontextmanager
     from agentogami.adapters.sql import SqlDestination
     from agentogami.hosts import credential_rows, kept_query_reads
@@ -315,10 +352,11 @@ def test_the_mark_of_a_mysql_database_counts_as_the_mark_of_any_other(tmp_path, 
         yield None
     monkeypatch.setattr(credential_rows, 'owned', owned)
     owner = SimpleNamespace(client_id='c', tenant_id='t1', subject_id='u1')
-    assert run_async(kept_query_reads.free_sql_marked(units, owner, binding)) is True
+    assert run_async(kept_query_reads.login_marked(units, owner, binding)) is True
+    assert run_async(kept_query_reads.free_sql_marked(units, owner, binding)) is False
     for change in ({'dedicated': False}, {'kind': 'postgresql'}, {'revision': 1}):
         row.update({'dedicated': True, 'kind': 'mysql', 'revision': 0, **change})
-        assert run_async(kept_query_reads.free_sql_marked(units, owner, binding)) is False, change
+        assert run_async(kept_query_reads.login_marked(units, owner, binding)) is False, change
 
 
 # --- what the Brain and the client are told -----------------------------------------------------------------------------

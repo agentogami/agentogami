@@ -997,7 +997,7 @@ class TestWorldHost:
         """A saved question of this self-test: each call reads the client's own database, exactly as the served agent does, when
         `asks_client` says so, else this world's rows (`sample`). A question without a tenant filter also needs the client's mark on
         the connection still there, as its build and Go live do."""
-        real = self._delivered_read(ref, modules, tool, **({} if query.tenant_scoped else {'require_mark': True}))
+        real = self._delivered_read(ref, modules, tool, **({} if query.tenant_scoped else {'require_mark': True, 'any_database': True}))
 
         async def read(action, context):
             prepared = self._active.get((action.prepared.call_key[0], action.generation))

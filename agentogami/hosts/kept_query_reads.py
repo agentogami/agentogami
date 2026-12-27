@@ -132,6 +132,11 @@ def names_no_person(query, audience, arguments) -> bool:
 
 
 async def free_sql_marked(units, owner, binding) -> bool:
+    """`login_marked` for free SQL and for a try of a draft: a PostgreSQL login only."""
+    return binding.destination.driver == 'postgresql' and await login_marked(units, owner, binding)
+
+
+async def login_marked(units, owner, binding) -> bool:
     """Read again at each call, from the stored login: still the owner's, still the pinned revision and
     destination, and still marked "This database belongs only to this client". On a served agent the row is the
     agent's own copy, which the deployer marks after Go live checked the owner's mark (golive_deployer `_seed`)."""
@@ -154,7 +159,7 @@ async def free_sql_marked(units, owner, binding) -> bool:
 
 class KeptQueryReads:
     def __init__(self, credentials, *, units, fence, authority, clock, client_root, captures=None, require_mark=False,
-                 limits=None):
+                 any_database=False, limits=None):
         self.credentials = credentials
         self.units, self.fence, self.authority, self.clock = units, fence, authority, clock
         self.client_root = client_root
@@ -163,6 +168,16 @@ class KeptQueryReads:
         # A try of an unbuilt draft (test_world._try_read) reads a NAMED query too only while its login is marked as the
         # client's own (`free_sql_marked`), read again at the start and at the row authority as free SQL's mark is
         self.require_mark = require_mark is True
+        # A self-test's saved question needs the mark too, and reads a MySQL login as the served agent does (`login_marked`)
+        self.any_database = any_database is True
+
+    async def unmarked(self, query, owner, binding):
+        """Whether this read needs the client's mark on the login and does not find it there now."""
+        free = isinstance(query, FreeSqlAccess)
+        if not free and not self.require_mark:
+            return False
+        marked = login_marked if self.any_database and not free else free_sql_marked
+        return not await marked(self.units, owner, binding)
 
     @property
     def limits(self):
@@ -357,8 +372,7 @@ class _BoundReads:
                     raise GuardViolation('kept query credential owner unavailable')
                 owner = current.principal
                 owned[1] = owner
-                if ((isinstance(query, FreeSqlAccess) or source.require_mark)
-                        and not await free_sql_marked(source.units, owner, binding)):
+                if await source.unmarked(query, owner, binding):
                     return SqlResult(False, 'free_sql_not_dedicated')
 
                 async def recheck(uow):
@@ -381,8 +395,7 @@ class _BoundReads:
                 secrets = source.credentials._resolver(owner, binding.credential.secret,
                     revision=int(binding.credential_version), _custody=custody, _recheck=recheck)
                 async def rows(principal, checked, name):
-                    if ((isinstance(query, FreeSqlAccess) or source.require_mark)
-                            and not await free_sql_marked(source.units, owner, binding)):
+                    if await source.unmarked(query, owner, binding):
                         return False          # The mark is read again at the row authority itself
                     return principal == actor and checked == binding and name == query.name
                 async def no_metadata(*args):
