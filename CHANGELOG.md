@@ -9,6 +9,14 @@ The date records this development entry, not a publication date.
 - Fix: after a self-test, the Brain is told that a question without a grade (it could not be tried or graded) says nothing about the agent,
   and does not change the agent because of it. Where it and the pages said that the self-test must run again, they say that a new self-test
   can decide it: the test is a report, never a condition.
+- Fix: the self-test's checker is told the names of the tools the tested agent has. An agent that answered "what can you do?" with the look-ups
+  it does have could be failed for it, because nothing the checker read said that it has them.
+- The build card lists, under "I assumed", each phone number, email address and web address in the agent's instructions that you never gave
+  and that is in none of its documents or pages ("People can call …"). Approve it with the card or correct it with "Request changes";
+  approved, the self-test's checker no longer calls it invented.
+- Fix: the self-test's checker no longer fails an answer for sending a visitor to the contact the agent was given, for saying an approved
+  rule in other words, or for "that depends on the repair". An invented contact, price, person or time limit still fails. An answer that
+  says "I couldn't check" has not done what the client asked for.
 - Fix: when a version could not be put live and the version before it goes on answering, every page of Studio says so in the same words:
   which version is live and answers, which one did not go live, and to try again. The pages had said that nothing was live, or named the
   new version as live for a moment. The reason is a plain sentence; container names and exit codes stay in the deployer's log, which also
