@@ -566,3 +566,81 @@ def test_the_chat_pages_nginx_has_a_fixed_number_of_workers_so_a_reload_fits_its
     _, deployer, first = live(tmp_path, limits=LIMITS)
     command = compose_of(deployer, first)['services']['ui']['command']
     assert 'worker_processes 2;' in command[-1] and "exec nginx -c /tmp/nginx.conf -g 'daemon off;'" in command[-1]
+
+
+# -- agents an earlier deployer served: it kept no provider in their record, so no state named the model of the version that answers --
+
+
+def as_earlier(tmp_path, world, label='openrouter', ingress_network=None, **state_too):
+    """The agent as an earlier deployer left it (no provider in its record, none in a state that is not live), and this deployer's start."""
+    found = tmp_path / 'home' / WID / 'agent.json'
+    found.write_text(json.dumps({key: value for key, value in json.loads(found.read_text()).items() if key != 'provider'}))
+    path = tmp_path / 'spool' / 'state' / f'{WID}.json'
+    raw = {key: value for key, value in json.loads(path.read_text()).items() if key != 'serving_provider'} | state_too
+    path.write_text(json.dumps(raw))
+    return deployer_in(tmp_path, world, provider_label=label, ingress_network=ingress_network), raw, path
+
+
+@pytest.mark.parametrize('sick', [False, True])
+def test_a_new_version_of_an_agent_an_earlier_deployer_served_names_the_model_that_answers(tmp_path, monkeypatch, sick):
+    world, _, first = live(tmp_path, provider_label='openrouter')
+    # the operator has renamed the label since: what the live version's own receipt says counts, not the label of today
+    deployer, _, _ = as_earlier(tmp_path, world, label='renamed')
+    said, write = [], deployer._write_state
+    monkeypatch.setattr(deployer, '_write_state', lambda payload: (write(payload), said.append(state(deployer))))
+    second = enqueue(deployer, spec=SPEC2, order=2, event='e2')
+    if sick:
+        world.sick.add(second)
+    deployer.tick()
+    assert said[-1].status == ('failed' if sick else 'live'), said[-1].reason
+    waiting = [found for found in said if found.status != 'live']
+    assert {found.status for found in waiting} == ({'starting', 'failed'} if sick else {'starting'})
+    assert {found.serving_provider for found in waiting} == {'openrouter'}
+
+
+def failed_second(tmp_path):
+    world, deployer, first = live(tmp_path, provider_label='openrouter')
+    second = enqueue(deployer, spec=SPEC2, order=2, event='e2')
+    world.sick.add(second)
+    deployer.tick()
+    assert (state(deployer).status, state(deployer).serving) == ('failed', SPEC)
+    return world
+
+
+def test_a_failed_state_of_an_earlier_deployer_names_the_model_that_answers_once_this_one_starts(tmp_path):
+    deployer, raw, path = as_earlier(tmp_path, failed_second(tmp_path))
+    deployer.tick()
+    assert json.loads(path.read_text()) == raw | {'serving_provider': 'openrouter'}, 'nothing else changed, its time included'
+    assert deployer._agent(WID)['provider'] == 'openrouter', 'the next state names it too'
+
+
+@pytest.mark.parametrize('case', ['live', 'stop', 'another version', 'not a state'])
+def test_the_pass_at_the_start_leaves_every_other_state_as_it_is(tmp_path, case):
+    if case == 'live':
+        world, *_ = live(tmp_path, provider_label='openrouter')
+        deployer, raw, path = as_earlier(tmp_path, world)
+    else:
+        change = {'stop': {'kind': 'stop'}, 'another version': {'serving': SPEC2.model_dump(mode='json')}, 'not a state': {'status': 'odd'}}
+        deployer, raw, path = as_earlier(tmp_path, failed_second(tmp_path), **change[case])
+    before, said = path.read_bytes(), lines(deployer)
+    deployer.tick()
+    assert path.read_bytes() == before
+    told = [line for line in said if 'model' in line]
+    assert len(told) == (case == 'not a state') and all(WID in line for line in told), said
+    deployer.tick()
+    assert [line for line in said if 'model' in line] == told, 'once per start'
+
+
+@pytest.mark.parametrize('damage', ['the folder is gone', 'the record cannot be read', 'the record is not an object'])
+def test_the_pass_at_the_start_goes_on_past_an_agent_whose_files_are_gone(tmp_path, damage):
+    deployer, raw, path = as_earlier(tmp_path, failed_second(tmp_path))
+    dead = 'ws_000000000000'       # read first
+    old = path.with_name(f'{dead}.json')
+    old.write_text(json.dumps(raw | {'workspace_id': dead}))
+    if damage != 'the folder is gone':
+        (tmp_path / 'home' / dead).mkdir()
+        (tmp_path / 'home' / dead / 'agent.json').write_text('{"serving": ' if damage == 'the record cannot be read' else '[]')
+    before, said = old.read_bytes(), lines(deployer)
+    deployer.tick()
+    assert json.loads(path.read_text())['serving_provider'] == 'openrouter', 'the next agent has its turn'
+    assert old.read_bytes() == before and len([line for line in said if dead in line]) == 1, said
