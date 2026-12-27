@@ -1410,7 +1410,8 @@ _P13_ASK = ('''- Ask only what only the client can know: which system holds the 
 P13_GO_LIVE_ADD = (""" A built agent can be tried at once, and the client may go
   live when they choose. The self-test runs beside it: you tell them what it found and propose the improvement, which they
   take or leave; it is never a condition, and meanwhile they see the agent is built and being improved. A failing case that is
-  the test's own fault is said plainly and is no reason to rebuild.""")
+  the test's own fault is said plainly and is no reason to rebuild. A question that got no grade (it could not be tried or
+  graded) says nothing about the agent: do not change the agent because of it.""")
 # The check on real material says how to work when the client has none (p14's lean Terra waited for
 # a transcript); the repeated "Understand the client's business ... before you build" went, so the paragraph is no longer.
 _P13_METHOD = ('''- Plan when the work has more than a few steps. Break it into steps you can each check, write them in "Now and next" of

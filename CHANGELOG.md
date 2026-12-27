@@ -6,6 +6,9 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: after a self-test, the Brain is told that a question without a grade (it could not be tried or graded) says nothing about the agent,
+  and does not change the agent because of it. Where it and the pages said that the self-test must run again, they say that a new self-test
+  can decide it: the test is a report, never a condition.
 - Fix: when a version could not be put live and the version before it goes on answering, every page of Studio says so in the same words:
   which version is live and answers, which one did not go live, and to try again. The pages had said that nothing was live, or named the
   new version as live for a moment. The reason is a plain sentence; container names and exit codes stay in the deployer's log, which also
