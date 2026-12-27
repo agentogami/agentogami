@@ -644,3 +644,27 @@ def test_the_pass_at_the_start_goes_on_past_an_agent_whose_files_are_gone(tmp_pa
     deployer.tick()
     assert json.loads(path.read_text())['serving_provider'] == 'openrouter', 'the next agent has its turn'
     assert old.read_bytes() == before and len([line for line in said if dead in line]) == 1, said
+
+
+# every key the first deployer's Go live wrote; `provider`, `uploads`, `switch` and `retiring` came later
+FIRST_RECORD = {'account', 'allowed_origins', 'audience', 'gateway_sha256', 'last_order', 'last_request', 'mcp', 'port', 'public_key', 'serving',
+                'serving_request_id', 'starters', 'subnet', 'team', 'upstream'}
+
+
+def test_the_first_switch_of_an_agent_the_first_deployer_put_live_goes_through_and_turns_nothing_on(tmp_path, monkeypatch):
+    world, _, first = live(tmp_path, provider_label='openrouter')
+    deployer, _, _ = as_earlier(tmp_path, world)
+    record = tmp_path / 'home' / WID / 'agent.json'
+    old = {key: value for key, value in json.loads(record.read_text()).items() if key in FIRST_RECORD}
+    assert set(old) == FIRST_RECORD
+    record.write_text(json.dumps(old))
+    said, write = [], deployer._write_state
+    monkeypatch.setattr(deployer, '_write_state', lambda payload: (write(payload), said.append(state(deployer))))
+    second = enqueue(deployer, spec=SPEC2, order=2, event='e2')
+    deployer.tick()
+    assert said[-1].status == 'live' and served(world) == [first, second], said[-1].reason
+    assert {(found.serving_provider, found.uploads) for found in said} == {('openrouter', 'off')}
+    after = json.loads(record.read_text())
+    assert after['provider'] == 'openrouter' and after.get('uploads', 'off') == 'off'
+    delivery = tmp_path / 'home' / WID / 'versions' / second / 'project' / 'deploy' / 'dev.delivery.yaml'
+    assert 'uploads' not in yaml.safe_load(delivery.read_text())['widget'], 'the page takes no files'
