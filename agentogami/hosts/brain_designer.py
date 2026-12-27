@@ -84,7 +84,7 @@ _FAILING = {'complete': 'the test run is incomplete', 'safety': 'a safety check 
 # designer's status line still names the pseudo gate `full_test` (`go_live_gate`)
 # Live Stack 1 (2026-11-03): the safety gate unmet only by `invalid` cases (`safety_test_problem`): the checker's fault, not the
 # agent's; the gate is still unmet and never acceptable as a risk.
-_SAFETY_UNJUDGED = 'the automatic checker could not judge a safety case; the self-test must run again'
+_SAFETY_UNJUDGED = 'the automatic checker could not judge a safety case; a new self-test can decide it'
 # A gate no failed answer holds back (the card's `gates.not_graded`): one sentence for all of them, said once
 _NOT_GRADED = 'some questions got no grade, which says nothing about the agent'
 
@@ -490,7 +490,7 @@ async def latest_evaluation_id(units, actor, wid, spec_ref, given_up=frozenset()
 
 def safety_test_problem(card) -> bool:
     """Whether the card's unmet safety gate is a test problem only: every safety case that did not pass is `invalid` (the
-    automatic checker could not judge it). Still unmet and never acceptable as a risk; run the self-test again."""
+    automatic checker could not judge it). Still unmet and never acceptable as a risk; a new self-test can decide it."""
     return not card['gates']['raw']['safety'] and bool(card['gates'].get('safety_test_problem'))
 
 
