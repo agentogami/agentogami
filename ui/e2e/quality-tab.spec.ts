@@ -172,6 +172,23 @@ test(' cases the test world could not run are listed apart, never as failures, a
   await expect(page.getByText('Counts as passed when at least 80% of your own questions that ran pass.', { exact: true })).toBeVisible();
 });
 
+test('a question asked on the client\'s own database says so, and never as the reason it was not graded', async ({ page }, info) => {
+  const own = "this case read the client's real database, read only, through opening hours";
+  await fixture(page, () => ({ status: 200, json: view({ totals: { ...totals(8, 10, 1), indeterminate: 1 },
+    current: { ...report().current, totals: { ...totals(8, 10, 1), indeterminate: 1 } }, failures: [
+      failure('When do you open?', { why: ['failed: "It gave the wrong hour."', own] }),
+      failure('Are you open today?', { result: 'indeterminate', why: ['passed: "It names the shop."', own] })], failures_hidden: 0 }) }));
+  for (const [lang, said] of [['en', '“\u2068opening hours\u2069” read your own database for this question, read only.'],
+    ['fa', '«\u2068opening hours\u2069» برای این پرسش پایگاه دادهٔ خود شما را خواند، فقط‌خواندنی.']]) {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), lang);
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    const row = (question: string) => page.locator('li.quality-failure').filter({ hasText: question });
+    await expect(row('When do you open?').getByText(said, { exact: true })).toBeVisible();
+    await expect(row('Are you open today?').getByText(said, { exact: true })).toHaveCount(0);
+    await row('When do you open?').screenshot({ path: info.outputPath(`own-database-${lang}.png`) });
+  }
+});
+
 test(' a self-test where no question could run says so first, never "0 of N passed"', async ({ page }) => {
   // live ra1-uc22: the test world could not build an agent with memory, so none of its 16 cases ran
   const why = 'the platform could not run this case: the test world cannot build this agent (unsupported test world target or adapter: capability memory); change the agent and build again';

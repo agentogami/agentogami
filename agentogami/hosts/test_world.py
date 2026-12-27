@@ -24,7 +24,7 @@ FREE_SQL_GAP = 'the self-test world cannot run free SQL yet; try the agent on it
 # platform's reasons a read did not run; a case that met one could not run (never the agent's failure). Any other code (the
 # checker's refusal of the agent's own SQL, a timeout, a result too big) is the agent's to answer for, as when served.
 from agentogami.adapters.sql import CONNECTION_FAILURES as _CONNECTION_FAILURES
-UNREACHED = frozenset({'driver_unavailable', *_CONNECTION_FAILURES})   # of these, the ones a second try may find gone
+UNREACHED = frozenset({'driver_unavailable', 'database_unavailable', 'query_cancelled', *_CONNECTION_FAILURES})   # a second try may find these gone
 FREE_SQL_NOT_RUN = {
     'free_sql_not_approved': "the access list is not the one the client approved on this build's card",
     'free_sql_not_dedicated': "the client's database is no longer marked as belonging only to them",
@@ -43,6 +43,11 @@ FREE_SQL_NOT_RUN = {
     **{code: "the client's database could not be reached (" + code.removeprefix('database_').replace('_', ' ') + ')'
        for code in sorted(_CONNECTION_FAILURES)},
 }
+# A saved question's statement is fixed, so here a database that fails or answers too late is no doing of the agent's either
+SAVED_NOT_RUN = {**FREE_SQL_NOT_RUN,
+    'database_unavailable': "the client's database could not be reached",
+    'query_cancelled': "the client's database did not answer in time",
+    'rows_not_approved': 'the platform no longer allowed the read'}
 from agentogami.adapters.test_world.postgres import ScratchPostgres, validate_database
 from agentogami.hosts.quality_authority import is_owner
 from agentogami.adapters.test_world.replay import RecordedReads
@@ -656,6 +661,19 @@ def _read_as_time(column, exp):
             and any(_is_time(part, exp) for part in parent.args.values() if isinstance(part, exp.Expression) and part is not node))
 
 
+def _rows_given(sql, sample_rows) -> bool:
+    """Whether every table `sql` reads is one the client gave this test rows of (`sample_rows`)."""
+    if not sample_rows:
+        return False
+    from sqlglot import ErrorLevel, exp, parse_one
+    try:
+        tree = parse_one(sql, read='postgres', error_level=ErrorLevel.RAISE)
+    except Exception:   # noqa: BLE001 - SQL of another database: the client's rows of this test are PostgreSQL's
+        return False
+    own = {part.alias.lower() for part in tree.find_all(exp.CTE)}
+    return {table.name.lower() for table in tree.find_all(exp.Table)} - own <= {name.lower() for name in sample_rows}
+
+
 def _unheld_column(sql, held):
     """A sentence naming the first column of `sql` that its table in the world (`held`: {table: {column: type}}) lacks, or that it holds
     as plain text while the query reads a date or a time from it (the world invents a column's type from its name), else None.
@@ -682,6 +700,14 @@ def _unheld_column(sql, held):
         if kind == 'text' and _read_as_time(column, exp):
             return f'the world\'s {table} holds no date in its column {column.name}'
     return None
+
+
+def own_data_queries(manifest, audience):
+    """The names of the fixed questions of the committed `manifest` that a self-test may ask the client's own database (the class of
+    `kept_query_reads.names_no_person`), for get_sample_world to tell the Brain, so no case expects a made-up value of them."""
+    declared = [(record.get('declaration') or {}).get('query') or {} for record in (manifest or {}).get('kept_queries') or ()]
+    return [query['name'] for query in declared if 'tables' not in query and (
+        query.get('public') is True or audience == 'internal' and not query.get('visitor') and not query.get('lookup'))]
 
 
 def world_gaps(fixture, manifest):
@@ -775,6 +801,7 @@ class TestWorldHost:
     """
     try_left_out = None   # D-895: the tools a try of a draft leaves out; None for every world but a try's
     real_reads = False   # Off for every world but a try's (`__init__` below)
+    approved_modules = frozenset()   # Nothing is read from the client's database before the starter names what they approved
 
     def __init__(self, store, *, scope, target_ref, spare=None):
         """`spare` (P37 / (2)): an async callable returning the run ids whose worlds `recover` must leave alone
@@ -788,12 +815,12 @@ class TestWorldHost:
             raise GuardViolation('test world scope differs from target')
         self.store = store
         self._active, self._creating, self._specs = {}, {}, {}
-        self._queries = None   # P110: the kept queries of the target, read once by `unread`: {tool name: (schema, NamedQuery)}
+        self._queries = None   # P110: the kept queries of the target, read once (`_declared`): {tool name: (binding, query)}
         self._bound = False
         self.spare = spare
         self.helper_refs = frozenset()   # W11c: the target's pinned helpers (`validate_client`)
         # The kept modules of the committed build, the one the client approved on its card (the starter sets them); a
-        # free-SQL access runs on the real database only when its module is one of them
+        # free-SQL access or a saved question runs on the real database only when its module is one of them
         self.approved_modules = frozenset()
         # A try of an unbuilt draft (hosts/agent_trial.py) reads the client's real database only on a login the client
         # marked as theirs alone (`kept_query_reads.free_sql_marked`, per call); False for every self-test. `read_sources`: what
@@ -956,8 +983,44 @@ class TestWorldHost:
                 self._specs[replacement.spec.name] = replacement.spec
                 result.append(ToolBinding(spec=tool.spec, fn=replacement.fn))
                 continue
-            result.append(self._sample_read(tool, binding, query, candidate))
+            sample = self._sample_read(tool, binding, query, candidate)
+            result.append(self._saved_read(ref, modules, tool, sample, query)
+                          if ref == self.target_ref and self._own_question(binding, record['module']) else sample)
         return tuple(result)
+
+    def _own_question(self, binding, module):
+        """Whether a saved question is one of the build the client approved, on a login of the person this world tests for."""
+        return module in self.approved_modules and (binding.client_id, binding.tenant_id, binding.subject_id) == (
+            self.scope.client_id, self.scope.tenant_id, self.scope.subject_id)
+
+    def _saved_read(self, ref, modules, tool, sample, query):
+        """A saved question of this self-test: each call reads the client's own database, exactly as the served agent does, when
+        `asks_client` says so, else this world's rows (`sample`). A question without a tenant filter also needs the client's mark on
+        the connection still there, as its build and Go live do."""
+        real = self._delivered_read(ref, modules, tool, **({} if query.tenant_scoped else {'require_mark': True, 'any_database': True}))
+
+        async def read(action, context):
+            prepared = self._active.get((action.prepared.call_key[0], action.generation))
+            own = prepared is not None and self.asks_client(tool.spec.name, action.prepared.args, prepared[1])
+            return await (real if own else sample).fn(action, context)
+        read.__doc__ = inspect.getdoc(tool.fn)   # the description the model reads
+        return ToolBinding(spec=tool.spec, fn=read)
+
+    def asks_client(self, name, arguments, fixture) -> bool:
+        """Whether a call of the saved question `name` with these `arguments` reads the client's own database in the world of
+        `fixture`: an approved question that names no person (`kept_query_reads.names_no_person`), for which the client gave this test
+        no rows and no recorded answer of their own (its questions were written from those). Decided from the declaration and the call
+        alone, so the read and the report's line say the same."""
+        from agentogami.capabilities.quality.models import plain
+        from agentogami.hosts.kept_query_reads import names_no_person
+        query, binding, module = self._saved_questions().get(name, (None, None, None))
+        if query is None or not self._own_question(binding, module) or not names_no_person(query, self.client.spec.audience, arguments):
+            return False
+        def sent(values):   # an optional value left out and one sent as null are the same call
+            return {key: value for key, value in plain(dict(values)).items() if value is not None}
+        version, given = module.removeprefix('agentogami_kept_'), sent(arguments)
+        return not (any(item['tool'] == name and item['version'] == version and sent(item['arguments']) == given
+                        for item in fixture.query_samples) or _rows_given(query.sql, fixture.sample_rows))
 
     def _sample_read(self, tool, binding, query, candidate):
         """A named query's read of this world's made-up rows (its recorded sample of this exact call where the fixture pins one)."""
@@ -1074,19 +1137,21 @@ class TestWorldHost:
             async def refused(action, declaration):
                 return SqlResult(False, 'free_sql_not_approved')
             return free_read(binding, access, refused)
-        from types import SimpleNamespace as _Kernel
+        return self._delivered_read(ref, modules, tool)
+
+    def _delivered_read(self, ref, modules, tool, **options):
+        """`tool` bound to the read the served agent uses (`KeptQueryReads`), on the client's own database."""
         from agentogami.hosts.credentials import CredentialService
         from agentogami.hosts.kept_query_reads import KeptQueryReads
-        credentials = CredentialService(_Kernel(host=self.host, client=self.client, clock=self.clock), self.authority)
+        credentials = CredentialService(SimpleNamespace(host=self.host, client=self.client, clock=self.clock), self.authority)
         reads = KeptQueryReads(credentials, units=self.host.units, fence=self.fence, authority=self.authority,
-                               clock=self.clock, client_root=self.client.root)
+                               clock=self.clock, client_root=self.client.root, **options)
         [bound] = reads.bind_reader(ref, modules, [tool]).bindings
         return bound
 
-    def unread(self, fixture, tools):
-        """P110: [(tool, why)] for those of `tools` (the names a run called) that are kept queries this made-up `fixture` cannot
-        answer (`world_gap`); a case whose run read one of them says nothing about the agent. The queries are read
-        from the target's kept-query modules (the same declarations compose binds, read without running them), so the judge's starter, which never assembles the agent, finds them too."""
+    def _declared(self):
+        """{tool name: (binding, query)} of the target's kept-query modules, read once: the same declarations compose binds, read
+        without running them, so the judge's starter, which never assembles the agent, finds them too."""
         if self._queries is None:
             from agentogami.kernel.compose.tools import collect_bindings
             self._queries = {}
@@ -1094,22 +1159,39 @@ class TestWorldHost:
                 for tool in collect_bindings(self.client.spec.tools.modules, _client_root=self.client.root):
                     marker = getattr(getattr(tool, 'fn', None), '_agentogami_kept_query', None)
                     if marker is not None:
-                        self._queries[tool.spec.name] = (marker[0].destination.schema, marker[1])
+                        self._queries[tool.spec.name] = marker
             except Exception:   # noqa: BLE001 - nothing readable: no case is called a platform gap
                 self._queries = {}
-        found = []
-        for tool in sorted(set(tools) & set(self._queries)):
-            if isinstance(self._queries[tool][1], FreeSqlAccess):   # Decided from the read's own answer (free_sql_grade)
+        return self._queries
+
+    def _saved_questions(self):
+        """{tool name: (query, binding, module)} of the target's fixed questions."""
+        return {name: (query, binding, 'agentogami_kept_' + kept_query_candidate(binding, query)['version'])
+                for name, (binding, query) in self._declared().items() if not isinstance(query, FreeSqlAccess)}
+
+    def saved_questions(self):
+        """The names of the target's fixed questions that may read the client's own database here (`asks_client` says which call does)."""
+        return frozenset(name for name, (_, binding, module) in self._saved_questions().items() if self._own_question(binding, module))
+
+    def unread(self, fixture, tools):
+        """P110: [(tool, why)] for those of `tools` (the names a run called) that are kept queries this made-up `fixture` cannot
+        answer (`world_gap`); a case whose run read one of them says nothing about the agent. A question that every call of asks the
+        client's own database is none of them: its answer is the database's (`quality_evidence.saved_read_grade`)."""
+        found, declared = [], self._declared()
+        for tool in sorted(set(tools) & set(declared)):
+            binding, query = declared[tool]
+            if isinstance(query, FreeSqlAccess):   # Decided from the read's own answer (free_sql_grade)
                 continue
-            why = world_gap(self._queries[tool][1], self._queries[tool][0], fixture)
+            if (query.public or not query.parameters) and self.asks_client(tool, {}, fixture):
+                continue
+            why = world_gap(query, binding.destination.schema, fixture)
             if why:
                 found.append((tool, why))
         return found
 
     def free_sql_tools(self):
         """The names of the target's free-SQL tools (read from its kept-query modules as `unread` reads them)."""
-        self.unread(None, ())   # loads the target's declarations once
-        return frozenset(name for name, (_, query) in (self._queries or {}).items() if isinstance(query, FreeSqlAccess))
+        return frozenset(name for name, (_, query) in self._declared().items() if isinstance(query, FreeSqlAccess))
 
     @staticmethod
     def _recovery_read(action):

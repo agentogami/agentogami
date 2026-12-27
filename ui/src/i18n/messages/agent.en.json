@@ -250,6 +250,7 @@
   "quality.whyLine.moreToolsFailed.one": "One more action did not work.",
   "quality.whyLine.noTestData": "The test uses made-up data, and it holds nothing for “{what}”. So this question could not be tried here. This says nothing against your agent.",
   "quality.whyLine.databaseClosed": "“{what}” could not read your database during the test, so this question could not be tried. Check the database connection. This says nothing against your agent.",
+  "quality.whyLine.ownDatabase": "“{what}” read your own database for this question, read only.",
   "quality.whyLine.shortened": "Some of what the agent read was too long to show the checker in full, so it judged with less.",
   "quality.whyLine.firstResult": "The test ended before this question could be asked again, so its first result counts.",
   "quality.whyLine.factsObjected": "The fact check objected to {missed} of {of} answers.",

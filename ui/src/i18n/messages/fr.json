@@ -414,6 +414,7 @@
   "buildcard.queries.open": ", sans filtre par locataire : base de données dédiée",
   "buildcard.queries.free": "Il rédige ses propres questions en lecture seule, sur ces seules tables (et leurs partitions) et colonnes :",
   "buildcard.queries.freeSelfTest": "L’autotest pose aussi ses questions sur cette base de données, en lecture seule et dans les mêmes tables et colonnes ; l’évaluateur du test et son relecteur voient les réponses, et ce qu’ils en écrivent est conservé avec le rapport de test.",
+  "buildcard.queries.savedSelfTest": "L’autotest peut aussi poser cette question à votre base de données, en lecture seule, quand elle ne concerne personne en particulier. L’évaluateur du test voit les réponses.",
   "buildcard.queries.visitor": "Chaque client ne voit que ses propres données : {parameter} est rempli avec l’identifiant du client connecté, jamais par l’agent.",
   "buildcard.queries.note": "Approuver cette construction les active. Votre agent ne lit rien d’autre dans votre base de données.",
   "buildcard.refresh.none": "Votre choix est enregistré, mais plus aucune carte de construction n’attend d’approbation. Demandez à Brain de préparer à nouveau la construction.",

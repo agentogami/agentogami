@@ -414,6 +414,7 @@
   "buildcard.queries.open": ", no tenant filter: dedicated database",
   "buildcard.queries.free": "It writes its own read-only questions, over only these tables (and their partitions) and columns:",
   "buildcard.queries.freeSelfTest": "The self-test asks its questions on this database too, read only and within the same tables and columns; the test's judge and its reviewer see the answers, and what they write about them is kept with the test report.",
+  "buildcard.queries.savedSelfTest": "The self-test may ask this on your database too, read only, when the question is about no particular person. The test's checker sees the answers.",
   "buildcard.queries.visitor": "Each customer sees only their own: {parameter} is filled with the signed-in customer's id, never by the agent.",
   "buildcard.queries.note": "Approving this build switches these on. Your agent reads nothing else in your database.",
   "buildcard.refresh.none": "Your choice is saved, but no build card is waiting for approval any more. Ask the Brain to prepare the build again.",

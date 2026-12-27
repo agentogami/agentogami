@@ -409,6 +409,7 @@
   "buildcard.queries.open": ", 테넌트 필터 없음: 전용 데이터베이스",
   "buildcard.queries.free": "에이전트가 읽기 전용 질문을 직접 작성하며, 다음 테이블(및 파티션)과 열만 대상으로 합니다:",
   "buildcard.queries.freeSelfTest": "자체 테스트도 이 데이터베이스에 같은 테이블과 열 범위 안에서 읽기 전용으로 질문하며, 테스트의 채점기와 검토자가 답변을 보고 그에 대해 쓴 내용은 테스트 보고서와 함께 보관됩니다.",
+  "buildcard.queries.savedSelfTest": "특정 개인에 관한 질문이 아니면 자체 테스트도 이 질문을 데이터베이스에 읽기 전용으로 할 수 있습니다. 테스트의 채점기가 답변을 봅니다.",
   "buildcard.queries.visitor": "고객은 각자의 것만 볼 수 있습니다. {parameter}는 에이전트가 아니라 로그인한 고객의 ID로 채워집니다.",
   "buildcard.queries.note": "이 빌드를 승인하면 이 기능이 켜집니다. 에이전트는 내 데이터베이스의 다른 것은 읽지 않습니다.",
   "buildcard.refresh.none": "선택은 저장되었지만 승인을 기다리는 빌드 카드가 더 이상 없습니다. Brain에게 빌드를 다시 준비해 달라고 요청하세요.",

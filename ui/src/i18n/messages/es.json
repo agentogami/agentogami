@@ -414,6 +414,7 @@
   "buildcard.queries.open": ", sin filtro de usuario: base de datos dedicada",
   "buildcard.queries.free": "Escribe sus propias consultas de solo lectura, únicamente sobre estas tablas (y sus particiones) y columnas:",
   "buildcard.queries.freeSelfTest": "La autoprueba también ejecuta sus consultas en esta base de datos, en modo de solo lectura y dentro de las mismas tablas y columnas; el evaluador de la prueba y su revisor ven las respuestas, y lo que escriben sobre ellas se conserva en el informe de la prueba.",
+  "buildcard.queries.savedSelfTest": "La autoprueba también puede hacer esta consulta en tu base de datos, en modo de solo lectura, cuando la pregunta no trata de una persona concreta. El evaluador de la prueba ve las respuestas.",
   "buildcard.queries.visitor": "Cada cliente solo ve sus propios datos: {parameter} se completa con el ID del cliente que ha iniciado sesión, nunca con un valor proporcionado por el agente.",
   "buildcard.queries.note": "Al aprobar esta versión, se activan estas consultas. Tu agente no leerá ningún otro dato de tu base de datos.",
   "buildcard.refresh.none": "Tu elección se ha guardado, pero ya no hay ninguna tarjeta de construcción pendiente de aprobación. Pide a Brain que prepare de nuevo la versión.",

@@ -250,6 +250,7 @@
   "quality.whyLine.moreToolsFailed.one": "Otra acción no funcionó.",
   "quality.whyLine.noTestData": "La prueba usa datos inventados que no contienen nada para «{what}». Por eso esta pregunta no se pudo probar aquí. No dice nada en contra de tu agente.",
   "quality.whyLine.databaseClosed": "«{what}» no pudo leer tu base de datos durante la prueba, así que esta pregunta no se pudo probar. Revisa la conexión de la base de datos. No dice nada en contra de tu agente.",
+  "quality.whyLine.ownDatabase": "«{what}» leyó tu propia base de datos para esta pregunta, en modo de solo lectura.",
   "quality.whyLine.shortened": "Parte de lo que leyó el agente era demasiado largo para mostrarlo entero al revisor, así que juzgó con menos información.",
   "quality.whyLine.firstResult": "La prueba terminó antes de que se pudiera repetir esta pregunta, así que cuenta su primer resultado.",
   "quality.whyLine.factsObjected": "La verificación de datos objetó {missed} de {of} respuestas.",

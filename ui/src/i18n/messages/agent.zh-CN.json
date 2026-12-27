@@ -243,6 +243,7 @@
   "quality.whyLine.moreToolsFailed.one": "还有 1 个操作没有正常工作。",
   "quality.whyLine.noTestData": "测试使用虚构的数据，其中没有“{what}”所需的内容，所以无法在这里尝试这个问题。这不代表你的智能体有问题。",
   "quality.whyLine.databaseClosed": "测试期间“{what}”无法读取你的数据库，所以无法尝试这个问题。请检查数据库连接。这不代表你的智能体有问题。",
+  "quality.whyLine.ownDatabase": "“{what}”为这个问题读取了你自己的数据库，只读。",
   "quality.whyLine.shortened": "智能体读取的部分内容过长，无法完整展示给检查器，因此它依据较少的信息作出判断。",
   "quality.whyLine.firstResult": "测试在再次提出这个问题之前就结束了，所以以第一次的结果为准。",
   "quality.whyLine.factsObjected": "事实核查对 {of} 个回答中的 {missed} 个提出了异议。",

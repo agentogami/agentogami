@@ -147,12 +147,13 @@ def sample_world(identity, workspace_id, *, units=None, products=None, kernel_of
     sum; never a row).
 
     P110: a visitor-bound query the world cannot answer (a join or shape `visitor_world` cannot seed) comes back in `unread`,
-    each with why, for get_sample_world to tell the brain; the self-test marks a failing case that called one invalid."""
+    each with why, for get_sample_world to tell the brain; the self-test marks a failing case that called one invalid.
+    `own_data` names the saved questions the self-test asks the client's own database instead (`own_data_queries`)."""
     async def read():
         import asyncio
         from agentogami.capabilities.quality.models import QualityScope, normalize_fixture
         from agentogami.contracts import AgentSpec, TenantScope
-        from agentogami.hosts.test_world import demo_fixture, made_up, visitor_world, world_gaps
+        from agentogami.hosts.test_world import demo_fixture, made_up, own_data_queries, visitor_world, world_gaps
         principal = identity.principal
         scope = QualityScope(client_id=principal.client_id, tenant_id=principal.tenant_id, subject_id=principal.subject_id,
                              workspace_id=workspace_id)
@@ -190,6 +191,7 @@ def sample_world(identity, workspace_id, *, units=None, products=None, kernel_of
         fixture['knowledge_refs'] = [dict(ref) for ref in refs]
         fixture = visitor_world(fixture, manifest, scope.tenant_id)   # The evaluation visitor's rows
         unread = world_gaps(fixture, manifest)   # P110: the visitor-bound queries this world still cannot answer, and why
+        own = own_data_queries(manifest, spec.audience)
         if pins:
             fixture['query_samples'] = pins
         shop = 'woocommerce' in spec.capabilities
@@ -200,7 +202,7 @@ def sample_world(identity, workspace_id, *, units=None, products=None, kernel_of
         # without it no case of a shop agent could be judged.
         grant_judge(shop=shop)
         return {'fixture': normalize_fixture(fixture).model_dump(mode='json', by_alias=True), 'samples': samples,
-                **({'unread': unread} if unread else {})}
+                **({'unread': unread} if unread else {}), **({'own_data': own} if own else {})}
     return read
 
 

@@ -156,15 +156,18 @@ async def get_sample_world(action, ctx):
     bound = _bound(ctx, need='sample')
     world = await bound.sample()
     unread = world.get('unread')     # P110: the visitor-bound queries the world cannot answer, each with why
+    own = world.get('own_data')      # the saved questions the self-test asks the client's own database, not this world
     return ToolOutcome.success(model_result=_json({'fixture': world['fixture'], 'samples': world['samples'],
-        'made_up': True, **({'cannot_read': unread} if unread else {}),
+        'made_up': True, **({'cannot_read': unread} if unread else {}), **({'own_data': own} if own else {}),
         'note': 'Invented rows, the built agent\'s own documents and the recorded samples. Stage it with '
                 'stage_quality_fixture sample_world true (no payload): the platform stages this exact world. Its orders, customers and shop reads are made-up data, not the client\'s: '
                 'a case you write from them has source scenario and privacy normal, never real_data.' + (
                     ' The self-test cannot read the queries in cannot_read: the world holds no rows for them, so a case that '
                     'calls one and fails is marked invalid and says nothing about the agent. To have that data tested, '
                     'propose a query over one table (or a view) instead, or tell the client the self-test does not cover it.'
-                    if unread else '')}))
+                    if unread else '') + (
+                    ' The queries in own_data read the client\'s own database in the self-test, read only, when the question names '
+                    'no person: a case for one says what the answer must tell, never a value from this world.' if own else '')}))
 
 
 def _weekly_resource(args, ctx):
