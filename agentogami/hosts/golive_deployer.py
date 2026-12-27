@@ -112,7 +112,7 @@ from agentogami.hosts.sandbox_service import DEFAULT_LIMITS, PINNED_IMAGE, SERVI
 from agentogami.hosts.golive_spool import (ACK, DEPLOYER_FILE, DONE, MAX_HOOK_REQUEST_BYTES, MAX_READ_REQUEST_BYTES, failure_name,
                                          MAX_RESULT_BYTES, READ, REQUESTS, RESULT_TTL_S, STATE, EraseAnswer, EraseRequest,
                                          FirstChat, Knowledge, ReadRequest, ReadResult, ServeRequest, ServeState, atomic_write,
-                                         erase_answer_name, files_of, read_json, utc_now)
+                                         erase_answer_name, files_of, read_json, read_reply, utc_now)
 from agentogami.hosts.start_refusal import (KNOWLEDGE_LATER, KNOWLEDGE_LIMIT, KNOWLEDGE_NOT_LOADED, LOG_LINES, NOT_STARTED, NOT_STOPPED,
                                            PAGE_NOT_STARTED, ended_with, served_refusal)
 
@@ -2645,11 +2645,40 @@ class Deployer:
         if self._unsettled is None:
             self._unsettled = {path.parent.name for path in self.config.home.glob('ws_*/agent.json')
                                if {'switch', 'retiring'} & set(read_json(path) or {})}
+            self._name_providers()
         for wid in sorted(self._unsettled):
             try:
                 self._settle(wid)
             except Exception as error:      # Docker may not be up yet after a restart: tried again at the next pass
                 self.log(f'golive: {wid} its second app is not settled yet ({type(error).__name__})')
+
+    def _name_providers(self) -> None:
+        """Agents that an earlier deployer put live have no `provider` in their record, so no state says which model answers while a newer
+        version starts or after it failed, and the platform, once it restarts, keeps their public page shut. Once per start, the record
+        takes it from the live version's own receipt. A state that is not live carries no receipt: there it is this server's label, which
+        the earlier deployer wrote into every receipt too (it says more than was read back only if the operator has changed the label
+        since that version went live), and the state is written again with it."""
+        for path in sorted(self.state_dir.glob('ws_*.json')):
+            wid = path.name.removesuffix('.json')
+            if wid.endswith('.route'):
+                continue
+            try:
+                state = read_reply(ServeState, read_json(path))
+                if state.kind != 'serve' or state.serving is None or state.serving_provider is not None:
+                    continue
+                agent = self._agent(wid)
+                if not agent:
+                    raise ValueError('no record')
+                if agent.get('serving') != state.serving.model_dump(mode='json'):
+                    continue
+                known, live = agent.get('provider'), state.status == 'live'
+                if known is None:
+                    known = str((state.receipt or {}).get('provider') or '') if live else self.config.provider_label
+                    self._save_agent(wid, {**agent, 'provider': known})
+                if not live:
+                    self._write_state({**state.dump(), 'serving_provider': known})
+            except Exception as error:      # one agent's files never keep the others, or the queue, waiting
+                self.log(f'golive: {wid} its state does not say which model answers: its files cannot be used ({type(error).__name__})')
 
     def _settle(self, wid: str, *, now: bool = False) -> None:
         agent = self._agent(wid)

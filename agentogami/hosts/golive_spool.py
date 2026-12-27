@@ -249,7 +249,7 @@ class ServeState(_Doc):
     # room for another live agent right now (its operator reads the reason in the deployer's log). None for every other failure.
     reason_code: Literal['capacity'] | None = None
     # The `provider` of the receipt of the version now serving, kept in the agent's record: a state about a newer version carries no
-    # receipt of the one that answers. None: an agent served by an earlier deployer.
+    # receipt of the one that answers. None: a state of an earlier deployer that this one has not named yet (`_name_providers`).
     serving_provider: Annotated[str, StringConstraints(max_length=200)] | None = None
     # While a newer version starts: it takes the place of the one in `serving`, which does not answer meanwhile (the server has no room
     # for two, or two cannot run together). False: the version in `serving` goes on answering.
