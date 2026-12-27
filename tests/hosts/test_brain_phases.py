@@ -233,8 +233,8 @@ def test_the_status_line_carries_the_latest_self_test_of_the_committed_build():
         'totals': {'passed': 13, 'failed': 0, 'undecided': 0, 'no_result': 2, 'invalid': 0, 'of': 15}, 'not_passing': []})
     assert cut.endswith('Self-test evaluation ev4: finished; 13 of 13 graded passed, 0 failed · 2 not graded (no result 2) '
                         '(2 had no result because the model request failed in transport twice). Those cases met a temporary '
-                        'fault of the model provider: not a fault of the agent. It cannot pass until a '   
-                        'new self-test decides every case; the client can run it again from the Test report in Talk.'), cut
+                        'fault of the model provider: not a fault of the agent. A new '
+                        'self-test can decide every case; the client can run it again from the Test report in Talk.'), cut
     assert 'eval_run' not in cut, 'the line no longer points the brain at a new eval_run'
     # The build's improvement task and its rounds, as a fact
     named = render_phase_block(report, improvement=('task_1', 1, 3))
@@ -301,7 +301,7 @@ def test_the_case_buckets_are_disjoint_and_add_up_to_the_case_count():
 
 def test_a_self_test_that_finished_with_gaps_reads_finished_never_unfinished():
     """P32: a report card exists only for a terminal report, so "incomplete" is a self-test that finished with cases
-    that have no result. The line says finished, the disjoint counts, why, and that only a new self-test can pass."""
+    that have no result. The line says finished, the disjoint counts, why, and that a new self-test can decide them (an offer: the self-test is a report)."""
     import re
     from agentogami.hosts.brain import _case_buckets
     gaps = evaluate(full(selftest=SelfTestFact('spec-1', False, True), approved_hash=None, delivered_hash=None))
@@ -311,7 +311,8 @@ def test_a_self_test_that_finished_with_gaps_reads_finished_never_unfinished():
     assert 'Self-test (a report, not a step): open: self-test finished, but some cases have no result' in line, line   # A report, not the current step
     assert 'Self-test evaluation ev594e: finished; 15 of 21 graded passed, 6 failed · 3 not graded (undecided 2, no result 1) ' in line, line
     assert '1 had no result because the model request failed in transport twice' in line, line
-    assert 'It cannot pass until a new self-test decides every case' in line, line
+    assert 'A new self-test can decide every case' in line, line
+    assert not re.search(r'\bmust\b|cannot pass', line), 'a report asks for nothing'
     assert not re.search(r'unfinished|incomplete|indeterminate', line), line
     # cap_reached: the cases never run, and what a new self-test of this build can still spend
     capped = {'evaluation_id': 'ev9', 'phase': 'incomplete', 'incomplete_reason': 'cap_reached', 'not_run': 3,
@@ -319,7 +320,7 @@ def test_a_self_test_that_finished_with_gaps_reads_finished_never_unfinished():
               'cost': {'left': 50_000, 'of': 1_000_000, 'currency': 'USD'}}
     line = render_phase_block(gaps, evaluation=capped)
     assert ('3 not graded (no result 3) (3 not run because the self-test cost limit was reached). Self-test cost left '
-            '$0.05 of $1.00. It cannot pass until') in line, line
+            '$0.05 of $1.00. A new self-test can decide') in line, line
     assert 'cost left' not in render_phase_block(gaps, evaluation={k: v for k, v in capped.items() if k != 'cost'})
     # live-fix review 1 (backlog 7, as fix 10 in the project record): cases that never ran mean it stopped before the end; only
     # a self-test whose every case ran (none unrun) reads "finished"

@@ -65,7 +65,7 @@ WAITED = {'name': 'Please delete sample task 12.', 'result': 'indeterminate', 'i
 
 
 def test_a_question_that_waits_for_the_clients_confirmation_is_said_as_expected_and_not_as_a_gap_to_run_again():
-    """Told only "1 not graded (no result 1)" and "It cannot pass until a new self-test decides every case", the Brain advised the client
+    """Told only "1 not graded (no result 1)" and that a new self-test decides every case, the Brain advised the client
     to hold off going live. The facts say why, and offer no new run: it would wait in the same way."""
     from agentogami.hosts.brain import _case_buckets, failed_cases
     from agentogami.hosts.brain_home import _in_words
@@ -81,12 +81,12 @@ def test_a_question_that_waits_for_the_clients_confirmation_is_said_as_expected_
     for text in (render_phase_block(evaluate(full()), evaluation=evaluation),
                  render_facts_block(evaluate(full()), committed=(1, 'a' * 64), evaluation=evaluation), _in_words(evaluation)['result']):
         assert '11 of 12 graded passed, 1 failed · 1 not graded' in text and said in text, text
-        assert 'cannot pass until' not in text and 'again from the Test report' not in text, text
+        assert 'new self-test can decide' not in text and 'again from the Test report' not in text, text
     [_, entry] = failed_cases(cases)
     assert entry['result'] == 'waits_for_client' and entry['why'][0]['reason'] == WAITED['evidence'][0], entry
-    # another gap beside it still asks for a new run, as before
+    # another gap beside it still names a new run
     both = {**evaluation, 'totals': {**evaluation['totals'], 'no_result': 2, 'of': 14}}
-    assert 'cannot pass until' in render_phase_block(evaluate(full()), evaluation=both)
+    assert 'A new self-test can decide every case' in render_phase_block(evaluate(full()), evaluation=both)
 
 
 NO_DATA = {'id': 'c1', 'name': 'When does the North store open on Monday?', 'result': 'invalid', 'could_not_run': True, 'source': 'client',
