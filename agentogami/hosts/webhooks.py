@@ -260,7 +260,7 @@ class WebhookService:
 
     def _live(self, workspace_id: str) -> bool:
         state = self.golive.state_of(workspace_id) if self.golive.configured else None
-        return (state is not None and state.kind == "serve" and state.status == "live" and state.audience == "internal")
+        return (state is not None and state.answers and state.audience == "internal")
 
     async def accept(self, request: Request, trigger_id: str) -> Response:
         address = client_address(request, trusted_proxy=self.trusted_proxy)
@@ -399,7 +399,7 @@ def webhooks_router(kernel: Any, products: Any, authenticator: Any, golive: Any,
             return "no_build"
         if (served.audience if served is not None and served.audience is not None else audience) != "internal":
             return "customer_agent"
-        live = served is not None and served.kind == "serve" and served.status == "live"
+        live = served is not None and served.answers
         return "ready" if live else "not_live"
 
     base = _public_url(golive)

@@ -88,10 +88,18 @@ def record_receipt(store, wid, actor, spec_ref, receipt) -> dict:
     return {**result, **summary}
 
 
+def went_live(store, wid, actor, spec_ref) -> bool:
+    """Whether a receipt that is no local test shows that exactly this deployment served, whatever became of it since."""
+    found = _recorded(store, wid, actor, spec_ref)
+    return found is not None and not found.get('local', True)
+
+
 def receipt_state(store, wid, actor, spec_ref) -> dict | None:
     """The recorded receipt of exactly this delivered spec (its few facts), or None. A forged event is not a receipt."""
-    if not delivered(store, wid, actor, spec_ref):
-        return None
+    return _recorded(store, wid, actor, spec_ref) if delivered(store, wid, actor, spec_ref) else None
+
+
+def _recorded(store, wid, actor, spec_ref) -> dict | None:
     state = spec_approval_state(store, wid, actor, receipt_ref(spec_ref), subject=RECEIPT_SUBJECT)
     if not state.approved:
         return None

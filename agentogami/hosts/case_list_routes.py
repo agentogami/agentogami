@@ -23,7 +23,7 @@ from agentogami.capabilities.quality.models import QualityScope, digest
 from agentogami.contracts import GuardViolation, Principal
 from agentogami.hosts.case_words import failure_words
 from agentogami.hosts.current_set_cases import current_set, current_set_case_versions
-from agentogami.hosts.committed_build import tested_as
+from agentogami.hosts.committed_build import own_builds, tested_as
 from agentogami.hosts.report_card_routes import _expected, latest_evaluation_id, quality_evaluation
 from agentogami.kernel.policy import scope_of
 
@@ -70,16 +70,17 @@ def _lines(raw):
     return tuple(str(line)[:MAX_WHY_CHARS] for line in (raw or ())[:MAX_WHY])
 
 
-async def read_case_list(kernel, actor, workspace_id, of=()) -> CaseList:
-    """`of`: `report_card_routes.latest_evaluation_id`'s, so the list shows the results of the report the page is about."""
+async def read_case_list(kernel, actor, workspace_id, of=(), builds=()) -> CaseList:
+    """`of`: `report_card_routes.latest_evaluation_id`'s, so the list shows the results of the report the page is about.
+    `builds`: `build_approval.returned_builds`', so it holds the questions a version the person returned to is tested with."""
     scope = QualityScope(client_id=actor.client_id, tenant_id=actor.tenant_id, workspace_id=workspace_id,
         subject_id=actor.subject_id)
     units = kernel.host.units
     # Only the CURRENT set's cases: a case a later set replaced or dropped is still an approved version, but it must
     # never come back as a row or into the editor's next set (see hosts/current_set_cases.py).
     async with units(scope_of(actor)) as uow:
-        approved = await current_set_case_versions(uow.session, scope)
-        current = await current_set(uow.session, scope)
+        approved = await current_set_case_versions(uow.session, scope, builds)
+        current = await current_set(uow.session, scope, builds)
     pool = {digest(item['case']): item['case'] for item in approved}
     set_version = None if current is None else current[0].version_id
     settings = None if current is None or not isinstance(current[1].get('settings'), dict) else current[1]['settings']
@@ -135,7 +136,8 @@ def case_list_router(kernel, products, authenticator):
     async def cases(workspace_id: str, principal: owner):
         try:
             status = await asyncio.to_thread(lambda: products.owned(principal, workspace_id).status(workspace_id))
-            return await read_case_list(kernel, principal, workspace_id, tested_as(status))
+            return await read_case_list(kernel, principal, workspace_id, tested_as(status),
+                                        tuple(key for key, _ in own_builds(status)))
         except (GuardViolation, ValueError):
             raise HTTPException(409, 'the quality cases are unavailable') from None
 

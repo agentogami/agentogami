@@ -8,7 +8,10 @@ import type { CurrentSpec, SpecDiff, SpecDiffIds } from "../../api/generated";
 import { readImprovementHistory, type ImprovementHistory } from "../../api/improvementClient";
 import { Button } from "../ui/primitives";
 import { useLiveView } from "../LivePanel";
+import { LiveReason } from "../LiveReason";
+import { SwitchNote } from "../SwitchNote";
 import { useAgentNext } from "../StatusStrip";
+import { saidWith, testCount } from "../nextStep";
 import { Chip, ErrBox, Group } from "./common";
 import { ClampedText } from "../ClampedText";
 import { useText, type MessageKey } from "../../i18n";
@@ -22,7 +25,7 @@ const NOT_RESTORED = ["workspace_files", "memory", "knowledge_base", "outside_ef
 
 /** Whether the current version is the one that is live: the status line's own rule (a newer or a returned-to version may be current while
  * another one serves, and a stand-in model is a test). A server that starts no agents answers `live` only for the current version. */
-const isVersionLive = (view: LiveView) => view.status === "live" && !view.local && (view.current || !view.configured);
+const isVersionLive = (view: LiveView) => (view.status === "live" || view.again === true) && !view.local && (view.current || !view.configured);
 
 /** Where the current version stands, for the words around a return: it is live, the server is putting it live, another version serves, the
  * agent is stopped, or nothing serves. Null when this server cannot say (it starts no agents, or a stand-in model answers). */
@@ -136,7 +139,7 @@ export function OpsChanges({ wsId, onAsk }: { wsId: string; onAsk?: (request: st
   const cards = current.data?.resolved?.enabled_cards ?? [];
   // the returned version's own last self-test, from the read the header is drawn from; nothing is said while there is none
   const built = useAgentNext(wsId).data?.built ?? null;
-  const tested = rolled && built?.version === rolled.to && built.test?.passed != null && built.test.of ? built.test : null;
+  const tested = rolled && built?.version === rolled.to && built.test?.of ? testCount({ ...built.test, passed: built.test.passed ?? null, of: built.test.of }) : null;
   // versions that appear on either side of any diff artifact
   const versions = Array.from(
     new Set(
@@ -161,6 +164,9 @@ export function OpsChanges({ wsId, onAsk }: { wsId: string; onAsk?: (request: st
             {cards.length > 0 && <span dir="auto" className="bidi-auto ops-muted">{cards.join(" · ")}</span>}
           </div>
         )}
+        {/* a version that did not go live, or is on its way, while another answers: said here as on the agent's other pages */}
+        <SwitchNote view={live} built={version} failure className="ops-sm" />
+        {live?.status === "failed" && (live.still_serving || live.again) && !live.refusal_code && <LiveReason view={live} className="ops-note" />}
         <p className="ops-note">{t("versions.changeHow")}</p>
       </Group>
 
@@ -170,7 +176,7 @@ export function OpsChanges({ wsId, onAsk }: { wsId: string; onAsk?: (request: st
           {place && ` ${t(`versions.rolled.at.${place}` as MessageKey)}`}
           {rolled.conversation === "carried_over" && ` ${t("versions.rolled.carried")}`}
           {rolled.conversation === "left_behind" && ` ${t("versions.rolled.newConv")}`}
-          {tested && ` ${t("versions.rolled.tested", { passed: num(tested.passed!), of: num(tested.of!) })}`}
+          {tested && ` ${t("versions.rolled.tested", { result: saidWith((key, vars) => t(key as MessageKey, vars), tested) })}`}
           {rolled.atOnce.length > 0 && <div dir="auto" className="bidi-auto">{t("versions.rolled.atOnce", { list: rolled.atOnce.join(", ") })}</div>}
           {rolled.notRestored.some((k) => k !== "conversation") && (
             <div>
@@ -233,6 +239,7 @@ export function OpsChanges({ wsId, onAsk }: { wsId: string; onAsk?: (request: st
           {armed != null && (
             <div className="ops-callout ops-arm" role="group" aria-label={t("versions.return.confirm", { v: num(armed) })}>
               <p>{t("versions.return.explain", { v: num(armed) })}</p>
+              {built?.changed && <p>{t("versions.return.setAside")}</p>}
               {before && <p>{t(`versions.return.when.${before}` as MessageKey, { v: num(armed) })}</p>}
               <div className="ops-row">
                 <Button variant="danger" onClick={() => rollback.mutate(armed)} disabled={rollback.isPending} aria-busy={rollback.isPending || undefined}>

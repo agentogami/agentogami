@@ -173,8 +173,10 @@ def test_the_clients_go_live_reasons_are_read_whole(tmp_path, monkeypatch):
     deployer = object.__new__(golive_deployer.Deployer)
     deployer._write_state = written.append
     deployer._base_state = lambda request, agent: {}
-    deployer._failed(None, LONG + END, None)
+    deployer.done = tmp_path / 'done'
+    deployer._failed(SimpleNamespace(request_id='gl-2', workspace_id='ws_1'), LONG + END, {})
     assert written[0]['reason'].endswith(END)
+    assert json.loads((deployer.done / 'gl-2.failed').read_text())['reason'].endswith(END), 'kept for the conversation too'
     # the last line of a docker message, with a value-looking assignment masked
     assert golive_deployer._tail('first\n' + LONG + END + ' TOKEN_VALUE=hunter2').endswith(END + ' TOKEN_VALUE=…')
     # a refusal that lists names says how many more, never a name cut in half

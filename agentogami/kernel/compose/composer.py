@@ -200,6 +200,7 @@ from agentogami.kernel.gateway import (
     KEY_ABSENT, Fallback, GovernedEmbedder, GovernedModel, ModelGuard, ProviderModel, ThinkingRefused, build_embedder, build_model,
 )
 from agentogami.kernel.gateway.cache import MACHINE_TTL
+from agentogami.kernel.gateway.model import FIRST_TOKEN_S, LONG_THINKING_FIRST_TOKEN_S
 from agentogami.kernel.gateway.pricing import Prices, request_bound, usage_cost
 from agentogami.kernel.gateway.provider_types import ThinkingLevel
 from agentogami.kernel.policy.revisions import record_revision
@@ -846,6 +847,7 @@ class Composer:
                     http_client=self._http_client,
                     routed_transport=self._routed_transport,
                     routed_client=self._routed_client,
+                    first_token_s=_first_token_s(spec, provider_model.thinking),
                 )
 
         registry = ToolRegistry()
@@ -1832,6 +1834,14 @@ def _input_schema(model: type[BaseModel]) -> dict:
         held = (core, model.model_json_schema())
         type.__setattr__(model, "_agentogami_json_schema", held)
     return held[1]
+
+
+def _first_token_s(spec: AgentSpec, thinking: str | None) -> float:
+    """How long each model of a role's chain has to start its answer while a later one can be asked. The operator profile (the
+    resident brain, whose design turns think long over a large prompt) and a role set to medium or high thinking get the long one:
+    a provider may send nothing of that thinking, and its silence is then no failure."""
+    long = spec.profile.value == "operator" or thinking in ("medium", "high")
+    return LONG_THINKING_FIRST_TOKEN_S if long else FIRST_TOKEN_S
 
 
 def _tool_authority(tool: ToolSpec) -> str:

@@ -125,7 +125,8 @@ test('Settings after a Stop says the version is stopped, in English and in Persi
 
 /** Settings of an agent at version 2 with version 1 before it. `before` and `after` are the host's live view around the return: a return makes
  * the older version current; what serves changes only when the agent is live and that version was live before (hosts/golive.py). */
-async function returnToFirst(page: Page, before: unknown, after: unknown, language: 'en' | 'fa' = 'en') {
+async function returnToFirst(page: Page, before: unknown, after: unknown, language: 'en' | 'fa' = 'en',
+  more: { test?: object; changed?: boolean } = {}) {
   let returned = false;
   if (language === 'fa') await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
   await agentHost(page, {});
@@ -138,8 +139,11 @@ async function returnToFirst(page: Page, before: unknown, after: unknown, langua
   await page.route(at('spec/rollback'), route => { returned = true; return route.fulfill({ json: { rolled_back_to: 1, agent_id: 'agent-new',
     superseded_agent_id: 'agent-before', at_once: ['File a task'], not_restored: ['conversation', 'workspace_files', 'memory'], conversation: 'retained' } }); });
   // the header's own read: the version returned to, with the result of its own self-test
-  await page.route(at('next'), route => route.fulfill({ json: { ...nextOf(wid, { live: returned ? after : before, version: returned ? 1 : 2,
-    review: review({ test: { state: 'issues', passed: returned ? 9 : 13, of: returned ? 10 : 13, failed: returned ? 1 : 0 } }) }) } }));
+  await page.route(at('next'), route => {
+    const next = nextOf(wid, { live: returned ? after : before, version: returned ? 1 : 2,
+      review: review({ test: returned ? more.test ?? { state: 'issues', passed: 9, of: 10, failed: 1 } : { state: 'issues', passed: 13, of: 13, failed: 0 } }) });
+    return route.fulfill({ json: { ...next, built: { ...next.built, changed: !returned && more.changed === true } } });
+  });
   await page.goto(`/workspaces/${wid}/agent/settings`);
   return page.locator('.ops-stack');
 }
@@ -156,10 +160,10 @@ async function shot(page: Page, part: Locator, name: string) {
 const second = { name: 'orders', version: 'v2', spec_hash: 'b'.repeat(64) }, first = { name: 'orders', version: 'v1', spec_hash: 'a'.repeat(64) };
 const RETURNS = [
   { state: 'an agent that was never live', before: live({ status: 'not_live' }), after: live({ status: 'not_live', version: first }),
-    explain: 'Your agent is not live, and going back does not put it live.', says: 'It is not live. You decide when to put it live.', chip: 'Version 1 · built, not live yet' },
+    explain: 'Your agent is not live, and returning does not put it live.', says: 'It is not live. You decide when to put it live.', chip: 'Version 1 · built, not live yet' },
   { state: 'a stopped agent', before: liveNow({ status: 'stopped', version: second, can_stop: false, can_start: true }),
     after: liveNow({ status: 'stopped', version: second, current: false, can_stop: false, can_start: false }),
-    explain: 'Your agent is stopped, and going back does not start it.', says: 'Your agent stays stopped until you put this version live.', chip: 'Version 1 · built, your agent is stopped' },
+    explain: 'Your agent is stopped, and returning does not start it.', says: 'Your agent stays stopped until you put this version live.', chip: 'Version 1 · built, your agent is stopped' },
   { state: 'a live agent, to a version that was live before', before: liveNow({ version: second }), after: live({ status: 'starting', version: first, still_serving: second, can_stop: true }),
     explain: 'If version 1 has been live before, the server puts it live again, and the live version keeps answering until version 1 is ready. If the server does not have room for both at once, the chat may not answer for up to a minute while it switches. If version 1 has not been live before, the live version keeps answering until you put it live.',
     says: 'The server is putting it live now.', chip: 'Version 1 · built, not live yet' },
@@ -173,7 +177,7 @@ const RETURNS = [
 for (const item of RETURNS) test(`Settings, a return to an earlier version says what becomes of ${item.state}`, async ({ page }) => {
   const versions = await returnToFirst(page, item.before, item.after);
   await versions.getByRole('button', { name: 'Return to v1…', exact: true }).click();
-  await expect(versions).toContainText('This makes version 1 the current design again, and the Brain makes your next change on it. Only the design goes back');
+  await expect(versions).toContainText('This makes version 1 the current design again, and the Brain makes your next change on it. Only the design changes: your conversations');
   await expect(versions).toContainText(item.explain);
   await expect(versions).not.toContainText('restarts the live agent');
   await versions.getByRole('button', { name: 'Confirm: return to version 1', exact: true }).click();
@@ -196,12 +200,35 @@ test('Settings, a return is explained before its button, can be cancelled, and i
   await versions.getByRole('button', { name: 'Return to v1…', exact: true }).click();
   await shot(page, versions, 'return-asked');
   await confirm.click();
-  await expect(versions).toContainText('Its last test: 9 of 10 questions passed.');
+  await expect(versions).toContainText('Its last test: 9 of 10 tests passed.');
   await expect(versions).toContainText('As in this version, these actions run without asking you first: File a task.');
-  await expect(versions).toContainText("Only the design went back. These stay as they are now: the agent's files, what it remembers.");
+  await expect(versions).toContainText("Only the design changed. These stay as they are now: the agent's files, what it remembers.");
   await expect(versions.getByRole('link', { name: 'read that conversation →' })).toHaveAttribute('href', '/agents/agent-before');
   await expect(versions).not.toContainText(/re-verified|eval set|Advanced ›|transcript|destroyed|\.versions/);
   await shot(page, versions, 'returned');
+});
+
+// The header said "11 of 12 graded tests passed · 1 not graded" and the line of the return "11 of 13 questions passed", of one and the same test.
+// And a change that was asked for and not built yet was gone after a return, with no word of it before the click.
+for (const [language, heading, arm, confirm, aside, result] of [
+  ['en', 'Return to another version', 'Return to v1…', 'Confirm: return to version 1', 'A change that is not built yet is set aside.',
+    'Its last test: 11 of 12 graded tests passed · 1 not graded.'],
+  ['fa', 'بازگشت به نسخه‌ای دیگر', 'بازگشت به نسخهٔ ۱…', 'تأیید: بازگشت به نسخهٔ ۱', 'تغییری که هنوز ساخته نشده کنار گذاشته می‌شود.', '۱۱ از ۱۲ آزمون ارزیابی‌شده قبول شد · ۱']] as const)
+  test(`Settings, a return says what becomes of a change that is not built and counts the last test as the header does (${language})`, async ({ page }) => {
+    const versions = await returnToFirst(page, RETURNS[1].before, RETURNS[1].after, language, { changed: true, test: { state: 'issues', passed: 11, of: 13, failed: 1 } });
+    await expect(versions.getByText(heading, { exact: true })).toBeVisible();
+    await versions.getByRole('button', { name: arm, exact: true }).click();
+    await expect(versions.getByRole('group', { name: confirm })).toContainText(aside);
+    await shot(page, versions, `return-set-aside-${language}`);
+    await versions.getByRole('button', { name: confirm, exact: true }).click();
+    await expect(versions).toContainText(result);
+    await shot(page, versions, `returned-counts-${language}`);
+  });
+
+test('Settings, a return says nothing of a change that is not built when there is none', async ({ page }) => {
+  const versions = await returnToFirst(page, RETURNS[1].before, RETURNS[1].after);
+  await versions.getByRole('button', { name: 'Return to v1…', exact: true }).click();
+  await expect(versions.getByRole('group', { name: 'Confirm: return to version 1' })).not.toContainText('set aside');
 });
 
 for (const [language, sentence, button, start] of [
@@ -256,7 +283,7 @@ test('Settings, a return while the live state cannot be read claims nothing abou
   await versions.getByRole('button', { name: 'Return to v1…', exact: true }).click();
   await page.route(url => url.pathname === `/api/workspaces/${wid}/designer/live`, route => route.fulfill({ status: 503, json: { error: 'Try again.' } }));
   await versions.getByRole('button', { name: 'Confirm: return to version 1', exact: true }).click();
-  await expect(versions).toContainText('Version 1 is the current design again. Its last test: 9 of 10 questions passed.');
+  await expect(versions).toContainText('Version 1 is the current design again. Its last test: 9 of 10 tests passed.');
   await expect(versions).toContainText('The current designVersion 1Change the design');
   await expect(versions).not.toContainText(/· live|not live|stopped/);
 });
@@ -489,4 +516,94 @@ test('a team member\'s /agents never asks for the agent list a member may not re
 test('a signed-in Home still asks for the agent list, the inbox and the conversation', async ({ page }) => {
   const asked = await homeReads(page, true);
   await expect.poll(() => asked.filter(path => path === '/api/home' || path === '/api/inbox' || path === '/api/home/transcript').length).toBeGreaterThanOrEqual(3);
+});
+
+/** Version 5 was put live while version 4 answered. The versions' own texts are hashes, as the host writes them: every page names the version
+ * by the number the live view gives, and says that version 4 answers, whatever became of version 5. */
+const OLD = { name: 'orders', version: '9f2c51d07a3b', spec_hash: '9'.repeat(64), number: 4 };
+const NEW = { name: 'orders', version: '0a7be1c2d3e4', spec_hash: review().spec.spec_hash, number: 5 };
+const switching = (over: Record<string, unknown> = {}) => live({ status: 'failed', reason: 'This version did not start.', version: NEW, still_serving: OLD, can_start: true, can_stop: true,
+  chat_url: 'http://127.0.0.1:18470/chat', api_url: 'http://127.0.0.1:18470', public_key: 'gl0123456789abcdef012345', public_chat: 'ready', public_link: 'on',
+  snippet: '<script src="http://127.0.0.1:18470/widget.js" async></script>', ...over });
+async function switchPage(page: Page, path: string, view: unknown, language: 'en' | 'fa') {
+  if (language === 'fa') await page.addInitScript(() => localStorage.setItem('agentogami_studio_language', 'fa'));
+  await agentHost(page, { live: view, current: { resolved: { v: 5, enabled_cards: [], auto_enabled: [] }, version: 5 },
+    review: review({ approval: { approved: true, rejected: false, event_id: 'ev' }, current_phase: 'deliver', deliver: { clicked: true, event_id: 'ed', available: false, reasons: [] } }) });
+  await page.goto(`/workspaces/${wid}/agent/${path}`);
+}
+const SAID = {
+  en: { answers: 'Version 4 is live and answering.', failed: 'Putting version 5 live did not work', reason: 'This version did not start.', again: 'Try again', header: 'Try version 5 again',
+    live: 'version 4 is live', kept: 'Version 4 keeps answering until then.', going: 'Version 5 is going live, usually about a minute',
+    mixed: "The documents it answers from may be partly the new version's. Try again.", later: 'Your documents could not be loaded right now. Try again later.' },
+  fa: { answers: 'نسخهٔ ۴ فعال است و پاسخ می‌دهد.', failed: 'فعال کردن نسخهٔ ۵ انجام نشد', reason: 'این نسخه شروع به کار نکرد.', again: 'دوباره امتحان کنید', header: 'تلاش دوباره برای نسخهٔ ۵',
+    live: 'نسخهٔ ۴ فعال است', kept: 'تا آن زمان نسخهٔ ۴ پاسخ می‌دهد.', going: 'نسخهٔ ۵ در حال فعال شدن است، معمولاً حدود یک دقیقه',
+    mixed: 'شاید بخشی از سندهایی که از آن‌ها پاسخ می‌دهد مال نسخهٔ جدید باشد. دوباره تلاش کنید.', later: 'سندهای شما اکنون بارگذاری نشدند. بعداً دوباره تلاش کنید.' },
+} as const;
+const NOTHING_LIVE = /Nothing is live|Could not start|It could not start|Going live failed|Not set up yet|container|exited/;
+for (const language of ['en', 'fa'] as const) {
+  const said = SAID[language];
+  test(`a version that did not go live: every page says the version before it answers (${language})`, async ({ page }) => {
+    await switchPage(page, 'design', switching(), language);
+    const strip = page.locator('.status-strip-line');
+    await expect(strip).toContainText(said.failed, { timeout: 15_000 });
+    await expect(strip).toContainText(said.live);
+    const card = page.locator('section.talk-card[data-state="failed"]').first();
+    for (const text of [said.failed, said.answers, said.reason]) await expect(card).toContainText(text);
+    await expect(card.getByRole('button', { name: said.again })).toBeVisible();
+    await page.getByRole('button', { name: said.header }).click();
+    const menu = page.locator('.golive-pop');
+    for (const text of [said.answers, said.failed, said.reason]) await expect(menu).toContainText(text);
+    await expect(menu.locator('[aria-disabled="true"]')).toHaveCount(0);   // its chat page, widget, API and MCP work
+    expect(await page.locator('body').innerText()).not.toMatch(NOTHING_LIVE);
+    await page.goto(`/workspaces/${wid}/agent/use`);
+    for (const id of ['chat', 'widget']) await expect(page.locator(`#use-card-${id}`)).toHaveAttribute('data-state', 'on', { timeout: 15_000 });
+    await expect(page.locator('#use-card-chat')).toContainText(said.answers);
+    await page.goto(`/workspaces/${wid}/agent/settings`);
+    await expect(page.locator('.ops-stack')).toContainText(said.answers, { timeout: 15_000 });
+    await expect(page.locator('.ops-stack')).toContainText(said.failed);
+    await page.goto(`/workspaces/${wid}/agent/advanced/build`);
+    await expect(page.locator('.agent-summary')).toContainText(said.answers, { timeout: 15_000 });
+    expect(await page.locator('body').innerText()).not.toMatch(NOTHING_LIVE);
+  });
+  test(`a version on its way: the live one keeps answering, and mixed documents are said (${language})`, async ({ page }) => {
+    await switchPage(page, 'design', switching({ status: 'starting', step: 'loading knowledge', reason: null, can_start: false }), language);
+    await expect(page.locator('.status-strip-line')).toContainText(said.going, { timeout: 15_000 });
+    await expect(page.locator('.status-strip-line')).toContainText(said.live);
+    await expect(page.locator('section.talk-card[data-state="starting"]').first()).toContainText(said.kept);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await switchPage(page, 'design', switching({ documents_mixed: true, reason: 'Your documents could not be loaded right now. Try again later.' }), language);
+    const card = page.locator('section.talk-card[data-state="failed"]').first();
+    for (const text of [said.answers, said.mixed, said.later]) await expect(card).toContainText(text);
+  });
+}
+
+test('a version that takes the live one\'s place is not said to leave it answering', async ({ page }) => {
+  await switchPage(page, 'design', switching({ status: 'starting', step: 'starting the agent', reason: null, can_start: false, replacing: true }), 'en');
+  await expect(page.locator('section.talk-card[data-state="starting"]').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('keeps answering')).toHaveCount(0);
+});
+
+for (const language of ['en', 'fa'] as const) {
+  const said = { en: { live: 'version 4 is live', refreshing: 'Your agent is being refreshed, usually about a minute', failed: 'The refresh did not work', answers: SAID.en.answers },
+    fa: { live: SAID.fa.live, refreshing: 'دستیار شما در حال تازه‌سازی است، معمولاً حدود یک دقیقه', failed: 'تازه‌سازی انجام نشد', answers: SAID.fa.answers } }[language];
+  test(`a refresh of the live version reads as a refresh, and the agent as live (${language})`, async ({ page }) => {
+    await switchPage(page, 'design', switching({ status: 'starting', step: 'loading knowledge', reason: null, can_start: false, version: { ...NEW, number: 4 }, still_serving: null, again: true, refresh: 'running' }), language);
+    const strip = page.locator('.status-strip-line');
+    await expect(strip).toContainText(said.refreshing, { timeout: 15_000 });
+    await expect(strip).toContainText(said.live);
+    const card = page.locator('section.talk-card[data-state="starting"]').first();
+    for (const text of [said.refreshing, said.answers]) await expect(card).toContainText(text);
+    expect(await page.locator('body').innerText()).not.toMatch(/going live|در حال فعال شدن/i);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await switchPage(page, 'design', switching({ version: { ...NEW, number: 4 }, still_serving: null, again: true, refresh: 'reverted' }), language);
+    await expect(strip).toContainText(said.failed, { timeout: 15_000 });
+    const failed = page.locator('section.talk-card[data-state="failed"]').first();
+    for (const text of [said.failed, said.answers]) await expect(failed).toContainText(text);
+  });
+}
+
+test('in the seconds before the live view is read again, the version that still answers is named, not the one clicked', async ({ page }) => {
+  await switchPage(page, 'design', switching({ status: 'live', reason: null, can_start: false, version: OLD, still_serving: null, current: true }), 'en');
+  await expect(page.locator('section.talk-card[data-state="live"]').first()).toContainText('Version 4 is live', { timeout: 15_000 });
+  await expect(page.getByText('Version 5 is live')).toHaveCount(0);
 });

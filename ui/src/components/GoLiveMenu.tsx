@@ -7,7 +7,9 @@ import { GoLiveGives } from './cards/GoLiveCard';
 import { useGoLive } from './cards/useGoLive';
 import { shownAgentName } from '../hooks/agentName';
 import { useLiveSlot, type LiveSlot } from '../hooks/useLiveSlot';
+import { LiveReason } from './LiveReason';
 import { LiveSlotNote } from './LiveSlotNote';
+import { SwitchNote } from './SwitchNote';
 import { useHostText, useNumber } from './hostPhrases';
 import { existsOf, goLiveHeader, saidWith, type HeaderGoLive, type Words } from './nextStep';
 import { useAgentNext, useStripFacts } from './StatusStrip';
@@ -71,13 +73,14 @@ export function GoLiveMenu({ workspaceId }: { workspaceId: string }) {
 
   // While the panel is open its own button is the one strong button on the screen.
   const tone = !open && ((state.kind === 'ready' && !taken) || state.kind === 'newer') ? 'primary' : state.kind === 'live' ? 'live' : 'quiet';
-  const liveNow = facts.live?.status === 'live';
+  const isLive = facts.live?.status === 'live';
+  const liveNow = isLive || facts.live?.stillServing != null || facts.live?.earlier === true;   // an earlier version answers: its ways in work
   const builtFacts = facts.built ? existsOf({ ...facts, live: null }).slice(1) : [];
   // the timeline: what is live, what is built, and the one next click
-  const liveLine = liveNow || facts.live?.stillServing != null
-    ? (n => n !== null ? t('golive.menu.liveN', { n: num(n) }) : t('golive.menu.liveBare'))(liveNow ? facts.live!.version : facts.live!.stillServing ?? null)
+  const liveLine = liveNow
+    ? (n => n !== null ? t('golive.menu.liveN', { n: num(n) }) : t('golive.menu.liveBare'))(isLive ? facts.live!.version : facts.live!.stillServing ?? null)
     : t(facts.live?.status === 'stopping' || facts.live?.status === 'stopped' ? 'golive.menu.notLiveNow' : 'golive.menu.notLive');   // a stopped agent was live before: "now", not "yet"
-  const sameAsLive = Boolean(facts.built && liveNow && facts.live?.current && facts.built.clicked);
+  const sameAsLive = Boolean(facts.built && ((isLive && facts.live?.current) || facts.live?.again) && facts.built.clicked);
   const builtLine = !facts.built ? t('golive.menu.builtNone') : sameAsLive ? t('golive.menu.builtSame')
     : [facts.built.version !== null ? t('golive.menu.builtN', { n: num(facts.built.version) }) : t('golive.menu.builtBare'), ...builtFacts.map(say)].join(' · ');
   return <span className="golive-menu">
@@ -123,9 +126,9 @@ function triggerLabel(state: HeaderGoLive, t: ReturnType<typeof useText>, num: R
   switch (state.kind) {
     case 'newer': return state.version !== null ? t('golive.menu.goLiveN', { n: num(state.version) }) : t('golive.menu.goLive');
     case 'live': return t('golive.menu.live');
-    case 'going': return t('golive.menu.going');
+    case 'going': return t(state.again ? 'golive.menu.live' : 'golive.menu.going');   // the live version is started again: it answers
     case 'requested': return t('golive.menu.requested');
-    case 'failed': return t('golive.menu.failed');
+    case 'failed': return !state.earlier ? t('golive.menu.failed') : state.again ? t('golive.menu.try') : state.version !== null ? t('golive.menu.tryN', { n: num(state.version) }) : t('golive.menu.try');
     case 'stopping': return t('live.status.stopping');
     case 'stopped': return t('golive.menu.stopped');
     // the control only opens the panel, whose own button starts it: it is named for that, never a second "Go live"
@@ -171,13 +174,14 @@ function NextClick({ state, workspaceId, action, slot, onLeave }: {
     const view = live.data;
     const startable = Boolean(view?.can_start && (view.status === 'failed' || view.status === 'stopped'));
     return <>
-      <p>{t(state.kind === 'failed' ? 'strip.couldNotStart' : 'strip.stopped')}</p>
+      {state.kind === 'failed' && state.earlier && view ? <><SwitchNote view={view} built={state.version} failure />{!view.refusal_code && !view.refusal_cause && <LiveReason view={view} />}</>
+        : <p>{t(state.kind === 'failed' ? 'strip.couldNotStart' : 'strip.stopped')}</p>}
       {startable && slot.full ? <LiveSlotNote slot={slot} onLeave={onLeave} />
-      : startable && view && <Button variant="primary" data-autofocus disabled={busy} aria-busy={busy || undefined} onClick={() => void action.restart(view)}>{t('live.start')}</Button>}
+      : startable && view && <Button variant="primary" data-autofocus disabled={busy} aria-busy={busy || undefined} onClick={() => void action.restart(view)}>{t(state.kind === 'failed' && state.earlier ? 'card.golive.retry' : 'live.start')}</Button>}
       {errorLine}
     </>;
   }
-  if (state.kind === 'going') return <p role="status">{t('strip.goingLive')}</p>;
+  if (state.kind === 'going') return <><p role="status">{t(state.again === 'refresh' ? 'strip.refreshing' : state.again ? 'strip.restarting' : 'strip.goingLive')}</p><SwitchNote view={live.data} built={null} /></>;
   if (state.kind === 'stopping') return <p role="status">{t('strip.stopping')}</p>;
   if (state.kind === 'requested') return <p>{t('strip.requestedOff')}</p>;
   if (state.kind === 'blocked') return card ? <Blocked reasons={[...new Set([...card.deliver.reasons, ...card.blockers].map(host.phrase))]} /> : <p>{t('card.golive.notReady')}</p>;

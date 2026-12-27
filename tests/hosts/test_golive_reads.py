@@ -64,12 +64,12 @@ def deployer_for(tmp_path, served=None, lines=None):
     return deployer, served, lines
 
 
-def go_live(deployer, wid=WID, *, client=CLIENT, status='live', kind='serve', port=18470, token=TOKEN):
+def go_live(deployer, wid=WID, *, client=CLIENT, status='live', kind='serve', port=18470, token=TOKEN, serving=None):
     folder = deployer.config.home / wid
     (folder / 'secrets').mkdir(parents=True, exist_ok=True)
     (folder / 'secrets' / 'staff_token').write_text(token)
     deployer._save_agent(wid, {'port': port})
-    state = ServeState(workspace_id=wid, request_id='gl-' + '0' * 32, kind=kind, status=status, updated_at=utc_now(),
+    state = ServeState(workspace_id=wid, request_id='gl-' + '0' * 32, kind=kind, status=status, updated_at=utc_now(), serving=serving,
                        spec_ref=SpecRef(client_id=client, name=wid, version='v1', spec_hash='1' * 64))
     atomic_write(deployer.state_dir / f'{wid}.json', json.dumps(state.dump()))
 
@@ -574,3 +574,13 @@ def test_a_fifo_named_like_a_go_live_request_cannot_stall_the_queue(tmp_path):
     finished, box = within(5, deployer.tick)
     assert finished and 'error' not in box, 'tick returned'
     assert not fifo.exists() and (deployer.requests / 'refused' / fifo.name).exists(), 'and put it aside as the request it is not'
+
+
+@pytest.mark.parametrize('status', ['starting', 'failed'])
+def test_while_and_after_another_version_is_tried_the_agent_that_answers_is_read_as_before(tmp_path, status):
+    """A failed Go live over a live version hid that agent's conversations and the cards that waited for its team, although it answered."""
+    deployer, served, lines = deployer_for(tmp_path)
+    go_live(deployer, status=status, serving=SpecRef(client_id=CLIENT, name=WID, version='v0', spec_hash='0' * 64))
+    rid = ask(deployer)
+    deployer.serve_reads()
+    assert result_of(deployer, rid).outcome == 'ok' and len(served.calls) == 1

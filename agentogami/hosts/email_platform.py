@@ -140,7 +140,7 @@ def live_states(root: Path, client_id: str) -> list[ServeState]:
             state = read_reply(ServeState, read_json(path) or {})
         except ValidationError:
             continue
-        if (path.stem == state.workspace_id and state.kind == "serve" and state.status == "live"
+        if (path.stem == state.workspace_id and state.answers
                 and (state.serving or state.spec_ref).client_id == client_id):
             found.append(state)
     return found

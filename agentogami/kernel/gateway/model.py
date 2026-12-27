@@ -103,7 +103,9 @@ follows the list):
    `retry.next_step` says, each a new attempt from step 1 (section 7.2 L600) admitted `retry` or
    `fallback`, with a fresh attempt ID. A retry waits first (`retry.wait_before_retry`), unless the wait
    would reach the run's time left (read again after the failure): then the error is raised. A switch
-   does not wait. Exhausted, the last `Transient` is raised. Anything `classify` does not type goes on
+   does not wait, and with another model of the chain left it is also what replaces a wait above `retry.LONGEST_WAIT_S` and a
+   second try of a model that did not start its answer in time. Exhausted, the last `Transient` is raised.
+   Anything `classify` does not type goes on
    unchanged. One `Fatal` is repaired once (02.57): a provider that rejected a replayed thinking
    signature (`Fatal.thinking_signature`) gets the request again at once, a new attempt on the same model
    admitted `retry`, whose copy of the messages holds no signed thinking (`provider_types.
@@ -140,7 +142,9 @@ follows the list):
    `_failed_response_cost`), and so is a stream whose first event does not come within the attempt's read window, keep-alive
    comments or not ('s rule from the open on: `_opened` cuts it with httpx's `ReadTimeout`, the stale read's
    error, and its hold stays). Each failed open logs one WARNING with the error's class and an in-band error's plain code
-   (`_described`), never a message or a body. Once open, the stream goes to the caller, who reads it (runtime, in the
+   (`_described`), never a message or a body. While another model of the chain can be asked, the window up to the first
+   progress is the role's `first_token_s` instead, before the open and after it, and the attempt it cuts is followed by a
+   switch, not by a retry. Once open, the stream goes to the caller, who reads it (runtime, in the
    run's task; viewers only subscribe to the `DeltaChannel`, design section 7.2 L602 and section 7.8
    L760, so a viewer who leaves never stops it). An error after the first event goes on unchanged (a
    retry would repeat what was streamed), with two exceptions: a cut-off is step 5's, and so is a
@@ -301,8 +305,8 @@ from agentogami.kernel.gateway.context_limit import ContextExhausted
 from agentogami.kernel.gateway.guard import guarded_run
 from agentogami.kernel.gateway.provider_types import without_signed_thinking
 from agentogami.kernel.gateway.thinking import PREFIX_KEY, fresh_thinking, prefix_stamp, with_prefix
-from agentogami.kernel.gateway.retry import (MAX_CUT_OFF_RETRIES, Step, cut_off_retry_cap, next_step, other_account,
-                                           wait_before_retry)
+from agentogami.kernel.gateway.retry import (LONGEST_WAIT_S, MAX_CUT_OFF_RETRIES, Step, cut_off_retry_cap, next_step,
+                                           other_account, wait_before_retry)
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.state import SqlUnitOfWorkFactory
 from agentogami.kernel.state.advisory import BUSY_RETRIES, busy, busy_retry_delay
@@ -323,6 +327,19 @@ STALE_READ_S: Final = 180.0
 every chunk, so a call whose upstream never answers is cut here and not at the SDK's default of 600 s. Hermes's
 stale-stream base (hermes-agent@0a374d167 `agent/chat_completion_helpers.py:_stream_env_stale_base` L622-626,
 `HERMES_STREAM_STALE_TIMEOUT`, 180 s). Raised for a large request by `_stale_read_s`."""
+
+FIRST_TOKEN_S: Final = 30.0
+"""How long an attempt has, from its send, to start its answer (the first progress of its stream, `_is_progress`: thinking
+counts) while another model of the chain can be asked. Then it is cut like a stale read and the request goes on to that model
+(`retry.next_step`, `unanswered`). With no model left, and once the answer has started, the read window (`STALE_READ_S`) is the
+only bound. A visitor's whole answer takes 2 to 5 s; two silent providers and the third one's answer fit in the 90 s a
+delivered agent has to answer."""
+
+LONG_THINKING_FIRST_TOKEN_S: Final = 120.0
+"""`FIRST_TOKEN_S` for a role that may think for a minute and more before its first token, of which some providers send nothing
+(120 s: Hermes's wait for the first event of a reasoning model, hermes-agent@0a374d167 `agent/chat_completion_helpers.py`,
+`HERMES_CODEX_TTFB_TIMEOUT_SECONDS`). The composer says which roles those are; the gateway knows no role by name."""
+
 
 class NoProgress(Exception):
     """A `ProgressClock.within` whose window ended before the awaited step did (live finding 2): the stream
@@ -423,7 +440,8 @@ class GovernedModel(WrapperModel):
     configured request timeout, and `window` the main model's context window (02.53; `None`: no fit check,
     for unit tests only). `fallbacks` are the role's fallback models, in order (02.52), each with its own
     window, and `sleep` the wait before a retry (`asyncio.sleep`; tests record it). `refresh` is the main
-    model's, as `ChainLink.refresh` is each fallback's (02.49 part 2), and so is `max_output` (02.52b) and `account`."""
+    model's, as `ChainLink.refresh` is each fallback's (02.49 part 2), and so is `max_output` (02.52b) and `account`.
+    `first_token_s` is how long each model of the chain has to start its answer while a later one can be asked."""
 
     def __init__(
         self,
@@ -443,6 +461,7 @@ class GovernedModel(WrapperModel):
         max_output: int | None = None,
         progress_clock: ProgressClock | None = None,
         account: str | None = None,
+        first_token_s: float = FIRST_TOKEN_S,
     ) -> None:
         # `WrapperModel.__init__` calls `infer_model` (pydantic_ai 1.107.1 `models/wrapper.py:79-81`), which
         # builds a provider from a string such as "openai:gpt-x", outside `build_model`, with the SDK's
@@ -462,6 +481,7 @@ class GovernedModel(WrapperModel):
             *fallbacks,
         )
         self._sleep = sleep
+        self.first_token_s = first_token_s
         self._progress: ProgressClock = _LoopClock() if progress_clock is None else progress_clock   # The stream's progress rule
         # The position in the chain of each run this model serves (the run's, never the model's).
         # Keyed by the run's deps, which runtime builds once per segment, so a new run (or segment)
@@ -798,9 +818,29 @@ class GovernedModel(WrapperModel):
         )
         return cut._replace(purpose=ReservationPurpose.RETRY, cut_offs=n, max_tokens=cap)
 
-    async def _after(self, deps: RunDeps, typed: Transient | Fatal | LimitReached, failed: _Attempt) -> _Attempt:
+    async def _another_ready(self, index: int) -> bool:
+        """Whether a model after `index` in the chain can be asked now: the next one whose key is there. A missing key is passed over,
+        as `_keyed` passes it over; a key that cannot be read for another reason would end the request there, so it is no model to
+        go to. Only a look: nothing is admitted or recorded, and a failure here never fails the request."""
+        for link in self._chain[index + 1:]:
+            if link.refresh is None:
+                return True
+            try:
+                await link.refresh()
+                return True
+            except SecretUnavailable as unavailable:
+                if unavailable.kind not in KEY_ABSENT:
+                    return False
+            except Exception:  # noqa: BLE001
+                return False
+        return False
+
+    async def _after(
+        self, deps: RunDeps, typed: Transient | Fatal | LimitReached, failed: _Attempt, *, unanswered: bool = False
+    ) -> _Attempt:
         """Design section 7.2 step 6 after the attempt `failed` failed with `typed`: the next attempt
-        (a retry after its wait, or a switch at once), or `typed` raised."""
+        (a retry after its wait, or a switch at once), or `typed` raised. `unanswered`: the attempt was cut because its answer did
+        not start in the window it is given while another model can be asked."""
         if isinstance(typed, ContextExhausted) and self.role != "main":
             raise LimitReached(LimitReason.CONTEXT)
         # Pattern from hermes-agent@0a374d167 agent/turn_recovery.py (L1884-1921: the classified error picks
@@ -841,8 +881,10 @@ class GovernedModel(WrapperModel):
         if not isinstance(typed, Transient):
             raise typed  # `Fatal` and the context overflow: never retried, never failed over (P8; billing and auth: above)
         failed_here = failed.failed_here + 1
+        wait = wait_before_retry(typed.retry_after, failed_here)
+        long = wait > LONGEST_WAIT_S and await self._another_ready(failed.index)
         step = next_step(typed.kind, failed_here, fallback_left=failed.index + 1 < len(self._chain),
-                         relayed_upstream=typed.relayed_upstream)
+                         relayed_upstream=typed.relayed_upstream, wait_s=wait if long else 0.0, unanswered=unanswered)
         if step is Step.SWITCH:
             index = failed.index + 1
             self._positions[deps] = index
@@ -850,7 +892,6 @@ class GovernedModel(WrapperModel):
             return failed._replace(index=index, purpose=ReservationPurpose.FALLBACK, failed_here=0, max_tokens=None,
                                    switched_after=typed)
         if step is Step.RETRY:
-            wait = wait_before_retry(typed.retry_after, failed_here)
             # A wait that would reach the run's time left is not taken: the next admission would be refused
             # past the deadline, so the provider's error goes on now, while it says what failed.
             if wait >= await self._time_left(deps):
@@ -1200,6 +1241,7 @@ class GovernedModel(WrapperModel):
             if link.refresh is not None:  # the key is resolved at use, before admission, as in `_request`
                 attempt = await self._keyed(deps, attempt)
                 link = self._chain[attempt.index]
+            first_s = self.first_token_s if await self._another_ready(attempt.index) else None
             prepared = self._messages_for(attempt, messages)  # once: the fit and the send count one list
             admitted = await self._retry_admitted(failure, deps, link, prepared,
                                                   _with_output_limit(model_settings, attempt.max_tokens), parameters,
@@ -1210,10 +1252,11 @@ class GovernedModel(WrapperModel):
             # stream that opened is left on its stack below.
             stack = AsyncExitStack()
             timing = _Timing(self._progress, self._progress.now())   # From the send, read in `_ending_at_a_cut`
+            window_s = _progress_window_s(admitted)
             try:
                 streamed = await self._opened(
                     stack, link.model.request_stream(prepared, admitted.settings, parameters, run_context),
-                    _progress_window_s(admitted),
+                    window_s if first_s is None else min(first_s, window_s),
                 )
             except Exception as error:  # the stream did not open: 02.64's rule, as for `request`
                 actual = _failed_response_cost(error, link.unbilled_errors_source, admitted.bound.currency)
@@ -1223,12 +1266,15 @@ class GovernedModel(WrapperModel):
                     "a model stream failed to open: model=%s attempt=%s error=%s",
                     link.model.model_name, admitted.attempt_id, _described(error),
                 )
-                typed = classify(error, link.model.model_name)
+                typed, unanswered = classify(error, link.model.model_name), first_s is not None and isinstance(error, httpx.ReadTimeout)
                 if typed is None:
                     raise
             else:
                 break
-            attempt, failure = await self._after(deps, typed, attempt), typed
+            attempt, failure = await self._after(deps, typed, attempt, unanswered=unanswered), typed
+        # What the open left of the first-token window; None once the answer started, or when nobody is left to go to
+        progress = _Progress(self._progress, window_s,
+                             None if first_s is None else max(first_s - (self._progress.now() - timing.sent), 0.0))
         note_parts: list[int] = []   # the parts `_noting` put in the stream for the output-limit note (round-13 review, 9)
         settled = _Settled()         # whether `continuing` already settled this attempt (the first part of a continued answer)
 
@@ -1300,7 +1346,7 @@ class GovernedModel(WrapperModel):
             (lambda: self._noting(streamed, link, admitted, attempt, model_settings, note_parts)) if whole else None,
             continuing if whole and self._answers_for_people() else None,
             link.model.model_name,
-            progress=_Progress(self._progress, _progress_window_s(admitted)),
+            progress=progress,
             timing=timing,
         )
         if attempt.without_signed_thinking:   # review 1 finding 6: what this attempt sent, for its stamp
@@ -1376,7 +1422,10 @@ class GovernedModel(WrapperModel):
             gave_up = typed is None
             if typed is not None:
                 try:
-                    retry = await self._after(deps, typed, attempt)
+                    retry = await self._after(
+                        deps, typed, attempt,
+                        unanswered=progress.first_s is not None and isinstance(cut.error, httpx.ReadTimeout),
+                    )
                 except Transient:  # the attempts are spent, or the wait would reach the run's time left
                     gave_up = True
                 else:
@@ -1577,12 +1626,15 @@ class _Cut:
     error: Exception | None = None
 
 
-@dataclass(frozen=True)
+@dataclass
 class _Progress:
-    """A stream's progress rule: its clock and its window, the attempt's read window (`_progress_window_s`)."""
+    """A stream's progress rule: its clock and its window, the attempt's read window (`_progress_window_s`). `first_s` is what is
+    left of the first-token window; it is set to None by the first progress, and is None from the start when no other model can be
+    asked."""
 
     clock: ProgressClock
     window_s: float
+    first_s: float | None = None
 
 
 @dataclass
@@ -1692,15 +1744,16 @@ async def _progressing(
     state = (streamed.usage, streamed.finish_reason)
     while True:
         started = progress.clock.now()
+        window_s = progress.window_s if progress.first_s is None else min(progress.first_s, progress.window_s)
         try:
-            event = await progress.clock.within(anext(events), progress.window_s - silent)
+            event = await progress.clock.within(anext(events), window_s - silent)
         except StopAsyncIteration:
             return
         except NoProgress:
-            raise httpx.ReadTimeout(f"no progress from the provider's stream in {progress.window_s:.0f}s") from None
+            raise httpx.ReadTimeout(f"no progress from the provider's stream in {window_s:.0f}s") from None
         now_state = (streamed.usage, streamed.finish_reason)
         if _is_progress(event) or now_state != state:
-            silent, state = 0.0, now_state
+            silent, state, progress.first_s = 0.0, now_state, None
         else:
             silent += progress.clock.now() - started
         yield event

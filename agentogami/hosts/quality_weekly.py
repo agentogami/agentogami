@@ -131,13 +131,15 @@ async def trigger_facts(evaluation, improvement, actor, workspace_id, *, improve
     """The stored facts `triggers.decide` reads. Nothing comes from a model."""
     await evaluation._human(actor, workspace_id)
     scope = improvement._scope(actor, workspace_id)
-    build = await asyncio.to_thread(evaluation._build_ref, actor, workspace_id)
+    build = await asyncio.to_thread(evaluation._build_refs, actor, workspace_id)
+    from agentogami.hosts.build_approval import returned_builds
+    builds = await asyncio.to_thread(returned_builds, evaluation.products, actor, workspace_id)
     async with improvement.units(scope_of(actor)) as uow:
-        pin = await current_set_pin(uow.session, scope)
+        pin = await current_set_pin(uow.session, scope, builds)
         baseline = baseline_evaluation_id
-        if baseline is None and build is not None:
-            baseline = await latest_evaluation(uow.session, scope, build)
-        tested = None if build is None else await tested_set(uow.session, scope, build)
+        if baseline is None and build:
+            baseline = await latest_evaluation(uow.session, scope, *build)
+        tested = await tested_set(uow.session, scope, *build) if build else None
     baseline_set, graded = None, True
     if baseline is not None:
         card = await evaluation.report_card(actor, workspace_id, baseline)
@@ -146,6 +148,6 @@ async def trigger_facts(evaluation, improvement, actor, workspace_id, *, improve
     running = False
     if improvement_task_id is not None and baseline is not None:
         running = (await improvement.step(actor, workspace_id, improvement_task_id, baseline)).kind != 'stop'
-    return TriggerFacts(has_committed_build=build is not None, current_set_sha256=None if pin is None else pin.sha256,
+    return TriggerFacts(has_committed_build=bool(build), current_set_sha256=None if pin is None else pin.sha256,
                         baseline_set_sha256=baseline_set, tested_set_sha256=tested, baseline_graded=graded, improvement_running=running,
                         weekly_schedule_approved=weekly_schedule_approved)

@@ -30,13 +30,17 @@ export function nextOf(workspace: string, reads: NextReads): Json {
   const pending = sources.find(item => item.kind === 'connection' && item.state === 'pending' && item.saved !== true);
   const view = built ? object(reads.live) : null;
   const live = view && view.configured === true ? (() => {
-    const own = number(object(view.version)?.version);
+    const shown = (value: unknown) => { const n = object(value)?.number; return typeof n === 'number' ? n : number(object(value)?.version); };
+    const own = shown(view.version);
+    const again = view.status !== 'live' && view.again === true;
+    const earlier = again || (view.status !== 'live' && object(view.still_serving) !== null && view.still_serving !== undefined);
     return { status: view.local === true && view.status === 'live' ? 'not_live' : view.status, current: view.current === true,
       version: own ?? (view.status === 'live' && view.current === true ? version : null), can_start: view.can_start === true,
-      still_serving: view.status !== 'live' ? number(object(view.still_serving)?.version) : null,
+      still_serving: earlier ? shown(again ? view.version : view.still_serving) : null, earlier_answers: earlier,
+      again: again ? (view.refresh ? 'refresh' : 'start') : null,
       // as the host's live_of says where to talk to a live agent
       ...(() => {
-        const serving = view.status === 'live' && view.local !== true;
+        const serving = earlier || (view.status === 'live' && view.local !== true);
         const talk = !serving ? null : view.team_chat === 'ready' ? 'team'
           : view.public_link === 'on' && typeof view.chat_url === 'string' ? 'public' : view.public_link === 'off' ? 'public-off' : null;
         return { talk, chat_url: talk === 'public' ? view.chat_url : null };

@@ -199,10 +199,10 @@ class ImprovementHost:
         baseline = None
         if facts.has_committed_build:
             from agentogami.hosts.quality_improvement import latest_evaluation
-            build = await self.evaluation.committed_build(actor, workspace_id)
+            build = await asyncio.to_thread(self.evaluation._build_refs, actor, workspace_id)
             scope = self.improvement._scope(actor, workspace_id)
             async with self.kernel.host.units(scope_of(actor)) as uow:
-                baseline = await latest_evaluation(uow.session, scope, build)
+                baseline = await latest_evaluation(uow.session, scope, *build)
         return ImprovementState(improve=decide('improve', facts), new_set_version=decide('new_set_version', facts),
             weekly=decide('weekly', facts), weekly_scheduled=facts.weekly_schedule_approved,
             baseline_evaluation_id=baseline, candidates=candidates, running=running)

@@ -177,7 +177,7 @@ test('T05.26 a test needing a connection test offers Test connection; no action 
   await expect(stages.getByText('11 of 11 test questions passed.')).toBeVisible();
   await expect(stages.getByRole('listitem').nth(3)).toHaveAttribute('data-state', 'verified');
   await expect(stages.getByRole('listitem').nth(4)).toHaveAttribute('data-state', 'unavailable');
-  await expect(map.getByText('Ready to build: 6 of 6', { exact: true })).toBeVisible();
+  await expect(map.getByText('Ready to build', { exact: false })).toHaveCount(0);   // it is built
   await expect(map.getByText('Your agent is live', { exact: false })).toHaveCount(0);   // Live needs a delivery receipt
 });
 

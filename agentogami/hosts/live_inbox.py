@@ -148,7 +148,7 @@ def live_inbox_router(kernel, products, authenticator, service, *, golive=None, 
 
     async def live(workspace_id: str) -> bool:
         state = await asyncio.to_thread(golive.state_of, workspace_id)
-        return state is not None and state.kind == "serve" and state.status == "live"
+        return state is not None and state.answers
 
     async def ask(principal: Principal, workspace_id: str, op: str, **fields):
         request = ReadRequest(request_id=read_request_id(), client_id=principal.client_id, workspace_id=workspace_id, op=op,

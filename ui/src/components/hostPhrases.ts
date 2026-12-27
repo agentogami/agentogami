@@ -21,6 +21,8 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['A model this version was built with is no longer set up here, so it cannot be restored. Ask the Brain to build it again.', 'host.versions.model'],
   ['A tool of this version can no longer run here, so it cannot be restored. Ask the Brain to build it again.', 'host.versions.tool'],
   ['Nobody is set to confirm an action of this version, so it cannot be restored. Ask the Brain to build it again.', 'host.versions.reviewer'],
+  // a version returned to whose own build this owner approved on no card (agentogami/hosts/build_approval.py)
+  ['This version was not built from a build card you approved, so it cannot be tested. Ask the Brain to build it again.', 'host.versions.noCard'],
   ['Your purpose is drafted.', 'host.purpose.drafted'],
   ['Your purpose is confirmed.', 'host.purpose.confirmed'],
   ['Confirmation must match the current saved needs. You confirm your purpose once, together with the build, on the build card.', 'host.purpose.explainPending'],
@@ -62,6 +64,7 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['The latest test report is for a different version.', 'host.step.test.other'],
   ['Not live yet.', 'host.step.live.none'],
   ['Go live requested — this server does not start agents yet.', 'host.step.live.requested'],   // 
+  ['Your agent is stopped. This version is not live yet.', 'host.step.live.stoppedNew'],
   ['An earlier version is live; this version is not live yet.', 'host.step.live.earlier'],   //  review F2
   ['Delivered — tested locally (not yet deployed).', 'host.live.local'],
   ['Your agent is live.', 'host.live.live'],
@@ -113,6 +116,14 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['Go live requested; the agent is not serving yet', 'host.reason.goLiveRequested'],
   ['Go live requested; this server does not start agents yet', 'host.reason.goLiveRequestedOff'],
   ['You stopped the agent; it is built and can be started again', 'host.reason.stopped'],
+  // Why a version did not go live (agentogami/hosts/start_refusal.py and golive_deployer.py)
+  ["This version did not start.", 'host.golive.notStarted'],
+  ["The chat page did not start with this version.", 'host.golive.page'],
+  ["The agent could not be stopped.", 'host.golive.notStopped'],
+  ["The documents could not be read into the agent's knowledge.", 'host.golive.docs'],
+  ["Your documents could not be loaded right now. Try again later.", 'host.golive.docsLater'],
+  ["Loading your documents would go over this agent's spending limit. Ask the Brain to raise the limit, then try again.", 'host.golive.docsLimit'],
+  ["the server could not finish going live; try again", 'host.golive.server'],
   // The host's and the page's own fixed error sentences that reach a person as written (an upload refused, a read that did not
   // arrive, the browser's own "Failed to fetch"). Only error displays call `phrase` on them; nothing a client wrote is in this table.
   ['Failed to fetch', 'host.error.network'],

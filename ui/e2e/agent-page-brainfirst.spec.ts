@@ -162,6 +162,36 @@ test('while the designer works on the built version by itself, the badge reads "
   await page.screenshot({ path: '../build/d781-evidence/built-improving.png', fullPage: true });
 });
 
+// The menu said "This version is not ready to go live yet" while the panel beside it said "You can go live with this one now"
+for (const [lang, said] of [
+  ['en', { no: 'This version is not ready to go live yet.', why: 'The design changed after it was built', now: 'You can go live with this one now',
+    changed: 'The design changed after this version was built, and the change is not built yet. Ask the Brain to build the change, and then you can go live.',
+    improving: 'An improved version is being prepared. You can go live when it is ready.' }],
+  ['fa', { no: 'این نسخه هنوز آمادهٔ فعال شدن نیست.', why: 'طرح پس از ساخته شدن دستیار تغییر کرد', now: 'می‌توانید همین نسخه را اکنون فعال کنید',
+    changed: 'طراحی پس از ساخت این نسخه تغییر کرد و آن تغییر هنوز ساخته نشده است. از مغز بخواهید تغییر را بسازد؛ سپس می‌توانید دستیار را فعال کنید.',
+    improving: 'نسخهٔ بهتری در حال آماده شدن است. وقتی آماده شد می‌توانید آن را فعال کنید.' }]] as const) {
+  test(`a change waits for its build: the Go live menu and the panel say the same (${lang})`, async ({ page }, info) => {
+    await page.addInitScript(language => localStorage.setItem('agentogami_studio_language', language), lang);
+    const waiting = approvedAndOpen({ current_phase: 'build', phases: [phase('understand', 'Understand', 'passed'), phase('learn', 'Learn', 'passed'), phase('design', 'Design', 'passed'),
+      phase('build', 'Build', 'out_of_date', ['The design changed after it was built']), phase('self_test', 'Self-test', 'out_of_date'),
+      phase('review', 'Review', 'out_of_date'), phase('deliver', 'Go live', 'blocked')], can_approve: false,
+      deliver: { clicked: false, event_id: null, available: false, reasons: ['The design changed after it was built'] } });
+    await host(page, { review: waiting, live: live(), current: { resolved: null, version: 1 }, run: { run_id: 'run-1', status: 'completed', output: null } });
+    await page.goto(`/workspaces/${wid}/agent/design`);
+    await expect(page.getByText(said.changed)).toBeVisible();
+    await page.locator('.golive-trigger').click();
+    await expect(page.getByText(said.no).first()).toBeVisible();
+    await expect(page.getByText(said.why, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(said.now, { exact: false })).toHaveCount(0);
+    await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/go-live-waits-for-its-build-${lang}.png` : info.outputPath('go-live-waits.png'), animations: 'disabled' });
+    // while the Brain makes it, the panel says to wait for it
+    await host(page, { review: { ...waiting, improving: true }, live: live(), current: { resolved: null, version: 1 } });
+    await page.reload();
+    await expect(page.getByText(said.improving)).toBeVisible();
+    await expect(page.getByText(said.now, { exact: false })).toHaveCount(0);
+  });
+}
+
 // Final pass follow-up: "being tested" was said of a built agent with no test for 25 minutes, the designer having stopped to ask a question
 // or waiting for an approval. It is said only while the designer is working (it is writing the tests); otherwise it says what is true.
 for (const [who, run, tested] of [

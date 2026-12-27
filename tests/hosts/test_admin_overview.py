@@ -405,12 +405,13 @@ def beat(spool: Path, **fields) -> None:
     (state / DEPLOYER_FILE).write_text(json.dumps({"schema": 1, "updated_at": datetime.now(timezone.utc).isoformat(), **fields}))
 
 
-def serve_state(spool: Path, number: int, status: str, kind: str = "serve") -> None:
+def serve_state(spool: Path, number: int, status: str, kind: str = "serve", serving: bool = False) -> None:
     wid = f"ws_{number:012x}"
     now = datetime.now(timezone.utc).isoformat()
     (spool / STATE / f"{wid}.json").write_text(json.dumps({
         "schema": 1, "workspace_id": wid, "request_id": f"gl-{number:032x}", "kind": kind, "status": status,
-        "spec_ref": {"client_id": CLIENT, "name": "agent", "version": "1", "spec_hash": "h" * 8}, "updated_at": now}))
+        "spec_ref": {"client_id": CLIENT, "name": "agent", "version": "1", "spec_hash": "h" * 8}, "updated_at": now,
+        **({"serving": {"client_id": CLIENT, "name": "agent", "version": "0", "spec_hash": "g" * 8}} if serving else {})}))
 
 
 def test_no_spool_means_no_deployer_and_no_live_count(tmp_path) -> None:
@@ -421,11 +422,12 @@ def test_a_live_deployer_reports_its_live_agents_and_the_smaller_room(tmp_path) 
     beat(tmp_path, capacity={"ports": 40, "blocks": 2048})
     for number, status in ((1, "live"), (2, "live"), (3, "failed"), (4, "starting"), (5, "stopped")):
         serve_state(tmp_path, number, status)
+    serve_state(tmp_path, 6, "failed", serving=True)      # a newer version did not go live; the one before it answers
     (tmp_path / STATE / "ws_00000000ffff.route.json").write_text("{}")      # not a state
     (tmp_path / STATE / "notes.json").write_text("{}")
     (tmp_path / STATE / "ws_000000000009.json").write_text("not json")      # an unreadable one is not live
     view = spool_view(tmp_path)
-    assert view["deployer"] == "up" and view["live_agents"] == 2
+    assert view["deployer"] == "up" and view["live_agents"] == 3
     assert view["capacity"] == {"ports": 40, "blocks": 2048, "slots": 40}
 
 

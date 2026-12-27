@@ -207,13 +207,18 @@ def test_a_refused_start_keeps_the_served_agents_reason_and_never_a_value(tmp_pa
     assert logs and logs[0][-1] != 'app' and '--tail' in logs[0], 'the agent\'s own app service, its last lines only'
 
 
-def test_a_start_that_printed_no_refusal_keeps_dockers_line(tmp_path):
+def test_a_start_that_printed_no_refusal_says_so_plainly_and_the_log_keeps_dockers_line(tmp_path):
+    """The client read a container's name and an exit code. Both are the operator's, in the deployer's log."""
     from test_golive_deployer import Docker, deployer_of, enqueue, state
     deployer = deployer_of(tmp_path, docker=Docker(fail={'up': 1}))
-    enqueue(deployer)
+    lines = []
+    deployer.log = lines.append
+    rid = enqueue(deployer)
     deployer.tick()
-    assert state(deployer).reason.startswith('the agent did not start: up failed'), state(deployer).reason
-    assert 'leaked-value' not in state(deployer).reason
+    assert state(deployer).reason == 'This version did not start.'
+    [line] = [line for line in lines if 'failed at' in line]
+    assert "failed at 'starting the agent'" in line and f'(request {rid})' in line and 'up failed' in line
+    assert line.endswith('; nothing answers') and 'leaked-value' not in line
 
 
 def test_the_brain_and_the_attempts_log_get_the_code_and_the_path(tmp_path):

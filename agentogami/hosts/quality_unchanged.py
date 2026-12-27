@@ -144,14 +144,14 @@ async def final_report_of(session, scope, *, spec_ref, set_sha256, fixture_versi
                         fixture_sha256=fixture_sha256, depth=depth)
 
 
-async def final_report_now(session, scope, *, spec_ref):
+async def final_report_now(session, scope, *, spec_ref, builds=()):
     """`final_report_of` for the build `spec_ref` with the workspace's CURRENT set and test world: the pins an `eval_run` of the
     committed build names (its admission refuses any other, P10). None when either pin cannot be named exactly. The brain's
     read (`brain_home._new_self_test`, `read_agent_quality`) projects the admission's refusal through this, so the two cannot
     drift."""
     from agentogami.hosts.build_task import current_fixture_pin, current_set_pin
-    pinned = await current_set_pin(session, scope)
-    world = await current_fixture_pin(session, scope)
+    pinned = await current_set_pin(session, scope, builds)
+    world = await current_fixture_pin(session, scope, builds)
     if pinned is None or world is None:
         return None
     return await final_report_of(session, scope, spec_ref=spec_ref, set_sha256=pinned.sha256,

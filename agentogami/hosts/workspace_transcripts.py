@@ -237,22 +237,24 @@ def _version_number(spec, status):
     return int(found.group(1)) if found else None
 
 
-def _record_line(event_id, record, at, *, version=None, count=None, of=None, graded=None, untested=None):
+def _record_line(event_id, record, at, *, version=None, count=None, of=None, graded=None, untested=None, live=False, serving=None):
     """One line; `at` is a datetime or the ledger's own UTC stamp (`YYYY-MM-DDTHH:MM:SSZ`), sent as ISO 8601 in UTC. `of` and
     `graded` (a self-test's line only) are its questions and how many of them got a verdict: `count` passed of those, and
-    `untested` could not run in the test."""
+    `untested` could not run in the test. `live` (a return's line only): that return put the version live.
+    `serving` (a line of something that did not go through): the number of the version that answered then."""
     from datetime import datetime, timezone
     if isinstance(at, str):
         at = datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ")
     when = (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat()
     return {"kind": "record", "id": f"record:{event_id}", "record": record, "at": when, "version": version, "count": count,
-            **({"of": of, "graded": graded, "untested": untested} if of is not None else {})}
+            **({"of": of, "graded": graded, "untested": untested} if of is not None else {}), **({"live": True} if live else {}),
+            **({"serving": serving} if serving is not None else {})}
 
 
 def serving_decisions(store, workspace_id, principal):
     """Each of the person's verified decisions on serving, oldest first: {event_id, record, at (the ledger's stamp), version, ref, request_id}.
     `record` is a Go live, or a switch (Go live on a version older than one that was served: the platform's receipt says so, never
-    the earlier click alone), Stop, Start again or going back to a version; `version` its number (`_version_number`). Verified
+    the earlier click alone), Stop, Start again, Refresh or going back to a version; `version` its number (`_version_number`). Verified
     exactly as `spec_approval_state` reads a decision: the ledger event, its finished result kept by the one producer
     (`record_spec_decision`) with the same event, decision and subject, and the owner bound in it. Anything else (an event written
     past the producer, an unfinished one, another owner's) is left out. Blocking."""
@@ -290,6 +292,8 @@ def serving_decisions(store, workspace_id, principal):
                                if want == decision and request_id.startswith(prefix)), None)
                 if record is None:
                     continue
+                if record == "start" and (kept.get("golive") or {}).get("refresh") is True:
+                    record = "refresh"      # the Refresh click is a Start of the version that is live; the person pressed Refresh
             found.append({"event_id": event["event_id"], "record": record, "at": event["at"], "version": version,
                           "ref": spec.get("spec_ref"), "request_id": request_id})
     return found
@@ -314,13 +318,50 @@ def return_records(store, workspace_id, principal):
     return lines
 
 
-def ledger_records(store, workspace_id, principal):
+# What a click that did not go through is called; any other one is a version that could not be put live
+_FAILED_LINES = {"stop": "stop_failed", "refresh": "refresh_failed", "start": "start_failed"}
+
+
+def failure_records(store, workspace_id, decisions, golive):
+    """A record line for each of the person's decisions on serving that the platform could not carry out (`GoLive.failure_at`): when,
+    the version it was about, and in `serving` the number of the version that answered then, when one did. Blocking."""
+    from datetime import datetime
+    from agentogami.hosts.golive_spool import request_id_for
+    if golive is None or not golive.configured:
+        return []
+    state, status, lines = golive.state_of(workspace_id), None, []
+    for item in decisions:
+        failed = golive.failure_at(request_id_for(workspace_id, item["event_id"]), state)
+        try:
+            at = datetime.fromisoformat(failed[1]) if failed is not None else None
+        except (TypeError, ValueError):
+            at = None
+        if at is None:
+            continue
+        status = status or store.status(workspace_id)
+        serving = _version_number({"spec_ref": failed[2]}, status) if failed[2] else None
+        record = _FAILED_LINES.get(item["record"], "live_failed")
+        if record == "start_failed" and (serving is None or serving != item["version"]):
+            record = "live_failed"      # it was not live, so nothing was started again under people's messages
+        lines.append(_record_line(item["event_id"] + ":failed", record, at, version=item["version"], serving=serving))
+    return lines
+
+
+def ledger_records(store, workspace_id, principal, golive=None):
     """A record line for each of the person's verified decisions on serving (`serving_decisions`) and each return to an earlier version
-    (`return_records`: one line, also when the server puts that version live by itself). Blocking."""
-    returned = return_records(store, workspace_id, principal)
-    return [*(_record_line(item["event_id"], item["record"], item["at"], version=item["version"])
-              for item in serving_decisions(store, workspace_id, principal)
-              if item["request_id"].removeprefix("golive-restore:") not in returned), *returned.values()]
+    (`return_records`: one line, also when the server puts that version live by itself; it says so once the server's own receipt
+    shows that it did), and one for each that did not go through (`failure_records`). Blocking."""
+    from agentogami.contracts import SpecRef
+    from agentogami.hosts.delivery_receipt import went_live
+    decisions = serving_decisions(store, workspace_id, principal)
+    returned, lines = return_records(store, workspace_id, principal), []
+    for item in decisions:
+        by = returned.get(item["request_id"].removeprefix("golive-restore:"))
+        if by is None:
+            lines.append(_record_line(item["event_id"], item["record"], item["at"], version=item["version"]))
+        elif went_live(store, workspace_id, principal, SpecRef.model_validate(item["ref"])):
+            by["live"] = True
+    return [*lines, *returned.values(), *failure_records(store, workspace_id, decisions, golive)]
 
 
 def reading_records(rows):
@@ -385,13 +426,13 @@ async def _promised_starts(kernel, principal, workspace_id):
             if row.op_id == promised_op_id(row.run_id)]
 
 
-async def _record_lines(kernel, products, principal, workspace_id):
+async def _record_lines(kernel, products, principal, workspace_id, golive=None):
     """Every record line of this workspace for its owner. A part that cannot be read leaves its lines out: the conversation is
     never lost for a record line."""
     import logging
     lines = []
     try:
-        lines += await asyncio.to_thread(ledger_records, products.owned(principal, workspace_id), workspace_id, principal)
+        lines += await asyncio.to_thread(ledger_records, products.owned(principal, workspace_id), workspace_id, principal, golive)
     except Exception:   # noqa: BLE001 - a projection: the thread shows without its lines
         logging.getLogger(__name__).warning("transcript: ledger record lines unavailable", exc_info=True)
     if getattr(kernel, "knowledge", None) is not None:
@@ -663,8 +704,11 @@ def _shown_amount(value):
 def workspace_transcripts_router(kernel, products, authenticator):
     from agentogami.hosts.api import bearer
 
+    from agentogami.hosts.golive import golive_for
+
     actor = Annotated[Principal, Depends(bearer(authenticator))]
     router = APIRouter(prefix="/api")
+    golive = golive_for(kernel, products, authenticator)
 
     @router.get("/workspaces/{workspace_id}/brain/runs/{run_id}", response_model=WorkspaceRunResult,
                 response_model_exclude_unset=True)
@@ -684,7 +728,7 @@ def workspace_transcripts_router(kernel, products, authenticator):
         questions = await _terminal_questions(kernel, principal, rows)
         builds = await _build_cards(kernel, principal, workspace_id, rows)
         woken = await _woken_runs(kernel, principal, rows)
-        records = await _record_lines(kernel, products, principal, workspace_id) if session_id is not None else []
+        records = await _record_lines(kernel, products, principal, workspace_id, golive) if session_id is not None else []
         messages = _wire_transcript(rows, requests, questions, builds, woken, records)
         await _mark_withdrawn(kernel, products, principal, workspace_id, messages)
         return BrainTranscript(session_id=session_id, latest_run_id=latest_run_id, messages=messages)

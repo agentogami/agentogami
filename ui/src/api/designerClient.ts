@@ -42,9 +42,12 @@ export type DesignerMessage = { id: string; who: 'you' | 'designer'; text: strin
  * version or the page count; for a finished self-test, the questions that passed (`count`), all its questions (`of`) and those
  * that got a verdict (`graded`; null from an older host), all null when none was graded; `untested` could not run in the test. `self_test_started`: the platform started the
  * self-test of an approved build by itself. */
-export type RecordKind = 'go_live' | 'switch' | 'stop' | 'start' | 'restore' | 'pages_read' | 'document_read' | 'self_test' | 'self_test_started';
-export type RecordLine = { kind: RecordKind; version: number | null; count: number | null; of: number | null; graded: number | null; untested: number; at: string };
-const RECORD_KINDS: ReadonlyArray<unknown> = ['go_live', 'switch', 'stop', 'start', 'restore', 'pages_read', 'document_read', 'self_test', 'self_test_started'];
+export type RecordKind = 'go_live' | 'switch' | 'stop' | 'start' | 'refresh' | 'live_failed' | 'refresh_failed' | 'start_failed' | 'stop_failed' | 'restore' | 'pages_read' | 'document_read' | 'self_test' | 'self_test_started';
+/** `serving`: beside something that did not go through, the number of the version that answered then; null when none is known to. */
+export type RecordLine = { kind: RecordKind; version: number | null; serving?: number | null; count: number | null; of: number | null; graded: number | null; untested: number; at: string;
+  /** a return's line only: that return put the version live (the server's receipt says so) */
+  live?: boolean };
+const RECORD_KINDS: ReadonlyArray<unknown> = ['go_live', 'switch', 'stop', 'start', 'refresh', 'live_failed', 'refresh_failed', 'start_failed', 'stop_failed', 'restore', 'pages_read', 'document_read', 'self_test', 'self_test_started'];
 const whole = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : null;
 /** The record of a `record` part, or null for a part that is not a well-formed line (it is then not shown at all). A reading needs its
  * page count; a line about a version may lack the number. */
@@ -57,9 +60,10 @@ export function recordLine(value: unknown): RecordLine | null {
   const of = kind === 'self_test' ? whole(item.of) : null;
   const counted = kind !== 'self_test' || (count !== null && of !== null && count <= of);
   const graded = whole(item.graded), untested = whole(item.untested) ?? 0;
-  return { kind, version: whole(item.version), count: counted ? count : null, of: counted ? of : null, at: item.at,
+  return { kind, version: whole(item.version), serving: whole(item.serving), count: counted ? count : null, of: counted ? of : null, at: item.at,
     graded: counted && count !== null && of !== null && graded !== null && graded >= count && graded <= of ? graded : null,
-    untested: of !== null && graded !== null && untested <= of - graded ? untested : 0 };
+    untested: of !== null && graded !== null && untested <= of - graded ? untested : 0,
+    ...(kind === 'restore' && item.live === true ? { live: true } : {}) };
 }
 export type DesignerEvent = 'autopilot_wake' | 'self_test_report' | 'improve_after_build' | 'improve_on_feedback' | 'untested_build';
 const DESIGNER_EVENTS: ReadonlyArray<unknown> = ['autopilot_wake', 'self_test_report', 'improve_after_build', 'improve_on_feedback', 'untested_build'];
@@ -118,6 +122,10 @@ export function reportedTest(messages: readonly DesignerMessage[]): string {
   return after.some(turn => (turn.event === 'self_test_report' || turn.event === 'autopilot_wake')
     && after.some(said => said.who === 'designer' && said.text !== '' && runOf(said.id) === runOf(turn.id)))
     ? messages[at].id.slice('record:eval:'.length) : '';
+}
+/** When the person last returned to another version (the host's own line), or null: a self-test that had finished by then is no news. */
+export function returnedAt(messages: readonly DesignerMessage[]): string | null {
+  return messages.reduce<string | null>((last, message) => message.record?.kind === 'restore' ? message.record.at : last, null);
 }
 /** BF.6: the one projection of a `BrainTranscript` (the design transcript and the person's Home transcript share its parts). */
 export function projectHistory(data: BrainTranscript & { readonly earlier?: string | null; readonly latest_at?: string | null }, fallbackSessionId: string): DesignerHistory {

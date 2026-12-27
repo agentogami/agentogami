@@ -385,7 +385,7 @@ def spool_view(root: Path | None) -> dict[str, Any]:
                     served = read_reply(ServeState, found) if found else None
                 except ValidationError:
                     continue
-                live += 1 if served is not None and served.kind == "serve" and served.status == "live" else 0
+                live += 1 if served is not None and served.answers else 0
     except OSError:
         pass
     return {"deployer": "up" if deployer_alive(state) else "down", "live_agents": live, "capacity": capacity}

@@ -61,7 +61,7 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
   const both = passed !== null && of !== null && of > 0 && passed <= of;
   // that read is older than the click, so a stopped or failed agent in it is the version before: the new one is starting
   const live = clickedNow && (!next?.live || ENDED.has(next.live.status)) ? { ...next?.live, status: 'starting', can_start: false } : next?.live ?? null;
-  const serving = live?.status === 'live';
+  const serving = live?.status === 'live' || live?.earlier_answers === true;
   return {
     signedIn: page.signedIn,
     outOfCredits: page.outOfCredits,
@@ -86,7 +86,7 @@ export function factsOf(next: AgentNext | undefined, page: { signedIn: boolean; 
         due: test?.due === true, ungraded: test?.ungraded ?? null, stop: test?.stop_reason ?? null },
       improving: Boolean(built.improving), changed: Boolean(built.changed) } : null,
     live: live ? { status: live.status, current: Boolean(live.current), version: live.version ?? null, canStart: Boolean(live.can_start),
-      stillServing: live.still_serving ?? null } : null,
+      stillServing: live.still_serving ?? null, earlier: live.earlier_answers === true, again: live.again ?? null } : null,
     liveOff: Boolean(next?.live_off),
     // no designer run at all and nothing built: the read is in, and no turn has happened yet
     noTurn: next !== undefined && run === null && built === null,
@@ -197,7 +197,7 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
     if (seen.runId === turnRun.run_id && seen.live && turnOver) void readAgain(client, ['designer-review', revision, workspaceId]);
     ended.current = { runId: turnRun.run_id, live: !turnOver };
   }, [follow, turnRun?.run_id, turnOver, client, revision, workspaceId]);
-  const serving = next.data?.live?.status === 'live';
+  const serving = next.data?.live?.status === 'live' || next.data?.live?.earlier_answers === true;
   // Whether this account can pay for a new run, from the host's own gate (GET /api/account/payment); a 402 seen in this page reads it
   // again at once
   const payment = usePaymentState();
@@ -244,7 +244,7 @@ export function useStripFacts(workspaceId: string, { follow = false }: { follow?
   // ("stopping" stays until the cards leave it too: this read's "stopped" has the live view read again at once, hooks/useReview)
   const cardsStopping = live.data?.status === 'stopping' && next.data?.live?.status === 'stopped' && !live.isError;
   const over = live.data && ((stop !== undefined && live.dataUpdatedAt < stop) || live.dataUpdatedAt > next.dataUpdatedAt || cardsStopping) && (live.data.status === 'stopping' || live.data.status === 'stopped') ? live.data : null;
-  return factsOf(over && read?.live ? { ...read, live: { ...read.live, status: over.status, can_start: over.can_start, still_serving: null } } : read, {
+  return factsOf(over && read?.live ? { ...read, live: { ...read.live, status: over.status, can_start: over.can_start, still_serving: null, earlier_answers: false, again: null } } : read, {
     // Only a real refusal says "sign in" (the host refusing the read): a first visit with no token whose reads the host still serves is
     // not signed out for the strip (release gate 2026-10-29: the host is the authority).
     signedIn: !isAuthFailure(next.error),

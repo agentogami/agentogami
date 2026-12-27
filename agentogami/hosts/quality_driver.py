@@ -954,7 +954,7 @@ class QualityEvaluationDriver:
             task = (await uow.session.execute(select(tasks).where(*in_scope(tasks, uow.scope),
                 tasks.c.task_id == self.request.task))).mappings().first()
             superseded = self.close_reason == 'superseded' and await evaluation_superseded(uow.session, self.products,
-                owner.principal, self.scope, self.job.claim.approval_id, client_root=self.source.client.root)
+                owner.principal, self.scope, self.job.claim.approval_id, client_root=self.source.client.root, target=self.request.agent_version)
         if task is None or not (superseded if self.close_reason == 'superseded'
                                 else evaluation_closed(task, self.source.clock())):
             raise GuardViolation('evaluation is not closed')

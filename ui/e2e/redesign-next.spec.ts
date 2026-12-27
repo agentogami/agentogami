@@ -165,6 +165,24 @@ for (const [lang, words] of [['en', 'The self-test has started. It is part of th
   });
 }
 
+for (const [language, said] of [['en', ['You pressed Refresh now for version 4', 'The refresh did not work; version 4 keeps answering',
+  'Version 5 could not be put live; version 4 keeps answering', 'Version 5 could not be put live', 'Starting version 4 again did not work; it keeps answering',
+  'Your agent could not be stopped']],
+  ['fa', ['دکمهٔ «همین حالا تازه‌سازی شود» را برای نسخهٔ ۴ زدید', 'تازه‌سازی انجام نشد؛ نسخهٔ ۴ همچنان پاسخ می‌دهد',
+    'نسخهٔ ۵ فعال نشد؛ نسخهٔ ۴ همچنان پاسخ می‌دهد', 'نسخهٔ ۵ فعال نشد', 'راه‌اندازی دوبارهٔ نسخهٔ ۴ انجام نشد؛ همچنان پاسخ می‌دهد', 'دستیار شما متوقف نشد']]] as const) {
+  test(`a click that did not go through has its own line, with the version that keeps answering (${language})`, async ({ page }) => {
+    if (language === 'fa') await page.addInitScript(() => { localStorage.setItem('agentogami_studio_language', 'fa'); });
+    const state = await journeyHost(page, 'live');
+    const transcript = state.transcript as { messages: unknown[] };
+    state.transcript = { ...transcript, messages: [...transcript.messages, line('record:ev_1', 'refresh', { version: 4 }),
+      line('record:ev_1:failed', 'refresh_failed', { version: 4, serving: 4 }), line('record:ev_2:failed', 'live_failed', { version: 5, serving: 4 }),
+      line('record:ev_3:failed', 'live_failed', { version: 5 }), line('record:ev_4:failed', 'start_failed', { version: 4, serving: 4 }),
+      line('record:ev_5:failed', 'stop_failed', { version: 4, serving: 4 })] };
+    await page.goto(design);
+    await expect(page.locator('.studio-record > span')).toHaveText([...said]);
+  });
+}
+
 // A walk through Studio with a real model: "You put version 1 live" and "You started version 1 again" stood in the conversation at once,
 // about half a minute before the agent was live. Each line is made at the person's click, so it says the click, and stays true after it.
 // A return is recorded once it is done, so its line says that.

@@ -333,7 +333,7 @@ export function Inbox() {
         <ul>
           {viewButton('needs', t('inbox.view.needs'), needs.length)}
           {viewButton('weekly', t('inbox.weekly'), weekly.length)}
-          {liveData?.staff !== false && viewButton('live', t('inbox.live.view'), live.length)}
+          {liveData?.staff !== false && viewButton('live', t('inbox.live.view'), (liveData?.agents?.length ?? 0) + leftOut)}
         </ul>
       </nav>
       <div className="inbox-cols">

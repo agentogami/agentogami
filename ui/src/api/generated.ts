@@ -175,6 +175,8 @@ export type NextLive = {
   readonly version?: number | null
   readonly can_start?: boolean
   readonly still_serving?: number | null
+  readonly earlier_answers?: boolean
+  readonly again?: "refresh" | "start" | null
   readonly talk?: "team" | "public" | "public-off" | null
   readonly chat_url?: string | null
 }

@@ -92,11 +92,16 @@ def quality_evaluation_router(kernel, products, authenticator):
             return None
 
     async def _counts(principal, workspace_id):
+        from agentogami.hosts.build_approval import returned_builds
+        from agentogami.hosts.build_retire import quality_scope
+        from agentogami.hosts.build_task import current_set_pin
         from agentogami.hosts.self_test_estimate import latest_set_counts
         from agentogami.kernel.policy import scope_of
+        builds = await asyncio.to_thread(returned_builds, products, principal, workspace_id)
         async with kernel.host.units(scope_of(principal)) as uow:
+            own = await current_set_pin(uow.session, quality_scope(principal, workspace_id), builds) if builds else None
             return await latest_set_counts(uow.session, principal.client_id, principal.tenant_id, workspace_id,
-                                           with_repeated=True)
+                                           with_repeated=True, set_version=None if own is None else own.version_id)
 
     async def _card(principal, workspace_id):
         from agentogami.kernel.policy import scope_of

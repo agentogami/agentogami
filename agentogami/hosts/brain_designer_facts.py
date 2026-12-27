@@ -10,6 +10,7 @@ that `hosts/api.create_app` includes beside the purpose and blueprint routers.
 """
 import asyncio
 import logging
+from dataclasses import replace
 from types import SimpleNamespace
 
 from agentogami.capabilities.knowledge.store import KnowledgeStore
@@ -22,7 +23,7 @@ from brain.ext.workspace import WorkspaceError
 from agentogami.hosts.agent_copy_origins import knowledge_origins
 from agentogami.hosts.brain_designer import DesignerFlow, EvidenceRow, LearnFacts, PhaseInputs, designer_router
 from agentogami.hosts.buildspec_validation import read_buildspec_validation
-from agentogami.hosts.committed_build import read_committed_build
+from agentogami.hosts.committed_build import card_purpose, read_committed_build
 from agentogami.hosts.product import principal_binding
 from agentogami.hosts.purpose_confirmation import PurposeConfirmation
 from agentogami.hosts.quality_evaluation import QualityEvaluation
@@ -135,7 +136,13 @@ class KernelLearnFacts:
         # The client's approval of the build card confirms the purpose line it showed; it confirms
         # the CURRENT purpose only while that line is unchanged (a real change of S1 asks again, on the next build card).
         built_purpose = records.pop('build_purpose_ref', None)
-        confirmed = purpose.confirmed or (built_purpose is not None and built_purpose == purpose.subject_ref)
+        on_the_card = built_purpose is not None and built_purpose == purpose.subject_ref
+        confirmed = purpose.confirmed or on_the_card
+        if on_the_card and records['design'] is not None:
+            # The card showed the approved design with this very purpose, so the design is made for it, and so is what is edited in it
+            # since (Go live stays closed for that until it is built). The draft itself remembers only the purpose at its last
+            # `set_purpose`: an edit left it with an earlier one for good, and no build could go live.
+            records['design'] = replace(records['design'], purpose_at=purpose.subject_ref)
         return PhaseInputs(purpose_ref=purpose.subject_ref, purpose_confirmed=confirmed,
             named=await self._named(actor, wid), **records)
 
@@ -172,10 +179,10 @@ class KernelLearnFacts:
                 # 'sha256:' + the typed draft's spec hash. Review MEDIUM-3: the build's purpose line counts as the
                 # client's confirmation only when the client approved that exact spec (the owner's own build card or the
                 # exact-spec card): never a session-grant build or another person's decision.
-                from agentogami.hosts.spec_approval import spec_approval_state
-                approved = spec_approval_state(store, wid, actor, ref).approved
+                from agentogami.hosts.spec_approval import version_approval
+                approved = version_approval(store, wid, actor, ref).approved
                 built = {'build_design_hash': manifest.get('source_hash'),
-                         'build_purpose_ref': (manifest.get('purpose') or {}).get('subject_ref') if approved else None}
+                         'build_purpose_ref': card_purpose(store, wid, store.status(wid), manifest) if approved else None}
             return {'design': design, **built}
 
     async def _named(self, actor, wid):

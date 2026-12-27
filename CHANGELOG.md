@@ -6,8 +6,19 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: when a version could not be put live and the version before it goes on answering, every page of Studio says so in the same words:
+  which version is live and answers, which one did not go live, and to try again. The pages had said that nothing was live, or named the
+  new version as live for a moment. The reason is a plain sentence; container names and exit codes stay in the deployer's log, which also
+  names the step that failed. A Refresh and Start again of a live version read as that, never as "Going live".
+- The Talk to Brain conversation has a line for a click on Go live, Refresh, Start again or Stop that did not go through, and the Brain
+  keeps knowing of it after the next click.
+- Fix: a knowledge load that failed before it wrote anything leaves the version that answers as it is, with no second load.
+- Fix: the chat page reads an answer again for some seconds when its connection is cut, instead of saying that it did not work.
 - Fix: the self-test's database runs saved queries with the ordinary date and month functions (a sum per month, the last 30 days). It had
   refused them as SQL it cannot run. The list stays closed: only built-in functions that compute from their arguments.
+- Fix: a model provider that asks for a long wait, or that does not start to answer, no longer holds up a conversation while the next
+  model of the agent's chain is ready: the next one is asked at once. A visitor had waited two and three minutes for the first provider
+  while the second was healthy. With no other model to ask, the wait is taken as before.
 - Fix: the build card says how many tries of a saved query returned rows. It had shown only the last try, so a query that works read
   "tried: 0 rows" when the Brain had also tried a value with nothing to find.
 - Fix: a lookup that fails in a self-test says why, in the report, to the checker and to the Brain: the test data holds no such table or
@@ -22,6 +33,24 @@ The date records this development entry, not a publication date.
 - Fix: a version you return to can be put live. A return bound the agent to the earlier version but left the newer version's text as the
   saved design, so Go live was refused as "The design changed after it was built". Now the saved design goes back too, the Brain makes the
   next change on it, the version's own last test and Go live count for it again, and on a stopped agent Start again starts it.
+- Fix: a version you return to can be tested again. "Run the self-test again" was refused, because a return is no build; now the approval of
+  that version's own build stands for its test, with its own questions, its limits and what is left of them. A version you approved no build
+  of says so, and to ask the Brain to build it again.
+- Fix: after a return to another version, every page says the same of it. The Tests page called a version untested, and its results those of an
+  earlier version, while the header showed its last test; its purpose and its build's approval read as open, also in what the Brain is told,
+  so it asked for an approval that was there. The approval of the version's own build stands; Go live keeps its own click.
+- Fix: the Build record says that the agent is stopped when the version returned to was never live, and no longer counts a built version as
+  "Ready to build: 3 of 6".
+- Fix: the card of a return says that a change which is not built yet is set aside, fits a return to a newer version too, and its result
+  counts the last test as the header does ("11 of 12 graded tests passed · 1 not graded", not "11 of 13 questions").
+- Fix: a return no longer brings back the notice of a self-test that had finished before it, and its line in the conversation says so when
+  the return itself put the version live.
+- Fix: a build you approved can go live after the agent's purpose changed. Go live said that the purpose changed after the design was made,
+  for that build and every later one, when the Brain had edited the agent's instructions instead of writing them again. The card you
+  approved showed the new purpose, and that approval counts, also on the Files page. A purpose changed after it still waits for a build.
+- Fix: the panel no longer says "You can go live with this one now" while the Go live menu says that the version is not ready.
+- Fix: after a return, the next build card says what the purpose was (it said "none"), and the Files page shows that version's last test.
+- Fix: a version built twice from the same design can be returned to. The second record of its build made every return to it fail.
 - Fix: a version whose actions write in another system can be returned to. It was refused by today's rules because the return tried it under
   a stricter profile than a build of it uses; every rule and approval of a build today stays in force. What still refuses names the reason.
 - Fix (Studio): Versions explains a return above its button, with Cancel beside it, in plain words; the result names the version's last test

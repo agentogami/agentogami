@@ -15,6 +15,10 @@ self-test's: run and task deadlines govern that.
 Pattern from hosts/quality.py `_BoundQuality.check` and hosts/quality_evaluation.py `_BoundEvaluation.admit` (their
 consumed-approval checks, verbatim in substance); changes: the approval is the build operation's, located from the
 committed build's receipt instead of the calling operation.
+
+A version the person returned to is no new build: the return is their choice of that very version again, so the approval of its own
+build (the same version and source hash, `committed_build.own_build`) stands for its self-test and for publishing its test questions,
+with that card's own limits. Without such an approved build it is refused, and the refusal says what to do.
 """
 from __future__ import annotations
 
@@ -23,19 +27,21 @@ from sqlalchemy import select
 from agentogami.capabilities.quality.service import QualityRefused
 from agentogami.contracts import ApprovalStatus, GuardViolation, NotFound, PrincipalKind
 from brain.ext.workspace import WorkspaceError
-from agentogami.hosts.committed_build import read_committed_build
+from agentogami.hosts.committed_build import CARD_FIELDS, own_build, own_builds, read_committed_build
 from agentogami.kernel.state import tables
 from agentogami.kernel.state.repositories import ApprovalRepository, in_scope
 
 BUILD_TOOL = 'brain.build_agent'
 NO_BUILD = 'requires a committed build of this workspace'
 NO_APPROVAL = "requires the client's approval of the committed build"
+NO_CARD = 'This version was not built from a build card you approved, so it cannot be tested. Ask the Brain to build it again.'
 UNPROVEN = 'requires a committed build of this workspace whose record can be read'
 
 
 def committed_build_keys(products, principal, wid, *, client_root):
     """(SpecRef, manifest, receipt keys) of the owned committed build, read under the workspace writer; None before any
-    build. A broken or ambiguous build record is refused, never read as "no build".
+    build. A broken or ambiguous build record is refused, never read as "no build". For a version the person returned to, the keys are
+    its own build's too, and the manifest carries what that build's card bound for the self-test (`CARD_FIELDS`).
 
     P8: every refusal here is a QualityRefused (no effect, a bare named reason the model reads): it is read inside a
     quality write's transaction, before anything is written, so a build record that cannot be proven never makes that
@@ -51,11 +57,26 @@ def committed_build_keys(products, principal, wid, *, client_root):
                                                     refused=QualityRefused)
             from agentogami.hosts.committed_build import current_receipts
             keys = tuple(sorted(current_receipts(status)))   # review HIGH-2: the receipts of the manifest the binding names
+            own = own_build(store, wid, status)
+            if own is not None:
+                keys = (*keys, *own[0])
+                manifest = {**manifest, **{field: own[1][field] for field in CARD_FIELDS if field in own[1]}}
     except QualityRefused:
         raise
     except (GuardViolation, WorkspaceError, OSError, ValueError, KeyError, TypeError, AttributeError):
         raise QualityRefused(UNPROVEN) from None
     return ref, manifest, keys
+
+
+def is_return(keys):
+    """Whether these receipt keys (`committed_build_keys`) are of a version the person returned to."""
+    return any(key.startswith('restore:') for key in keys)
+
+
+def returned_builds(products, principal, wid):
+    """The receipt keys of every build of the version the person returned to, or () for any other build: the test questions and the test
+    data published for one of them are that version's own (`build_task`)."""
+    return tuple(key for key, _ in own_builds(products.owned(principal, wid).status(wid)))
 
 
 async def build_approval(uow, principal, wid, keys, *, authority):
@@ -68,13 +89,14 @@ async def build_approval(uow, principal, wid, keys, *, authority):
     recently decided valid one (approval_id breaks a tie), so the choice is deterministic. None valid is the refusal."""
     if not keys:
         raise QualityRefused(NO_APPROVAL)
+    refusal = NO_CARD if is_return(keys) else NO_APPROVAL
     ops = tables.operations
     rows = [row for row in (await uow.session.execute(select(ops).where(*in_scope(ops, uow.scope),
         ops.c.tool == BUILD_TOOL, ops.c.tool_version == '1', ops.c.resource_key == f'brain:workspace:{wid}',
         ops.c.status == 'succeeded', ops.c.idempotency_key.in_(keys)))).mappings().all()
         if row['approval_id'] is not None and row['grant_id'] is None]
     if not rows:
-        raise QualityRefused(NO_APPROVAL)
+        raise QualityRefused(refusal)
     approvals = tables.approvals
     decided = {row['approval_id']: row['decided_at'] for row in (await uow.session.execute(
         select(approvals.c.approval_id, approvals.c.decided_at).where(*in_scope(approvals, uow.scope),
@@ -85,7 +107,7 @@ async def build_approval(uow, principal, wid, keys, *, authority):
         approval = await _card_approval(uow, principal, op, authority)
         if approval is not None:
             return approval
-    raise QualityRefused(NO_APPROVAL)
+    raise QualityRefused(refusal)
 
 
 async def _card_approval(uow, principal, op, authority):

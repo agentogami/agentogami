@@ -15,9 +15,9 @@ from agentogami.capabilities.quality.tables import versions
 from agentogami.hosts.build_task import current_set_pin
 
 
-async def current_set(conn, scope):
-    """(the current set pin, its stored manifest payload), or None when no set can be named exactly."""
-    pin = await current_set_pin(conn, scope)
+async def current_set(conn, scope, builds=()):
+    """(the current set pin, its stored manifest payload), or None when no set can be named exactly. `builds`: `build_task._current_pin`'s."""
+    pin = await current_set_pin(conn, scope, builds)
     if pin is None:
         return None
     row = (await conn.execute(select(versions.c.payload, versions.c.sha256).where(
@@ -28,7 +28,7 @@ async def current_set(conn, scope):
     return pin, row['payload']
 
 
-async def current_set_case_versions(conn, scope):
+async def current_set_case_versions(conn, scope, builds=()):
     """`approved_case_versions`' shape (`{'state', 'case'}`), limited to the current set's still-approved cases.
 
     Same ownership rule as `approved_case_versions` (it runs first and refuses a foreign owner or an inactive root).
@@ -37,7 +37,7 @@ async def current_set_case_versions(conn, scope):
     approved = await approved_case_versions(conn, scope)
     if not approved:
         return ()
-    found = await current_set(conn, scope)
+    found = await current_set(conn, scope, builds)
     if found is None:
         return ()
     pinned = {pin['version_id'] for pin in found[1].get('cases', ())}

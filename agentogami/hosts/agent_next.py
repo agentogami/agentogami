@@ -86,6 +86,10 @@ class NextLive(_View):
     version: int | None = None
     can_start: bool = False
     still_serving: int | None = None
+    # An earlier version answers, whether or not its number is known
+    earlier_answers: bool = False
+    # The version that answers is the one being started again (by a Refresh, or by Start again), or that start did not work
+    again: Literal['refresh', 'start'] | None = None
     # Where the person talks to the live agent: its team chat (a team agent), its public chat page (`chat_url`, once the client
     # turned the public link on), a public link still off, or None (not live, or the server publishes neither)
     talk: Literal['team', 'public', 'public-off'] | None = None
@@ -107,6 +111,13 @@ class AgentNext(_View):
 def _number(version) -> int | None:
     found = re.fullmatch(r'v?(\d{1,9})', version) if isinstance(version, str) else None
     return int(found.group(1)) if found else None
+
+
+def _shown(version) -> int | None:
+    """The number of a version of the live view: the one the person knows it by, else the one its text is."""
+    if version is None:
+        return None
+    return version.number if version.number is not None else _number(version.version)
 
 
 def _works(run: NextRun | None) -> bool:
@@ -134,14 +145,17 @@ def live_of(view, built_version: int | None) -> NextLive | None:
     """The live view as the strip reads it; None when this server does not serve agents (`live_off`)."""
     if not view.configured:
         return None
-    number = _number(view.version.version) if view.version is not None else None
-    still = _number(view.still_serving.version) if view.status != 'live' and view.still_serving is not None else None
-    serving = view.status == 'live' and not view.local
+    number = _shown(view.version)
+    again = view.again and view.status != 'live'
+    earlier = None if view.status == 'live' else view.version if again else view.still_serving
+    serving = (view.status == 'live' and not view.local) or earlier is not None
     talk = None if not serving else 'team' if view.team_chat == 'ready' else (
         'public' if view.public_link == 'on' and view.chat_url else 'public-off' if view.public_link == 'off' else None)
     return NextLive(status='not_live' if view.local and view.status == 'live' else view.status, current=view.current,
                     version=number if number is not None else (built_version if view.status == 'live' and view.current else None),
-                    can_start=view.can_start, still_serving=still, talk=talk, chat_url=view.chat_url if talk == 'public' else None)
+                    can_start=view.can_start, still_serving=_shown(earlier), earlier_answers=earlier is not None,
+                    again=None if not again else 'refresh' if view.refresh is not None else 'start',
+                    talk=talk, chat_url=view.chat_url if talk == 'public' else None)
 
 
 def pages_of(choice: dict | None) -> NextPages | None:
@@ -171,7 +185,7 @@ def open_cards_of(found: AgentNext) -> list[Card]:
     out: list[Card] = []
     run, built, live = found.run, found.built, found.live
     # a stopped agent asks for nothing, whatever its last run ended with (an earlier version still serving: it is live, not stopped)
-    stopped = built is not None and built.clicked and live is not None and live.status == 'stopped' and live.still_serving is None
+    stopped = built is not None and built.clicked and live is not None and live.status == 'stopped' and not live.earlier_answers
     if run is not None and run.approval:
         out.append('build')
     if run is not None and run.question:
@@ -183,7 +197,7 @@ def open_cards_of(found: AgentNext) -> list[Card]:
     if run is not None and run.status in TROUBLE and run.expired is None and not stopped:   # an expired card waits for nobody
         out.append('trouble')
     if built is not None and not built.clicked and (built.can_go_live or built.approvable):
-        out.append('version' if live is not None and live.status == 'live' and not live.current else 'golive')
+        out.append('version' if live is not None and (live.earlier_answers or (live.status == 'live' and not live.current)) else 'golive')
     elif built is not None and built.clicked and live is not None and live.status == 'failed':
         out.append('golive')
     return out

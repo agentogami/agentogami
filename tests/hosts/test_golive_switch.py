@@ -256,7 +256,7 @@ def test_a_new_version_that_never_comes_up_leaves_the_old_one_untouched_and_says
     deployer.tick()
     failed = state(deployer)
     assert (failed.status, failed.revert, failed.serving, failed.serving_request_id) == ('failed', 'restored', SPEC, first)
-    assert 'did not start' in failed.reason
+    assert failed.reason == 'This version did not start.' and failed.answers
     assert served(world) == [first] and world.apps() == {APP: first}
     assert not any('knowledge' in call for call in world.calls[-6:]), 'its knowledge was never touched'
 
@@ -376,6 +376,20 @@ def test_two_versions_run_side_by_side_only_where_the_server_has_the_memory(tmp_
         assert any('memory' in line and 'does not answer while' in line for line in said), said
 
 
+@pytest.mark.parametrize('beside', [True, False])
+def test_the_state_says_whether_the_live_version_answers_while_a_new_one_starts(tmp_path, monkeypatch, beside):
+    """Side by side the old one goes on answering; when the new one has to take its place first, nobody may be told that it does."""
+    world, deployer, first = live(tmp_path, memory=(4096 if beside else 1) * MIB, limits=LIMITS)
+    said, write = [], deployer._write_state
+    monkeypatch.setattr(deployer, '_write_state', lambda payload: (write(payload), said.append(state(deployer))))
+    enqueue(deployer, spec=SPEC2, order=2, event='e2')
+    deployer.tick()
+    checking = [found for found in said if found.status == 'starting' and found.step == 'checking']
+    assert checking and all((found.serving, found.replacing, found.answers) == (SPEC, not beside, beside) for found in checking)
+    assert all(found.serving_provider == checking[0].serving_provider is not None for found in checking), 'the public page knows its model'
+    assert state(deployer).status == 'live' and not state(deployer).replacing
+
+
 def test_an_app_without_a_limit_is_counted_as_one_gib(tmp_path):
     world, deployer, first = live(tmp_path, memory=2 * GIB)
     second = enqueue(deployer, spec=SPEC2, order=2, event='e2')
@@ -493,6 +507,8 @@ def test_an_agent_served_by_the_earlier_deployer_moves_with_only_its_chat_page_r
     deployer.tick()
     assert state(deployer).status == 'live', state(deployer).reason
     assert served(world) == [first, 0, first, second], 'the chat page container is replaced once, with the old version behind it again'
+    [replaced] = [call for call in world.calls if 'up' in call and call[-1] == 'ui']
+    assert '--timeout=1' in replaced, 'an answer it is streaming does not hold up everyone else for Docker\'s ten seconds'
     # an app that does not know to leave other versions' questions alone is not kept beside the new one
     deployer.tick(), deployer.tick()
     assert world.apps() == {APP_B: second}

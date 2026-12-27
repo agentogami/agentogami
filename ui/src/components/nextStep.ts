@@ -63,7 +63,11 @@ export type StripFacts = {
     changed?: boolean };
   /** The live view: what the server is doing with the agent; `off` when this server does not start agents. `stillServing` is an
    * earlier version the server still serves while the newer one starts (review F2). */
-  live: null | { status: string; current: boolean; version: number | null; canStart: boolean; stillServing: number | null };
+  live: null | { status: string; current: boolean; version: number | null; canStart: boolean; stillServing: number | null;
+    /** An earlier version answers, whether or not its number is known (`stillServing`); absent: only its number says so. */
+    earlier?: boolean;
+    /** The version that answers is the one being started again, or that start did not work (the host's `live.again`). */
+    again?: 'refresh' | 'start' | null };
   /** This server does not start agents: Go live saves the request. */
   liveOff: boolean;
   /** People who wait for the client's team on the live agent (hand-offs and write approvals). */
@@ -110,8 +114,12 @@ const GOING = new Set(['starting', 'waiting', 'not_live']);
  * the general `strip.trouble.limit`. */
 const LIMIT_SENTENCES = new Set(['budget', 'model_requests', 'tool_calls', 'active_time', 'deadline', 'context', 'denials', 'no_progress']);
 /** The facts the state word reads: the strip's, and the agents list's and Home card's from the same `GET …/next` read. */
-export type StateFacts = { built: null | { clicked: boolean }; live: null | { status: string; stillServing: number | null } };
-const serving = (f: StateFacts) => f.live !== null && (f.live.status === 'live' || f.live.stillServing !== null);
+export type StateFacts = { built: null | { clicked: boolean }; live: null | { status: string; stillServing: number | null; earlier?: boolean } };
+/** An earlier version answers while a newer one is on its way or did not go live: `status` is about the newer one. */
+const earlier = (f: StateFacts) => f.live !== null && f.live.status !== 'live' && (f.live.stillServing !== null || f.live.earlier === true);
+const serving = (f: StateFacts) => f.live !== null && (f.live.status === 'live' || earlier(f));
+/** Another version than the current one is the live one. */
+const otherServes = (f: StripFacts) => serving(f) && !f.live!.again && !(f.live!.status === 'live' && f.live!.current);
 
 /** The one state word of an agent (draft, built, going live, live, stopping, stopped): the strip's, the agents list's and the Home card's. */
 export function stateOf(f: StateFacts): StateWord {
@@ -135,11 +143,24 @@ function testingWords(t: NonNullable<StripFacts['built']>['test']): Words {
   return t.done === 0 ? { key: 'strip.fact.testAsking' } : { key: 'strip.fact.testing', vars };
 }
 
+/** A finished test's result in the header's words, or null without counts: the header's fact, and what a return says of the version's last test. */
+export function testCount(t: Pick<TestFacts, 'passed' | 'of' | 'failed' | 'ungraded' | 'untested'>): Words | null {
+  if (t.passed === null || t.of === null) return null;
+  const none = ungradedOf({ passed: t.passed, of: t.of, failed: t.failed, ungraded: t.ungraded });
+  if (none !== null) return ungradedWords(none, t.of, 'fact');
+  // cases a limit stopped before their verdict are not graded: counted apart, never as tests that did not pass
+  // (gradedCounts.ts's rule, inline: this file has no imports)
+  const untested = t.untested ?? 0, graded = t.failed === null || t.failed === undefined ? t.of - untested : t.passed + t.failed;
+  const rest = restWords(t.of - untested - graded, untested);
+  return rest.length > 0 ? { key: 'strip.fact.testsGraded', vars: { passed: t.passed, graded }, tail: rest }
+    : { key: 'strip.fact.tests', vars: { passed: t.passed, of: t.of } };
+}
+
 /** What exists, in at most two short facts (never the designer's words). The header's Go live menu says the built version's with it. */
 export function existsOf(f: StripFacts): Words[] {
   const out: Words[] = [];
   const live = serving(f);
-  if (f.built && !(f.live?.status === 'live' && f.live.current)) {
+  if (f.built && !(f.live?.status === 'live' && f.live.current) && !f.live?.again) {
     const t = f.built.test;
     out.push(f.built.version !== null ? { key: 'strip.fact.builtN', vars: { n: f.built.version } } : { key: 'strip.fact.built' });
     if (f.built.changed) out.push({ key: 'strip.fact.changed' });
@@ -154,16 +175,7 @@ export function existsOf(f: StripFacts): Words[] {
     // a test none of whose questions ran, or a version the test world cannot build: not tested, never "0 of N" or "being tested"
     // a test that graded nothing says why (testWords.ts); an older host's not_run without a reason reads as before, "could not run"
     else if (t.state === 'not_run') out.push(t.of !== null ? ungradedWords(t.ungraded ?? 'could_not_run', t.of, 'fact') : { key: 'strip.fact.notTestable' });
-    else if (t.passed !== null && t.of !== null && ungradedOf({ passed: t.passed, of: t.of, failed: t.failed, ungraded: t.ungraded }) !== null)
-      out.push(ungradedWords(ungradedOf({ passed: t.passed, of: t.of, failed: t.failed, ungraded: t.ungraded })!, t.of, 'fact'));
-    else if (t.passed !== null && t.of !== null) {
-      // cases a limit stopped before their verdict are not graded: counted apart, never as tests that did not pass
-      // (gradedCounts.ts's rule, inline: this file has no imports)
-      const untested = t.untested ?? 0, graded = t.failed === null || t.failed === undefined ? t.of - untested : t.passed + t.failed;
-      const rest = restWords(t.of - untested - graded, untested);
-      out.push(rest.length > 0 ? { key: 'strip.fact.testsGraded', vars: { passed: t.passed, graded }, tail: rest }
-        : { key: 'strip.fact.tests', vars: { passed: t.passed, of: t.of } });
-    }
+    else { const count = testCount(t); if (count) out.push(count); }
     // a stop the person would not guess (the checker's model provider declined): said beside the count, as the Quality tab says it
     const stop = t.state === 'passed' || t.state === 'issues' || t.state === 'not_run' ? stopWords(t.stop) : null;
     if (stop && !f.built.improving) out.push(stop);
@@ -191,7 +203,7 @@ export function openCards(f: StripFacts): Target[] {
   // a stopped agent asks for nothing, whatever its last run ended with; a message that did not arrive is the person's own, just now
   if (f.sendFailed || (f.trouble && !f.expired && !['stopping', 'stopped'].includes(stateOf(f)))) out.push('trouble');
   const live = f.live?.status === 'live';
-  if (f.built && !f.built.clicked && (f.built.canGoLive || f.built.approvable)) out.push(live && f.live && !f.live.current ? 'version' : 'golive');
+  if (f.built && !f.built.clicked && (f.built.canGoLive || f.built.approvable)) out.push(otherServes(f) ? 'version' : 'golive');
   else if (f.built?.clicked && f.live?.status === 'failed') out.push('golive');
   else if (live && f.teamRestart) out.push('golive');
   return out;
@@ -221,7 +233,7 @@ export function nextStep(f: StripFacts): NextStep {
   if (f.pages) return at(5, 'you', { key: 'strip.pages', vars: { ticked: f.pages.ticked, total: f.pages.total } }, jump('pages', 'strip.do.pages'));
   const built = f.built;
   const live = f.live?.status === 'live';
-  const newer = Boolean(built && live && f.live && !f.live.current && !built.clicked && (built.canGoLive || built.approvable));
+  const newer = Boolean(built && otherServes(f) && !built.clicked && (built.canGoLive || built.approvable));
   const label = built && !built.approved ? 'strip.do.approveGoLive' : 'strip.do.goLive';
   // 7. Built and still being tested: the test is a report, Go live is open.
   if (built && !built.clicked && !newer && built.test.state === 'running' && (built.canGoLive || built.approvable))
@@ -236,8 +248,17 @@ export function nextStep(f: StripFacts): NextStep {
     return at(9, 'you', { key: f.slotFull ? 'strip.slotFull' : state === 'stopped' ? 'strip.stoppedReady' : 'strip.builtGoLive' }, jump('golive', f.slotFull ? 'dock.slotFull' : label));
   // 10. Go live was asked: the server is starting it, or could not.
   if (built?.clicked && f.liveOff) return at(10, 'quiet', { key: 'strip.requestedOff' }, null);
-  if (built?.clicked && f.live && GOING.has(f.live.status)) return at(10, 'working', { key: 'strip.goingLive' }, null);
+  if (built?.clicked && f.live?.again && earlier(f)) {
+    const refresh = f.live.again === 'refresh';
+    return f.live.status === 'failed' ? at(10, 'trouble', { key: refresh ? 'strip.refreshFailed' : 'strip.restartFailed' }, jump('golive', 'strip.do.tryAgain'))
+      : at(10, 'working', { key: refresh ? 'strip.refreshing' : 'strip.restarting' }, null);
+  }
+  // the line's facts say which version answers meanwhile, so this one names the version on its way
+  if (built?.clicked && f.live && GOING.has(f.live.status))
+    return at(10, 'working', earlier(f) && built.version !== null ? { key: 'strip.goingLiveN', vars: { n: built.version } } : { key: 'strip.goingLive' }, null);
   if (state === 'stopping') return at(10, 'working', { key: 'strip.stopping' }, null);
+  if (built?.clicked && f.live?.status === 'failed' && earlier(f)) return at(10, 'trouble',
+    built.version !== null ? { key: 'strip.switchFailedN', vars: { n: built.version } } : { key: 'strip.switchFailed' }, jump('golive', 'strip.do.tryAgain'));
   if (built?.clicked && f.live && f.live.status === 'failed') return at(10, 'trouble', { key: 'strip.couldNotStart' }, jump('golive', 'strip.do.startAgain'));
   if (built?.clicked && f.live && f.live.status === 'stopped' && f.live.canStart)
     return at(10, 'quiet', { key: 'strip.stopped' }, jump('golive', f.slotFull ? 'dock.slotFull' : 'strip.do.startAgain'));
@@ -277,18 +298,21 @@ export function keptForAgent<T>(workspaceId: string) {
  * is built). It only names the state; the click itself is the Go live card's own action. */
 export type HeaderGoLive =
   | { kind: 'none' } | { kind: 'ready'; version: number | null } | { kind: 'newer'; version: number | null; live: number | null }
-  | { kind: 'live'; version: number | null } | { kind: 'going' } | { kind: 'requested' } | { kind: 'failed' } | { kind: 'stopping' } | { kind: 'stopped' }
+  | { kind: 'live'; version: number | null } | { kind: 'going'; again?: 'refresh' | 'start' } | { kind: 'requested' }
+  /** `earlier`: another version answers; `version` is the one that did not go live. `again`: the live version itself was started again */
+  | { kind: 'failed'; version: number | null; earlier: boolean; again?: 'refresh' | 'start' } | { kind: 'stopping' } | { kind: 'stopped' }
   | { kind: 'blocked'; version: number | null };
 
 export function goLiveHeader(f: StripFacts): HeaderGoLive {
   const built = f.built;
+  const again = f.live?.again ? { again: f.live.again } : {};
   const live = f.live?.status === 'live';
   if (built && !built.clicked && (built.canGoLive || built.approvable)) {
-    return live && f.live && !f.live.current ? { kind: 'newer', version: built.version, live: f.live.version } : { kind: 'ready', version: built.version };
+    return otherServes(f) ? { kind: 'newer', version: built.version, live: live ? f.live!.version : f.live!.stillServing } : { kind: 'ready', version: built.version };
   }
   if (built?.clicked && f.liveOff) return { kind: 'requested' };
-  if (built?.clicked && f.live && GOING.has(f.live.status)) return { kind: 'going' };
-  if (built?.clicked && f.live?.status === 'failed') return { kind: 'failed' };
+  if (built?.clicked && f.live && GOING.has(f.live.status)) return { kind: 'going', ...again };
+  if (built?.clicked && f.live?.status === 'failed') return { kind: 'failed', version: built.version, earlier: earlier(f), ...again };
   if (built?.clicked && f.live?.status === 'stopping') return { kind: 'stopping' };
   if (built?.clicked && f.live?.status === 'stopped') return { kind: 'stopped' };
   if (serving(f)) return { kind: 'live', version: live ? f.live!.version : f.live!.stillServing };

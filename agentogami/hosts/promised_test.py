@@ -174,7 +174,8 @@ def next_step(tries, told) -> str | None:
 
 
 async def _promise(kernel, uow, principal, wid):
-    """(the committed build's approval id, whether its card promised a self-test), or None without an approved build."""
+    """(the committed build's approval id, whether its card promised a self-test), or None without an approved build. A version the
+    person returned to was promised none by its return: its test is theirs to start."""
     from agentogami.capabilities.quality.service import QualityRefused
     evaluation = kernel._quality_evaluation
     if evaluation is None:
@@ -183,7 +184,7 @@ async def _promise(kernel, uow, principal, wid):
         approval, manifest = await evaluation.bind(None, kernel.spec_ref).build_approval(uow, principal, wid, with_manifest=True)
     except QualityRefused:
         return None
-    return approval.approval_id, promises_test(manifest)
+    return None if manifest.get('restore') is not None else (approval.approval_id, promises_test(manifest))
 
 
 async def outlook(kernel, principal, wid) -> tuple:

@@ -33,7 +33,7 @@ export type OpenCard = 'build' | 'question' | 'key' | 'pages' | 'trouble' | 'gol
 export function homeState(next: AgentNext | undefined): StateWord | null {
   if (!next) return null;
   return stateOf({ built: next.built ? { clicked: Boolean(next.built.clicked) } : null,
-    live: next.live ? { status: next.live.status, stillServing: next.live.still_serving ?? null } : null });
+    live: next.live ? { status: next.live.status, stillServing: next.live.still_serving ?? null, earlier: next.live.earlier_answers === true } : null });
 }
 
 /** The status an agent is listed under: the one rule of the Agents list, the Home card and the Usage table. `stopped` is the host's own
