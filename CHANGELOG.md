@@ -6,6 +6,8 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: the self-test's checker is told the names of the tools the tested agent has. An agent that answered "what can you do?" with the look-ups
+  it does have could be failed for it, because nothing the checker read said that it has them.
 - The build card lists, under "I assumed", each phone number, email address and web address in the agent's instructions that you never gave
   and that is in none of its documents or pages ("People can call …"). Approve it with the card or correct it with "Request changes";
   approved, the self-test's checker no longer calls it invented.
