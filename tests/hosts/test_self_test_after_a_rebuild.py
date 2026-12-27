@@ -102,14 +102,14 @@ async def _the_judge_reads_what_the_card_listed(kernel, settings, job, monkeypat
     starter.target, starter.principal, starter.job = SimpleNamespace(host=kernel.host), _who(settings.client_id), job
     starter.scope = job.claim.scope
     assert await starter._approved_assumptions() == (), 'this card listed none, and its instructions are not one'
-    stored = autopilot.approved_manifest
+    stored = autopilot.approved_preconditions
 
     async def with_a_line(*args):
         found = await stored(*args)
-        assert found is None or found['spec']['instructions'] == 'Answer the supplied case, politely.'
-        return found and {**found, 'assumed': ['Visitors call the shop.']}
+        assert found is None or found['build_manifest']['spec']['instructions'] == 'Answer the supplied case, politely.'
+        return found and {**found, 'build_manifest': {**found['build_manifest'], 'assumed': ['Visitors call the shop.']}}
     with monkeypatch.context() as listed:
-        listed.setattr(autopilot, 'approved_manifest', with_a_line)
+        listed.setattr(autopilot, 'approved_preconditions', with_a_line)
         assert await starter._approved_assumptions() == ('Visitors call the shop.',)
         async with kernel.host.units(scope_of(starter.principal)) as uow:
             assert await approved_assumptions(uow.session, job.claim.scope, 'another-approval') == ()
