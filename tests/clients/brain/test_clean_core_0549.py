@@ -88,22 +88,29 @@ def _is_brain(name: str) -> bool:
     return name == "brain" or name.startswith("brain.")
 
 
-def adapter_closure() -> set[str]:
-    """The core modules that cannot import without the brain package: those that import it at import time, and those
-    that import one of those at import time, to a fixed point."""
+def adapter_chains(loads_without: frozenset[str] = frozenset()) -> dict[str, str]:
+    """Each core module that cannot import without the brain package, and what it imports that needs it, up to the package: those
+    that import it at import time, and those that import one of those at import time, to a fixed point.
+    `loads_without` names modules whose own import of the package may fail (a `try`), so they need it no more than their importers do."""
     found = {}
     for path in (ROOT / "agentogami").rglob("*.py"):
         name = ".".join(path.relative_to(ROOT).with_suffix("").parts)
         found[name[:-9] if name.endswith(".__init__") else name] = _imports(ast.parse(path.read_text(encoding="utf-8")))[0]
-    closure = {name for name, top in found.items() if any(_is_brain(item) for item in top)}
+    closure = {name: f"{name} -> brain" for name, top in found.items()
+               if name not in loads_without and any(_is_brain(item) for item in top)}
     grew = True
     while grew:
         grew = False
         for name, top in found.items():
-            if name not in closure and any(item in closure for item in top):
-                closure.add(name)
+            through = next((item for item in top if item in closure), None)
+            if name not in closure and through is not None:
+                closure[name] = f"{name} -> {closure[through]}"
                 grew = True
     return closure
+
+
+def adapter_closure() -> set[str]:
+    return set(adapter_chains())
 
 
 def test_the_modules_that_need_the_brain_package_are_exactly_the_recorded_adapters_and_what_imports_them() -> None:

@@ -114,7 +114,7 @@ from agentogami.hosts.golive_spool import (ACK, DEPLOYER_FILE, DONE, MAX_HOOK_RE
                                          FirstChat, Knowledge, ReadRequest, ReadResult, ServeRequest, ServeState, atomic_write,
                                          erase_answer_name, files_of, read_json, utc_now)
 from agentogami.hosts.start_refusal import (KNOWLEDGE_LATER, KNOWLEDGE_LIMIT, KNOWLEDGE_NOT_LOADED, LOG_LINES, NOT_STARTED, NOT_STOPPED,
-                                           PAGE_NOT_STARTED, served_refusal)
+                                           PAGE_NOT_STARTED, ended_with, served_refusal)
 
 logger = logging.getLogger(__name__)
 
@@ -1376,8 +1376,9 @@ class Deployer:
     def _start_failure(self, version: Path, text: str) -> Refused:
         """Why `compose up` failed. "unhealthy" says nothing when the app printed why it would not start, and the
         container's log goes with the version, so the end of the app's log is read now, before the revert: its refused-spec line
-        becomes the reason (paths only, `start_refusal.served_refusal`; no other log line is ever kept). Otherwise the client reads that the
-        version did not start, and Docker's line (a container's name, an exit code) goes to the log."""
+        becomes the reason (paths only, `start_refusal.served_refusal`). Otherwise the client reads that the
+        version did not start, and Docker's line (a container's name, an exit code) goes to the log, with the name of the error the app
+        ended with (`start_refusal.ended_with`; no other log line is ever kept)."""
         try:
             _, logs = self._compose(version, 'logs', '--no-color', '--tail', str(LOG_LINES), 'app')
         except Exception:      # a log that cannot be read leaves Docker's own line
@@ -1385,7 +1386,8 @@ class Deployer:
         found = served_refusal(logs)
         if found is not None:
             return Refused(found)
-        return Refused(NOT_STARTED, detail=_tail(text))
+        ended = ended_with(logs)
+        return Refused(NOT_STARTED, detail=('' if ended is None else f'the app ended with {ended}; ') + _tail(text))
 
     def _stop(self, request: ServeRequest) -> None:
         wid = request.workspace_id
