@@ -750,6 +750,90 @@ def test_round2_d_a_stand_in_is_never_published_and_an_unproven_one_is_unavailab
     assert scenario(state_db, tmp_path, body).status_code == expected, case
 
 
+@pytest.mark.parametrize("label,expected", [("openrouter", 200), ("offline-smoke", 404)])
+def test_an_agent_of_an_earlier_deployer_answers_after_a_restart_although_a_newer_version_failed(state_db, tmp_path, label, expected):
+    """The platform restarted, so it remembers no receipt, and the earlier deployer's failed state names no model. This deployer's start
+    names it; a stand-in still gets no public page."""
+    from developer_harness import SPEC
+    from tests.hosts.test_golive_deployer import deployer_of
+    newer = SPEC.model_copy(update={"version": "v2", "spec_hash": "2" * 64})
+
+    async def body(gw):
+        write_state(gw.spool, customer(WID_A, upstream=UP_A).model_copy(update={"status": "failed", "spec_ref": newer, "receipt": None}))
+        before = await gw.http.get(gw.path(rest="chat"))
+        deployer = deployer_of(tmp_path, spool=gw.spool, provider_label=label)
+        deployer._save_agent(WID_A, {"serving": SPEC.model_dump(mode="json")})
+        deployer.tick()
+        return before.status_code, (await gw.http.get(gw.path(rest="chat"))).status_code
+
+    assert scenario(state_db, tmp_path, body) == (503, expected)
+
+
+@pytest.mark.parametrize("moment", ["while the newer version starts", "after the newer version failed"])
+def test_the_first_visitor_after_a_restart_is_answered_while_an_agent_of_an_earlier_deployer_moves_to_a_newer_version(state_db, tmp_path, moment):
+    """The real deployer writes the states and the real gateway reads them. An earlier deployer put the agent live, so its record names no
+    model; the platform restarted and has served nobody since; the first visitor comes during the switch, or after it failed."""
+    from test_golive_deployer import SPEC2, WID, enqueue, state
+    from test_golive_switch import World, as_earlier, deployer_in
+    assert WID == WID_A
+
+    async def body(gw):
+        loop, world, seen = asyncio.get_running_loop(), World(), []
+        setup = {"provider_label": "openrouter", "ingress_network": "edge"}
+        served = {"gateway_sha256": CONFIG.gateway_sha256(WID), "allowed_origins": (PUBLIC,)}
+        first = deployer_in(tmp_path, world, **setup)
+        enqueue(first, **served)
+        await asyncio.to_thread(first.tick)
+        assert state(first).status == "live", state(first).reason
+        deployer, _, _ = as_earlier(tmp_path, world, ingress_network="edge")
+        second = enqueue(deployer, spec=SPEC2, order=2, event="e2", **served)
+        world.sick.add(second)
+
+        def visit():
+            async def ask():
+                return (await gw.http.get(gw.path(rest="chat"), headers=from_address("198.51.100.77"))).status_code
+            seen.append((state(deployer).status, asyncio.run_coroutine_threadsafe(ask(), loop).result(30)))
+
+        docker = deployer.docker
+
+        def during(args, timeout=900):
+            if not seen and moment.startswith("while") and "up" in args:
+                visit()
+            return docker(args, timeout)
+
+        deployer.docker = during
+        await asyncio.to_thread(deployer.tick)
+        if not seen:
+            await asyncio.to_thread(visit)
+        return seen, len(gw.calls)
+
+    assert scenario(state_db, tmp_path, body) == ([("starting" if moment.startswith("while") else "failed", 200)], 1)
+
+
+@pytest.mark.parametrize("folder", ["missing", "unreadable"])
+def test_a_dead_agent_of_an_earlier_deployer_is_unavailable_and_no_error_of_the_platform(state_db, tmp_path, folder):
+    from developer_harness import SPEC
+    from test_golive_deployer import deployer_of
+
+    async def body(gw):
+        def gone(request):
+            raise httpx.ConnectError("no such container")
+        gw.handler = gone
+        write_state(gw.spool, customer(WID_A, upstream=UP_A).model_copy(update={"status": "failed", "receipt": None}))
+        deployer = deployer_of(tmp_path, spool=gw.spool, provider_label="openrouter")
+        if folder == "unreadable":
+            (tmp_path / "home" / WID_A).mkdir()
+            (tmp_path / "home" / WID_A / "agent.json").write_text("{")
+        deployer.tick()
+        unnamed = await gw.http.get(gw.path(rest="widget/v1/config"))
+        deployer._save_agent(WID_A, {"serving": SPEC.model_dump(mode="json")})     # its record is there, its containers are not
+        deployer_of(tmp_path, spool=gw.spool, provider_label="openrouter").tick()
+        return unnamed, await gw.http.get(gw.path(rest="widget/v1/config")), len(gw.calls)
+
+    unnamed, named, asked = scenario(state_db, tmp_path, body)
+    assert [(r.status_code, r.json()["error"]["code"]) for r in (unnamed, named)] == [(503, "agent_unavailable")] * 2 and asked == 1
+
+
 def test_round2_f_the_page_and_its_files_are_not_counted_against_a_visitor_and_their_slug_is_read_once_in_a_while(state_db, tmp_path):
     async def body(gw):
         before = gw.units.opened

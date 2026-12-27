@@ -13,6 +13,9 @@ The date records this development entry, not a publication date.
 - The Talk to Brain conversation has a line for a click on Go live, Refresh, Start again or Stop that did not go through, and the Brain
   keeps knowing of it after the next click.
 - Fix: a knowledge load that failed before it wrote anything leaves the version that answers as it is, with no second load.
+- Fix: the public page of a live agent answers after a restart of the platform, also while a newer version starts or after it failed, for
+  an agent that an earlier deployer had put live. The deployer had not kept which model such an agent answers with, so the page was refused
+  until the next successful Go live. The deployer now fills it in once, when it starts.
 - Fix: the chat page reads an answer again for some seconds when its connection is cut, instead of saying that it did not work.
 - Fix: the self-test's database runs saved queries with the ordinary date and month functions (a sum per month, the last 30 days). It had
   refused them as SQL it cannot run. The list stays closed: only built-in functions that compute from their arguments.
