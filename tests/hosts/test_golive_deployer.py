@@ -2742,3 +2742,31 @@ def test_a_failed_load_that_wrote_nothing_needs_no_second_load_and_leaves_no_dou
     [line] = [line for line in lines if 'failed at' in line]
     assert "failed at 'loading knowledge'" in line and says['error'] in line
     assert line.endswith('with its own knowledge' if revert == 'restored' else 'could not be loaded again')
+
+
+@pytest.mark.parametrize('ending,logged', [
+    ("ModuleNotFoundError: No module named 'brain'", "the app ended with ModuleNotFoundError: No module named 'brain'; up failed"),
+    ("httpx.LocalProtocolError: Illegal header value b'Bearer sk-live-value'", 'the app ended with LocalProtocolError; up failed'),
+    ('sqlalchemy.exc.ArgumentError: postgresql://user:pw-value@db/agent', 'the app ended with ArgumentError; up failed'),
+    ("ModuleNotFoundError: No module named 'x' in sk-live-value", 'the app ended with ModuleNotFoundError; up failed'),
+    ('INFO: Application startup complete.', None),
+])
+def test_a_version_that_does_not_start_leaves_the_apps_own_error_in_the_deployers_log(tmp_path, ending, logged):
+    """The operator read only Docker's "is unhealthy", and the app's log had gone with the version. The error's name is kept, in the
+    deployer's log alone. Attack: an exception that quotes a key or an address in its message leaves its name and no value."""
+    class Ending(Docker):
+        def __call__(self, args, timeout=900):
+            if args[:1] == ['compose'] and self.step(args) == 'logs':
+                return 0, ('app-1  | ValueError: an earlier one, sk-earlier\napp-1  | Traceback (most recent call last):\n'
+                           if logged else '') + f'app-1  | {ending}\napp-1  | \n'
+            return super().__call__(args, timeout)
+
+    deployer = deployer_of(tmp_path, docker=Ending(fail={'up': 1}))
+    lines = []
+    deployer.log = lines.append
+    enqueue(deployer)
+    deployer.tick()
+    assert state(deployer).reason == 'This version did not start.'
+    [line] = [line for line in lines if 'failed at' in line]
+    assert (logged in line) if logged else ('the app ended' not in line), line
+    assert 'up failed' in line and not any(value in line for value in ('sk-', 'pw-value', 'Bearer'))

@@ -487,6 +487,21 @@ def test_a_recorded_row_without_its_import_is_stale(boundary_copy: Path) -> None
     assert result.returncode != 0 and "brain_lessons.py: recorded but it no longer imports" in result.stderr, result.stderr
 
 
+def test_no_module_a_live_agent_loads_needs_the_brain_package() -> None:
+    """A live agent's app has no brain package, so one import of it, through any number of modules, and no agent starts.
+    `test_served_host_modules.py` starts that app, but only when a change leads the selection to it; this reads the source and is
+    in every pull request's run. An import inside a function is allowed: it runs only where the package is."""
+    from tests.clients.brain.test_clean_core_0549 import adapter_chains
+
+    listed = (REPO / "tests" / "fixtures" / "served_host_modules.txt").read_text(encoding="utf-8").splitlines()
+    # memory imports the file store's error in a `try` and loads without it (tests/hosts/test_memory_without_brain.py)
+    chains = adapter_chains(loads_without=frozenset({"agentogami.hosts.memory"}))
+    served = [name for line in listed if (name := line.split("#", 1)[0].strip())]
+    assert len(served) > 50 and "agentogami.hosts.build_approval" in chains, "both sides of the comparison are read"
+    needing = [chains[name] for name in served if name in chains]
+    assert not needing, "a live agent would not start; these modules it loads import the brain package:\n" + "\n".join(needing)
+
+
 def test_the_recorded_imports_have_a_reason_and_a_kind() -> None:
     rows = [line for line in BRAIN_IMPORTS.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
     assert rows

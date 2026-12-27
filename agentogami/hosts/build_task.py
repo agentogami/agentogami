@@ -14,7 +14,7 @@ from agentogami.capabilities.quality.models import digest
 from agentogami.capabilities.quality.store import _scope
 from agentogami.capabilities.quality.tables import drafts, versions
 from agentogami.hosts.agent_copy_origins import agent_copies
-from agentogami.hosts.build_approval import BUILD_TOOL
+from agentogami.hosts.approval_routes import BUILD_TOOL
 from agentogami.kernel.state.tables import operations
 
 
