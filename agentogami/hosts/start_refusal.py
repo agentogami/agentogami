@@ -13,8 +13,8 @@ Two writers say the same thing in the same words, so there is one reader:
 
 Both give a sentence holding `REFUSED_AT` and the paths; `refusal_of` reads (code, paths) back from a Go live reason, so Studio shows
 the sentence, and the brain's Next move, the status line and the attempts log get the stable code `SPEC_REFUSED` and the paths.
-A path is matched by a strict pattern (letters, digits, `_ . -`), so no value can pass through it; any other line of the container
-is never kept.
+A path is matched by a strict pattern (letters, digits, `_ . -`), so no value can pass through it; no other line of the container is ever
+kept, but for the name of the error the app ended with, in the deployer's own log (`ended_with`).
 """
 from __future__ import annotations
 
@@ -39,6 +39,25 @@ _PATHS = re.compile(rf'{_PATH}(?:, {_PATH}){{0,7}}')
 _SERVED = re.compile(rf'agentogami: cannot start: the spec is refused at ({_PATHS.pattern}): run agentogami check for the reasons')
 _USERINFO = re.compile(r'(://)[^/\s"\']+@')
 _READ = re.compile(rf'{re.escape(REFUSED_AT)}({_PATHS.pattern})(?= \(|\.(?: |$))')
+
+
+# The last line of a Python traceback: an exception's name, dotted or not, then `: ` and its message, or nothing. Compose puts the
+# service's name and a bar before each line.
+_ENDED = re.compile(r'(?:[\w.-]+\s*\|\s)?(?:[A-Za-z_]\w*\.)*([A-Z]\w{0,99}(?:Error|Exception))(?::\s(.*))?')
+_NO_MODULE = re.compile(r"No module named '[A-Za-z_][\w.]{0,99}'")
+
+
+def ended_with(log_text: str) -> str | None:
+    """The error a served app that did not start ended with, for the deployer's log: the exception's name from the last such line,
+    or None. Its message stays out, because it can hold a value (a header or an address an HTTP or database client refuses is quoted
+    in full), but for a missing module's, which is a module's name and nothing else."""
+    found = None
+    for line in (log_text or '').splitlines()[-LOG_LINES:]:
+        match = _ENDED.fullmatch(line.strip())
+        if match is not None:
+            name, message = match.groups()
+            found = f'{name}: {message}' if message is not None and _NO_MODULE.fullmatch(message.strip()) else name
+    return None if found is None else found.strip()
 
 
 def _sentence(paths: str, why: str | None = None) -> str:

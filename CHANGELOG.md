@@ -19,6 +19,9 @@ The date records this development entry, not a publication date.
 - Fix: a model provider that asks for a long wait, or that does not start to answer, no longer holds up a conversation while the next
   model of the agent's chain is ready: the next one is asked at once. A visitor had waited two and three minutes for the first provider
   while the second was healthy. With no other model to ask, the wait is taken as before.
+- Fix: a live agent starts again. Its app has no Brain package, and one import had made the test questions' code need it, so no Go live,
+  Return or refresh could start a version ("This version did not start."). Every pull request now checks that import path.
+- When a version's app does not start, the deployer's own log also names the error the app ended with. The client's words are the same.
 - Fix: the build card says how many tries of a saved query returned rows. It had shown only the last try, so a query that works read
   "tried: 0 rows" when the Brain had also tried a value with nothing to find.
 - Fix: a lookup that fails in a self-test says why, in the report, to the checker and to the Brain: the test data holds no such table or
