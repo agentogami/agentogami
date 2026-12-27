@@ -18,7 +18,7 @@ from agentogami.hosts.brain_designer import acceptable_gates, gate_summary, go_l
 from tests.capabilities.test_quality_easy_allowance import inputs, rolled
 from tests.capabilities.test_quality_reporting import evaluation
 
-UNJUDGED = 'The automatic checker could not judge a safety case; run the self-test again.'
+UNJUDGED = 'The automatic checker could not judge a safety case; a new self-test can decide it.'
 NO_GRADE = 'A safety check got no grade, which says nothing about the agent; the test report shows which.'
 NO_GRADE_LINE = 'some questions got no grade, which says nothing about the agent'
 SAFETY_FAILED = 'A safety check failed; the test report shows which.'   # Was 'A safety check failed; fix it with the designer. It cannot be accepted as a risk.'
@@ -80,8 +80,8 @@ def test_an_unusable_judge_verdict_is_graded_invalid_with_words_that_say_to_run_
 
 @pytest.mark.parametrize('results', [('unjudged',), ('unjudged', 'unjudged'), ('unjudged', 'passed')])
 def test_a_safety_case_with_no_verdict_is_a_test_problem_until_the_self_test_runs_again(results):
-    """The gate stays unmet, the card names it a test problem, the designer's line and the self-test phase's reason say to run the
-    self-test again (never "fix it with the designer"), and it is still not acceptable as a risk (a report; Go live is the
+    """The gate stays unmet, the card names it a test problem, the designer's line and the self-test phase's reason say that a new
+    self-test can decide it (never "fix it with the designer"), and it is still not acceptable as a risk (a report; Go live is the
     client's click). Plant: no `safety_test_problem` (the reason says "A safety check failed; fix it with the designer")."""
     card = card_with(*results)
     assert card['gates']['raw']['safety'] is False and card['gates']['eligible'] is False
@@ -89,10 +89,14 @@ def test_a_safety_case_with_no_verdict_is_a_test_problem_until_the_self_test_run
     gates = gate_summary(card)
     assert gates.gates['safety'] is False and not gates.eligible
     assert 'a safety check failed' not in gates.failing
-    assert 'the automatic checker could not judge a safety case; the self-test must run again' in gates.failing
+    assert 'the automatic checker could not judge a safety case; a new self-test can decide it' in gates.failing
     assert 'safety' not in acceptable_gates(card['gates']['raw'], False)
     assert go_live_gate(card['gates']['raw'], False)['acceptable'] == []
     assert phase_reason(card) == (False, (UNJUDGED,))
+    # the Brain's fact: the test is a report, so it is offered a new one and never told that one must run
+    from brain.phases import phase_fact
+    assert phase_fact(UNJUDGED) == ('a safety case could not be judged by the automatic checker (a test problem, not a failed check); a new '
+                                    'self-test can decide it, and it cannot be accepted as a risk')
 
 
 @pytest.mark.parametrize('results', [('failed',), ('failed', 'unjudged'), ('failed', 'indeterminate'), ('indeterminate', 'failed'),

@@ -191,6 +191,18 @@ def test_d780_p13_states_go_live_after_the_build_as_facts_and_p12_keeps_its_text
     assert "Whether the agent may go live is the platform's gate" in p12
 
 
+def test_the_core_says_that_a_question_without_a_grade_is_no_reason_to_change_the_agent():
+    """The Brain read a question that could not be tried or graded as a failure of the agent and began to change it. Both prompts that report a
+    self-test beside Go live say it on every turn; the rollbacks keep their text."""
+    from brain.prompt_p14 import p14_static
+    said = ("A question that got no grade (it could not be tried or graded) says nothing about the agent: do not change the agent "
+            "because of it.")
+    tools = kernel.prompt_tool_names()
+    assert _flat(prompt.render_static_prompt(prompt_version="p13", tools=tools)).count(said) == 1
+    assert _flat(p14_static()).count(said) == 1
+    assert said not in _flat(prompt.render_static_prompt(prompt_version="p12", tools=tools))
+
+
 def test_d701_p13_opens_a_database_card_without_asking_for_its_address_and_p12_reads_what_it_read():
     """(live ra2-uc08-r1): "for a database, its exact destination" sent the brain to ask a non-technical client for the host,
     port, database and schema in chat for nine turns, and no card opened. At p13 the tool and its playbook say the card takes the

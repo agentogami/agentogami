@@ -167,7 +167,7 @@ def test_a_case_whose_rerun_times_out_again_is_incomplete_by_name_and_the_status
             assert state.json()['improve'] == {'action': 'nothing', 'reason': PART_GRADED}, state.json()
             spent = sum(report.report['usage'][part]['amount'] for part in ('settled', 'held'))
             assert facts['cost']['of'] > spent and facts['cost']['left'] == facts['cost']['of'] - spent, (facts, spent)
-            assert 'Self-test cost left $' in line and line.endswith(' It cannot pass until a new self-test decides every '
+            assert 'Self-test cost left $' in line and line.endswith(' A new self-test can decide every '
                 'case; the client can run it again from the Test report in Talk.'), line
             assert seen['n'] == 2 * ADMITTED
     run_async(scenario())

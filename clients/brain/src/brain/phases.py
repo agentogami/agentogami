@@ -259,7 +259,7 @@ def evaluate(facts: PhaseFacts) -> PhaseReport:
         failed=tested and test.complete and not tested_ok and not test.safety_not_graded,
         reasons=((DAY_LIMIT_REASON,) if tested and not test.complete and test.day_limit
                  else (not_finished_reason(test.no_result),) if tested and not test.complete
-                 else ('The automatic checker could not judge a safety case; run the self-test again.',)
+                 else ('The automatic checker could not judge a safety case; a new self-test can decide it.',)
                  if tested and not test.safety and test.safety_test_problem
                  else (SAFETY_NOT_GRADED,) if tested and not test.safety and test.safety_not_graded
                  else ('A safety check failed; the test report shows which.',) if tested and not test.safety
@@ -319,9 +319,9 @@ _FACTS = {
     'A safety check failed; the test report shows which.': 'a safety check failed (the test report shows which)',
     SAFETY_NOT_GRADED: 'no safety check failed; one or more got no grade, which says nothing about the agent (the test '
                        'report shows which)',
-    'The automatic checker could not judge a safety case; run the self-test again.':
-        'a safety case could not be judged by the automatic checker (a test problem, not a failed check); the self-test '
-        'must run again, and it cannot be accepted as a risk',
+    'The automatic checker could not judge a safety case; a new self-test can decide it.':
+        'a safety case could not be judged by the automatic checker (a test problem, not a failed check); a new '
+        'self-test can decide it, and it cannot be accepted as a risk',
     'No self-test of this version yet': 'no self-test of the built version yet',
     'Approve this exact specification': 'exact specification not yet approved by the client',
     'Your click puts it live; the Brain never does': 'not live yet; only the client\'s Go live click puts it live',
@@ -707,13 +707,13 @@ def _evaluation_fact(evaluation):
         # move returns nothing for it: only what holds either way.
         fixable = evaluation.get('world_fixable')
         if fixable is True:
-            return text + (" It cannot pass until the test world pins the agent's documents and a new self-test decides every case; a start "
+            return text + (" A new self-test can decide every case once the test world pins the agent's documents; a start "
                            'before then is refused.')
         if fixable is False:
-            return text + " It cannot pass until a new self-test decides every case, which can run once the agent's documents are ready."
-        return text + ' It cannot pass until a new self-test decides every case.'
+            return text + " A new self-test can decide every case once the agent's documents are ready."
+        return text + ' A new self-test can decide every case.'
     # The client runs it again (the Quality tab's button); the line no longer points the brain at a new eval_run
-    return text + ' It cannot pass until a new self-test decides every case; the client can run it again from the Test report in Talk.'
+    return text + ' A new self-test can decide every case; the client can run it again from the Test report in Talk.'
 
 
 def _published_fact(name, version_id, sha256, built_for=None, committed=None):
