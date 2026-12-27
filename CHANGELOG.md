@@ -24,6 +24,9 @@ The date records this development entry, not a publication date.
   while the second was healthy. With no other model to ask, the wait is taken as before.
 - Fix: a live agent starts again. Its app has no Brain package, and one import had made the test questions' code need it, so no Go live,
   Return or refresh could start a version ("This version did not start."). Every pull request now checks that import path.
+- The Brain writes a saved question for the answer a normal visitor expects: something the client no longer offers comes back as that,
+  not as unknown, and a question for an amount returns the amount. The agent it builds answers a question's usual meaning at once, with
+  one line about the other reading, and asks back only for what the visitor alone knows, such as which order.
 - When a version's app does not start, the deployer's own log also names the error the app ended with. The client's words are the same.
 - Fix: the build card says how many tries of a saved query returned rows. It had shown only the last try, so a query that works read
   "tried: 0 rows" when the Brain had also tried a value with nothing to find.

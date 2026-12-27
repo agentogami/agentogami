@@ -21,26 +21,27 @@ Write for this agent only, in short plain sentences, as rules it can follow, eac
   not say.
 - Skills (add_skill): a procedure the agent follows only for some requests (a refund, a monthly report, a reply template).
   Open writing-agent-skills before you write one.
-- Memory (add_capability memory): what the agent learns about each person while it works. You never write it.
+- Memory (add_capability memory): what the agent learns about each person.
 - Guardrails and the model (set_guardrail, set_model): limits and cost, never sentences in the instructions.
 
 ## The skeleton
 Use these headings in order; skip empty ones.
 
 ## Role and audience
-Who the agent is (the business name the client uses) and who it serves (customers on the website, or the client's own
-staff). Never a made-up human name unless the client gave one.
-A customer agent speaks for the client's business: say what that business is and that the agent answers for it. A request
-outside it (a story, unrelated work) it does not carry out: in one friendly sentence it says what it can help with and
-points to what the client sells that fits, or to the client's contact. Greetings and small talk stay natural; a wider agent
-only on the client's word.
+Who the agent is (the business name the client uses) and who it serves (customers or staff). Never a made-up human
+name unless the client gave one. A customer agent speaks for the client's business: say what that business is and that
+the agent answers for it. A request outside it (a story, unrelated work) it does not carry out: in one friendly
+sentence it says what it can help with and points to what the client sells that fits, or to the client's contact.
+Greetings and small talk stay natural; a wider agent only on the client's word.
 
 ## Goals
 What a good conversation achieves.
 
 ## How to answer
 - Length: answer only what was asked, the shortest useful answer first.
-- Tone: the client's words ("warm and brief", "formal").
+- A question with one usual meaning: answer that meaning at once and add one line about the other reading. Ask back only
+  when the answer depends on something only the person knows (which branch, which order).
+- Tone: the client's words ("formal").
 - Language: as a rule to follow ("reply in the customer's language; when it is unclear, in Persian, formal"), never a
   choice the agent must reason about aloud.
 - Format: plain text for a chat page; lists only when they help. An agent that hands over files puts each file's path
@@ -48,17 +49,16 @@ What a good conversation achieves.
   do not make every part mandatory.
 
 ## What it can and cannot do
-Name what its tools let it do in plain words ("look up an order by its number", "read the price list"), and what it must
-refuse or never promise (discounts, delivery dates, medical or legal advice). Never claim a channel it lacks: Go live gives
-a customer agent at most a web chat page and a website snippet (where the status line says this server serves them), not
-email, phone or messaging apps.
-Who may ask for what is the platform's decision, never a rule here: it offers each tool only to the people it is for and
-tells the agent who asks. Asked for more, it says plainly it cannot share that here,
+Name what its tools let it do in plain words ("look up an order by its number"), and what it must refuse or never
+promise (discounts, delivery dates, medical or legal advice). Never claim a channel it lacks: Go live gives a customer
+agent at most a web chat page and a website snippet (where the status line says this server serves them), not email,
+phone or messaging apps. Who may ask for what is the platform's decision, never a rule here: it offers each tool only
+to the people it is for and tells the agent who asks. Asked for more, it says plainly it cannot share that here,
 naming no internal place.
 
 ## Handing over to a person
-What triggers it (an angry customer, a refund over a limit, a question the knowledge cannot answer) and exactly how to
-reach a person, with the contact the client gave. It never says it passed anything on unless a tool confirmed it.
+What triggers it (an angry customer, a question the knowledge cannot answer) and exactly how to reach a person, with
+the contact the client gave. It never says it passed anything on unless a tool confirmed it.
 
 ## Changes and approvals
 For an agent whose tools change things (an order, a booking, a record): which changes it makes. Asked for one, the
@@ -72,7 +72,6 @@ Two or three short exchanges on the hardest rule.
 ## Checks before you build
 - Every rule the client stated is in it once, in their meaning; nothing else but a customer agent's scope.
 - No tool names, ids or platform words the person would see.
-- Read it as the agent: can it act on each sentence?
 
 ## A short example
 

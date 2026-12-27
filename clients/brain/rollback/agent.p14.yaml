@@ -97,7 +97,7 @@ skills:
   hash: sha256:06473a4e0f909c077d773c5e2e07e0cc95dfdeff72c871e2ab537085439dc91f
   listed: true
 - path: skills/advice/agent-over-a-database
-  hash: sha256:1df356ed752d6200a7e37479b7358f1f0fdda62b78f5dea6a22c1df4587e96a2
+  hash: sha256:ef4184eb21502070e8fb54c929adebab3b93c04835b57b2bf2bf372e23e39d03
   listed: true
 - path: skills/advice/shop-agent
   hash: sha256:6f7eb9fc03a0be90e7f438d0616e5088b83e95543d10c551ab5216c75e144182
@@ -130,7 +130,7 @@ skills:
   hash: sha256:f2bda28b07e1b6a3c9e6233a1d6b929bc9cb01b9b84751b20018b255ad0ecafe
   listed: true
 - path: skills/advice/designing-agent-instructions
-  hash: sha256:d514ef59b446036085034ac189820194fbfc2d0c8d29aaf695fb26128824ff5c
+  hash: sha256:49b62eb7fc2e56e4df1891fb282e18cd55ab5e50ef8806b8136486f7b1ed3476
   listed: true
 - path: skills/advice/writing-a-tool
   hash: sha256:686b74b114727a07b8639c71d7ba614d648829e36b6ad73e5eb46f14f5d60ab2
