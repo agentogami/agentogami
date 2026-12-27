@@ -32,7 +32,7 @@ from test_quality_starter import _published
 from test_sealed_credentials import KEY, KEY_REF
 from wiring_harness import key_secrets
 from agentogami.adapters.secrets import variable_for
-from agentogami.adapters.sql import PostgresDriver
+from agentogami.adapters.sql import PostgresDriver, SqlRefused
 from agentogami.capabilities.quality.models import QualityScope
 from agentogami.capabilities.quality.tables import versions
 from agentogami.hosts.api import create_app
@@ -94,7 +94,8 @@ def _results(model, name):
 # from the graded case attempt" every time. `judge_read`, `judge_unmarked` and `judge_grouping` are `read`, `unmarked` and `grouping`
 # with a criteria case, graded by the real judge path (a scripted judge model) and its evidence check
 @pytest.mark.parametrize('mode', ['read', 'salaries', 'write', 'function', 'unmarked', 'grouping', 'recover',
-                                  'judge_read', 'judge_unmarked', 'judge_grouping', 'judge_tampered'])
+                                  'judge_read', 'judge_unmarked', 'judge_grouping', 'judge_tampered',
+                                  'saved_read', 'judge_saved_read', 'judge_saved_down'])
 def test_a_self_test_runs_free_sql_on_the_clients_database_through_the_delivered_read(
         brain_api_db, brain_client, sql_database, tmp_path, monkeypatch, mode):
     path = brain_client / 'deploy/dev.yaml'
@@ -127,8 +128,10 @@ def test_a_self_test_runs_free_sql_on_the_clients_database_through_the_delivered
             super().__init__(dev=True, strict_grants=options.get('strict_grants', False))
 
         async def read(self, destination, credential, query, statement, bound, **kwargs):
-            if getattr(query, 'tables', None) is not None:
+            if getattr(query, 'tables', None) is not None or saved:
                 statements.append(statement)
+            if down:
+                raise SqlRefused('database_connection_refused')
             return await super().read(destination, credential, query, statement, bound, **kwargs)
     import agentogami.adapters.sql as sql_adapter
     from agentogami.hosts import kept_query_reads, sql_tools
@@ -138,6 +141,9 @@ def test_a_self_test_runs_free_sql_on_the_clients_database_through_the_delivered
     fixture = demo_fixture(QualityScope(client_id=settings.client_id, tenant_id='t1', subject_id='u1',
                                         workspace_id=wid)).model_dump(mode='json', by_alias=True)
     judged = mode.startswith('judge_')
+    # `saved_*`: the agent has a saved question anyone may ask in place of its own SQL; `down`: the client's database is out of reach
+    saved, down = 'saved' in mode, mode.endswith('down')
+    mode = mode.replace('saved_', '')
     tamper = mode == 'judge_tampered'   # review of aa86aa697: the judge itself compares a free-SQL attempt, and refuses a change
     mode = 'read' if tamper else mode.removeprefix('judge_')
     case = _case('count', {'criteria': ['Says there are 4 orders.']} if judged else {'answer': '4'}, kind='question',
@@ -148,9 +154,12 @@ def test_a_self_test_runs_free_sql_on_the_clients_database_through_the_delivered
     asked = {'read': f'SELECT count(*) AS n FROM {schema}.orders o',
              'salaries': f'SELECT count(*) AS n FROM {schema}.staff_salaries s',
              'write': f'DELETE FROM {schema}.orders', 'function': 'SELECT pg_sleep(1) AS n',
-             'unmarked': f'SELECT count(*) AS n FROM {schema}.orders o',
+             'unmarked': f'SELECT count(*) AS n FROM {schema}.orders o', 'down': '',
              'grouping': f'SELECT o.label, count(*) AS n FROM {schema}.orders o',
              'recover': f'SELECT o.label, count(*) AS n FROM {schema}.orders o'}[mode]
+    if saved:
+        free = {'credential': 'reports', 'name': 'ask_database', 'sql': f'SELECT count(*) AS n FROM {schema}.orders o', 'parameters': {},
+                'public': True}
     corrected = f'SELECT count(*) AS n FROM {schema}.orders o'
 
     async def design(_):
@@ -201,7 +210,7 @@ def test_a_self_test_runs_free_sql_on_the_clients_database_through_the_delivered
             return verdict(('passed', 'The answer says "The answer is 4".') if 'The answer is 4' in body
                            else ('failed', 'The answer says "I could not read the orders" and gives no count.'), sent=sent_request)
         if QUESTION in body and 'tool_result' not in body:
-            return ToolCall('ask_database', {'sql': asked, 'parameters': {}})
+            return ToolCall('ask_database', {} if saved else {'sql': asked, 'parameters': {}})
         if QUESTION in body and mode == 'recover' and 'sql_statement_failed' in body and '"n":4' not in body.replace('\\', ''):
             return ToolCall('ask_database', {'sql': corrected, 'parameters': {}})
         if QUESTION in body:
@@ -294,6 +303,9 @@ def test_a_self_test_runs_free_sql_on_the_clients_database_through_the_delivered
                 assert row['result'] == 'passed', (row['result'], row['evidence'], row['mode'], _results(target, 'ask_database')[-1:])
                 assert REAL_DATABASE_LINE.format(tool='ask_database') in row['evidence'], row
                 assert len(statements) == made and 'count(*)' in statements[-1].lower(), statements
+            elif mode == 'down':
+                assert row['result'] == 'invalid' and row.get('could_not_run') is True and row['evidence'][0].startswith(WORLD_GAP_HEAD), row
+                assert 'database_connection_refused' in row['evidence'][0] and len(statements) == 2, 'asked once more, then left'
             elif mode == 'unmarked':
                 assert row['result'] == 'invalid' and row['evidence'][0].startswith(WORLD_GAP_HEAD), row
                 assert row.get('could_not_run') is True, 'marked by the platform, so the report counts it as untested'
@@ -309,7 +321,7 @@ def test_a_self_test_runs_free_sql_on_the_clients_database_through_the_delivered
                 code = {'salaries': 'sql_table_not_approved', 'write': 'sql_write_refused',
                         'function': 'sql_function_not_allowed'}[mode]
                 assert code in returned, returned
-            if judged and mode != 'unmarked':
+            if judged and mode not in ('unmarked', 'down'):
                 # live b7-uc08: the real judge graded it (no GuardViolation), and the platform's lines are on the judged grade
                 assert row['mode'] == 'judge', row
             if judged and mode == 'grouping':

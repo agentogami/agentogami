@@ -243,6 +243,7 @@
   "quality.whyLine.moreToolsFailed.one": "그 밖에 1개 작업이 작동하지 않았습니다.",
   "quality.whyLine.noTestData": "테스트는 가상의 데이터를 사용하며, 그 안에 \"{what}\"에 해당하는 데이터가 없습니다. 그래서 이 질문은 여기서 시험해 볼 수 없었습니다. 에이전트의 문제가 아닙니다.",
   "quality.whyLine.databaseClosed": "테스트 중에 \"{what}\"이(가) 데이터베이스를 읽지 못해 이 질문을 시험해 볼 수 없었습니다. 데이터베이스 연결을 확인하세요. 에이전트의 문제가 아닙니다.",
+  "quality.whyLine.ownDatabase": "\"{what}\"이(가) 이 질문을 위해 내 데이터베이스를 읽기 전용으로 읽었습니다.",
   "quality.whyLine.shortened": "에이전트가 읽은 내용 일부가 너무 길어 검사기에 전부 보여 줄 수 없었으므로, 더 적은 정보로 판단했습니다.",
   "quality.whyLine.firstResult": "이 질문을 다시 묻기 전에 테스트가 끝나 첫 번째 결과가 적용됩니다.",
   "quality.whyLine.factsObjected": "사실 확인에서 답변 {of}개 중 {missed}개에 이의가 있었습니다.",

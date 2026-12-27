@@ -336,7 +336,8 @@ export function BuildCard({ card, model, queries, onState, onChanged }: {
             <strong>{entry.table}</strong>{': ' + entry.columns.join(', ')}</li>)}</ul>
           {/* shown exactly when the access carries the self-test marker, which is in its content hash: this approval covers it */}
           {query.selfTest && <p>{t('buildcard.queries.freeSelfTest')}</p>}</>
-          : <pre className="break-words approval-sql" translate="no" dir="ltr">{query.sql}</pre>}
+          : <><pre className="break-words approval-sql" translate="no" dir="ltr">{query.sql}</pre>
+            {query.selfTest && <p>{t('buildcard.queries.savedSelfTest')}</p>}</>}
       </div>)}
       <p>{t('buildcard.queries.note')}</p>
     </section>}

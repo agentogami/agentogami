@@ -223,8 +223,12 @@ def world_note(query, tenant_id, schema) -> str | None:
     """What the self-test's made-up world (get_sample_world) can do with `query` before any build, in one sentence, or None.
 
     A visitor-bound query: the world seeds rows for the evaluation visitor from the query itself (`visitor_world`), and
-    `world_gap` says why it cannot when it cannot (P110: such a case comes back invalid). Any other query reads the made-up rows,
-    which hold only the demo tables, until the built agent's own runs have recorded samples of it."""
+    `world_gap` says why it cannot when it cannot (P110: such a case comes back invalid). A public query asks the client's own
+    database in the self-test (`kept_query_reads.names_no_person`), so there is nothing to say. Any other query reads the made-up rows,
+    which hold only the demo tables, until the built agent's own runs have recorded samples of it; a team agent's own question is
+    answered by the database when its call carries no value but days."""
+    if query.public:
+        return None
     from agentogami.capabilities.quality.models import QualityScope
     from agentogami.hosts.test_world import demo_fixture, visitor_world, world_gap
     from sqlglot import exp
@@ -247,7 +251,9 @@ def world_note(query, tenant_id, schema) -> str | None:
     if not absent:
         return None
     return ('The self-test\'s made-up world holds no table ' + ', '.join(absent) + ': before the built agent\'s own runs have '
-            'recorded samples of this query, a self-test case that calls it is not graded and says nothing about the agent.')
+            'recorded samples of this query, a self-test case that calls it is not graded and says nothing about the agent.' + (
+                '' if query.lookup is not None else ' Only an agent for the team has it answered by the client\'s own database, for a '
+                'call with no value or with days alone.'))
 
 
 def _bounded(problems):

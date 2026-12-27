@@ -116,6 +116,21 @@ def team_query_refusal(query, actor):
     return None
 
 
+_DAY = re.compile(r'\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?')
+
+
+def names_no_person(query, audience, arguments) -> bool:
+    """Whether a call of a saved question reads what no one person's record holds, so a self-test may ask the client's own database.
+    The class is the approved declaration's: `public` is what every visitor reads without a proof; `visitor` and `lookup` are one
+    person's record; a question with none of them is the team's own (`team_query_refusal`), which only an agent for the team is tested
+    with. Nothing in the declaration says whether a value given to a team's question names a person (a customer, an order), so such a
+    call is one here only when it carries no value, or days alone."""
+    if query.visitor is not None or query.lookup is not None:
+        return False
+    return query.public or (audience == 'internal' and all(
+        value is None or type(value) is bool or isinstance(value, str) and _DAY.fullmatch(value) is not None for value in arguments.values()))
+
+
 async def free_sql_marked(units, owner, binding) -> bool:
     """Read again at each call, from the stored login: still the owner's, still the pinned revision and
     destination, and still marked "This database belongs only to this client". On a served agent the row is the
@@ -128,7 +143,7 @@ async def free_sql_marked(units, owner, binding) -> bool:
             row = await credential_rows.owned(uow, binding.credential.secret, owner)
     except NotFound:
         return False
-    if row is None or row['dedicated'] is not True or row['kind'] != 'postgresql':
+    if row is None or row['dedicated'] is not True or row['kind'] != binding.destination.driver:
         return False
     try:
         return SqlBinding.from_metadata(binding.client_id, binding.tenant_id, binding.subject_id, binding.credential,

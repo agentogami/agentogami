@@ -243,6 +243,7 @@
   "quality.whyLine.moreToolsFailed.one": "ほかに1件の操作が機能しませんでした。",
   "quality.whyLine.noTestData": "テストでは架空のデータを使います。その中に「{what}」のデータがないため、この質問はここでは試せませんでした。エージェントの問題ではありません。",
   "quality.whyLine.databaseClosed": "テスト中に「{what}」がデータベースを読み取れなかったため、この質問は試せませんでした。データベースの接続を確認してください。エージェントの問題ではありません。",
+  "quality.whyLine.ownDatabase": "「{what}」はこの質問のために、お客様自身のデータベースを読み取り専用で参照しました。",
   "quality.whyLine.shortened": "エージェントが読んだ内容の一部は長すぎてチェッカーに全部は示せなかったため、限られた情報で判定しました。",
   "quality.whyLine.firstResult": "この質問をもう一度行う前にテストが終わったため、最初の結果が採用されます。",
   "quality.whyLine.factsObjected": "事実確認で、{of}件の回答のうち{missed}件に指摘がありました。",

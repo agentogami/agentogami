@@ -99,6 +99,8 @@ const BAD_VALUE_CODE = /^(?:parameters_refused|sql_statement_failed \(SQLSTATE 2
 const MORE_FAILED_LINE = /^a tool call failed during this case: (\d+) more failed tool calls? (?:is|are) not listed$/;
 /** hosts/quality_evidence.py WORLD_GAP: the test's own data holds nothing for it, or (with a code) the client's database was closed. */
 const GAP_LINE = /^the platform could not run this case: the test world cannot answer (.+?) \((.+)\); this says nothing about your agent$/s;
+/** hosts/quality_evidence.py REAL_DATABASE_LINE: this question read the client's own database. */
+const OWN_DATABASE_LINE = /^this case read the client's real database, read only, through (.+)$/s;
 /** capabilities/quality/trials.py: a question asked several times whose test ended before every run. */
 const NOT_CONFIRMED_LINE = /^not confirmed: .+ \(rule case: (\d+) of (\d+) runs ran, all must pass\)$/s;
 
@@ -159,6 +161,8 @@ export function caseLineWords(line: string): { key: string; vars: Record<string,
   if (broken) return { key: BAD_VALUE_CODE.test(broken[2] ?? '') ? 'quality.whyLine.toolValue' : READ_FAILURES[broken[2] ?? ''] ?? 'quality.whyLine.toolFailed', vars: { what: `\u2068${broken[1]}\u2069` } };
   const gap = GAP_LINE.exec(line.trim());
   if (gap) return { key: /; code \w+$/.test(gap[2]) ? 'quality.whyLine.databaseClosed' : 'quality.whyLine.noTestData', vars: { what: `\u2068${gap[1]}\u2069` } };
+  const own = OWN_DATABASE_LINE.exec(line.trim());
+  if (own) return { key: 'quality.whyLine.ownDatabase', vars: { what: `\u2068${own[1]}\u2069` } };
   const cut = NOT_CONFIRMED_LINE.exec(line.trim());
   if (cut) return { key: 'quality.whyLine.notConfirmed', vars: { n: cut[1], of: cut[2] } };
   return CASE_LINES[line.trim()] ? { key: CASE_LINES[line.trim()], vars: {} } : triesWords(line.trim());
@@ -179,7 +183,7 @@ export function notGradedReasons(lines: readonly string[], undecided: readonly s
   { words: { key: string; vars: Record<string, string> }[]; rest: string[] } | null {
   const verdicts = lines.filter(line => /^(?:passed|failed|cannot_tell|unverified): "/.test(line.trim()));
   if (verdicts.length === 0) return null;
-  const others = lines.filter(line => !verdicts.includes(line)).map(line => ({ line, own: caseLineWords(line) }));
+  const others = lines.filter(line => !verdicts.includes(line)).map(line => ({ line, own: OWN_DATABASE_LINE.test(line.trim()) ? null : caseLineWords(line) }));
   const said = others.flatMap(item => item.own ? [item.own] : []);
   const open = verdicts.some(line => /^(?:cannot_tell|unverified)/.test(line.trim()));
   const first = undecided.length > 0 ? [{ key: 'quality.whyLine.undecidedPoint', vars: { point: `\u2068${undecided[0].trim().replace(/[.。]+$/, '')}\u2069` } }]

@@ -1359,6 +1359,30 @@ test(' the build card says "no tenant filter: dedicated database" for a query wi
     .toContainText('بدون فیلتر حساب: پایگاه دادهٔ اختصاصی شما');
 });
 
+test('the build card says which saved questions the self-test asks the client\'s database too', async ({ page }, info) => {
+  const kept = (name: string, query: Record<string, unknown>) => ({ module: 'agentogami_kept_' + name.padEnd(64, 'a'), name, declaration: {
+    binding: { credential: 'shop_db' }, query: { name, sql: 'SELECT 1', row_cap: 5, tenant_scoped: false, tenant_column: null, ...query } } });
+  const queries = [kept('stock', { public: true }), kept('order_status', { lookup: { param: 'number', field: 'number' } }),
+    kept('my_orders', { visitor: 'customer' }), kept('sales_report', {})];
+  const sentence = 'The self-test may ask this on your database too, read only, when the question is about no particular person.';
+  const opened = async (audience: string, lang = '') => {
+    await openBuild(page, { audience: choiceOf(audience, ['customer', 'internal']) }, lang,
+      { kept_queries: queries, metadata: { profile: 'assist', audience, model: 'p:m' } });
+    return page.locator('section.build-part').filter({ has: page.locator('pre.approval-sql') });
+  };
+  const item = (list: ReturnType<typeof page.locator>, name: string) => list.locator('div').filter({ has: page.locator('strong', { hasText: name }) }).first();
+  let list = await opened('customer');
+  await expect(item(list, 'stock')).toContainText(sentence);
+  for (const name of ['order status', 'my orders', 'sales report']) await expect(item(list, name)).not.toContainText('The self-test may ask');
+  await list.screenshot({ path: info.outputPath('build-card-saved-question.png') });
+  list = await opened('internal');
+  for (const name of ['stock', 'sales report']) await expect(item(list, name)).toContainText(sentence);
+  for (const name of ['order status', 'my orders']) await expect(item(list, name)).not.toContainText('The self-test may ask');
+  list = await opened('customer', '&lang=fa');
+  await expect(item(list, 'stock')).toContainText('خودآزمایی هم می‌تواند این را از پایگاه دادهٔ شما بپرسد');
+  await list.screenshot({ path: info.outputPath('build-card-saved-question-fa.png') });
+});
+
 test(' a free-SQL access shows the exact tables and columns the agent may read, and its check line', async ({ page }, info) => {
   const free = { module: 'agentogami_kept_' + 'f'.repeat(64), name: 'ask_database', declaration: {
     binding: { credential: 'shop_db' }, query: { name: 'ask_database', tables: { 'public.orders': ['id', 'total'],

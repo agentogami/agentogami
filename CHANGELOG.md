@@ -17,6 +17,10 @@ The date records this development entry, not a publication date.
   an agent that an earlier deployer had put live. The deployer had not kept which model such an agent answers with, so the page was refused
   until the next successful Go live. The deployer now fills it in once, when it starts.
 - Fix: the chat page reads an answer again for some seconds when its connection is cut, instead of saying that it did not work.
+- The self-test asks the client's own database the agent's saved, approved questions that name no person (stock, opening hours, a team's
+  own report), read only and exactly as the live agent asks them. Its made-up data holds no such tables, so most of these questions could
+  not be tried. A question about one person's record, and every action that writes, stays in the test's made-up world. The build card and
+  the report say which questions read the client's database, and a database that does not answer is never the agent's failure.
 - Fix: the self-test's database runs saved queries with the ordinary date and month functions (a sum per month, the last 30 days). It had
   refused them as SQL it cannot run. The list stays closed: only built-in functions that compute from their arguments.
 - Fix: a model provider that asks for a long wait, or that does not start to answer, no longer holds up a conversation while the next
