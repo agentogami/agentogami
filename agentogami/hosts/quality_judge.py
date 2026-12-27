@@ -219,11 +219,14 @@ def _half(text, most) -> str:
 
 
 async def approved_assumptions(conn, scope, approval_id) -> tuple[str, ...]:
-    """The assumptions the build card listed when the client approved it with `approval_id`, from the manifest that approval bound
-    (`autopilot.approved_manifest`). Never the build's instructions: the card does not show them, so they are the designer's words."""
-    from agentogami.hosts.autopilot import approved_manifest
-    manifest = await approved_manifest(conn, scope.client_id, scope.tenant_id, approval_id) or {}
-    return tuple(text for text in manifest.get('assumed') or () if type(text) is str and text.strip())
+    """The assumptions the build card listed when the client approved it with `approval_id`, from what that approval bound
+    (`autopilot.approved_preconditions`): the designer's own lines and the contacts the platform found nobody had given
+    (`assumed_contacts`). Never the build's instructions: the card does not show them, so they are the designer's words."""
+    from agentogami.hosts.assumed_contacts import sentences
+    from agentogami.hosts.autopilot import approved_preconditions
+    bound = await approved_preconditions(conn, scope.client_id, scope.tenant_id, approval_id) or {}
+    return (*(text for text in (bound.get('build_manifest') or {}).get('assumed') or () if type(text) is str and text.strip()),
+            *sentences(bound.get('assumed_contacts')))
 
 
 def platform_lines(messages_by_run):
