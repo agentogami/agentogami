@@ -109,10 +109,12 @@ from agentogami.hosts.golive_switch import (LINGER_S, MOVE_WAIT_S, NEXT, OTHER_V
                                            front_conf, lay_pages, memory_needed, prune_pages, safe_beside_old_code, same_database, shape)
 from agentogami.hosts.golive_seal import MAX_SEALED_BYTES, SealRefused, load_or_create_key, open_sealed, public_key_of
 from agentogami.hosts.sandbox_service import DEFAULT_LIMITS, PINNED_IMAGE, SERVICE as SANDBOX, add_sidecar, has_code_sandbox, needs_sidecar, refusal
-from agentogami.hosts.golive_spool import (ACK, DEPLOYER_FILE, DONE, MAX_HOOK_REQUEST_BYTES, MAX_READ_REQUEST_BYTES,
+from agentogami.hosts.golive_spool import (ACK, DEPLOYER_FILE, DONE, MAX_HOOK_REQUEST_BYTES, MAX_READ_REQUEST_BYTES, failure_name,
                                          MAX_RESULT_BYTES, READ, REQUESTS, RESULT_TTL_S, STATE, EraseAnswer, EraseRequest,
                                          FirstChat, Knowledge, ReadRequest, ReadResult, ServeRequest, ServeState, atomic_write,
                                          erase_answer_name, files_of, read_json, utc_now)
+from agentogami.hosts.start_refusal import (KNOWLEDGE_LATER, KNOWLEDGE_LIMIT, KNOWLEDGE_NOT_LOADED, LOG_LINES, NOT_STARTED, NOT_STOPPED,
+                                           PAGE_NOT_STARTED, served_refusal)
 
 logger = logging.getLogger(__name__)
 
@@ -174,11 +176,13 @@ class _Deferred(Exception):
 
 class Refused(Exception):
     """A named reason the request cannot be served; one line, never a value. `first_chat` ((B)): what the failed first chat's
-    check kept of its run (`package.failed_run_facts`: the run id, the error's class name, 's reason code), for the attempt's state."""
+    check kept of its run (`package.failed_run_facts`: the run id, the error's class name, 's reason code), for the attempt's state.
+    The client reads the reason, so it is in plain words; `detail` is what Docker or a command said, for the deployer's log only.
+    `index_as_it_was`: a knowledge load that failed said itself that it had written nothing."""
 
-    def __init__(self, reason: str, *, first_chat: dict | None = None):
+    def __init__(self, reason: str, *, first_chat: dict | None = None, detail: str | None = None, index_as_it_was: bool = False):
         super().__init__(reason)
-        self.first_chat = first_chat
+        self.first_chat, self.detail, self.index_as_it_was = first_chat, detail, index_as_it_was
 
 
 class Capacity(Refused):
@@ -187,6 +191,11 @@ class Capacity(Refused):
 
 
 CAPACITY_SENTENCE = 'This service is at capacity right now. Its operator has been told; please try again shortly.'
+
+
+# What the log says a failed serve left behind (`ServeState.revert`)
+REVERTED = {'untouched': 'nothing that runs was changed', 'restored': 'the previous version answers, with its own knowledge',
+            'mixed': 'the previous version answers, but its knowledge could not be loaded again', 'down': 'nothing answers'}
 
 
 def _run_docker(args: Sequence[str], *, timeout: float = STEP_TIMEOUT_S) -> tuple[int, str]:
@@ -672,7 +681,7 @@ class _StepTimes:
     steps run (a step that does not run has no entry), and `_serve` writes them into the receipt with the live state."""
 
     def __init__(self, clock: Callable[[], float]):
-        self._clock, self._open = clock, None
+        self._clock, self._open, self.step = clock, None, ''
         self._began = clock()
         self.started_at = utc_now()
         self.steps: list[dict] = []
@@ -680,7 +689,7 @@ class _StepTimes:
     def begin(self, step: str) -> None:
         """`step` starts now; the one before it, if any, ended now."""
         self._close()
-        self._open = (step, self._clock())
+        self.step, self._open = step, (step, self._clock())
 
     def _close(self) -> None:
         if self._open is not None:
@@ -704,6 +713,7 @@ class Deployer:
         self.now, self.memory_available = now, memory_available    # the wall clock of a retiring version (kept in a record); the server's memory
         self._unsettled: set[str] | None = None          # agents whose record names a second app (`_settle_all`); None: not read since the start
         self._times: _StepTimes | None = None            # the serve in progress; None between serves
+        self._replacing = False                          # that serve takes the place of the version that was live, which answers nothing meanwhile
         # The agentogami release each server image digest carries (`_image_release`): an image never changes under its digest, and
         # reading it starts a whole container, so the deployer asks once per digest for as long as it runs.
         self._releases: dict[str, str] = {}
@@ -918,7 +928,7 @@ class Deployer:
             state = ServeState.model_validate(read_json(self.state_dir / f'{wid}.json') or {})
         except ValidationError:
             return {'outcome': 'refused', 'reason': 'not_live'}
-        if state.workspace_id != wid or state.kind != 'serve' or state.status != 'live':
+        if state.workspace_id != wid or not state.answers:
             return {'outcome': 'refused', 'reason': 'not_live'}
         if state.spec_ref.client_id != request.client_id:
             return {'outcome': 'refused', 'reason': 'other_client'}      # another client's workspace is never read here
@@ -1214,7 +1224,7 @@ class Deployer:
             removed['folder'] = 1
         for place in (self.requests, self.done, self.requests / 'refused'):
             for path in files_of(place, 'gl-', wid):
-                for file in (path.with_suffix('.zip'), self.requests / f'{path.stem}{SECRETS}', path):
+                for file in (path.with_suffix('.zip'), self.requests / f'{path.stem}{SECRETS}', self.done / failure_name(path.stem), path):
                     if file.exists():
                         file.unlink()
                         removed['spool_files'] += 1
@@ -1284,6 +1294,7 @@ class Deployer:
                 'spec_ref': request.spec_ref.model_dump(mode='json'), 'serving': agent.get('serving'),
                 'serving_request_id': agent.get('serving_request_id'), 'export_sha256': request.export_sha256,
                 'audience': request.audience or agent.get('audience'), **self._public(request.workspace_id, agent),
+                'serving_provider': agent.get('provider') if agent.get('serving') else None,
                 'updated_at': utc_now()}
 
     def _public(self, wid: str, agent: dict) -> dict:
@@ -1307,7 +1318,7 @@ class Deployer:
         self.heartbeat()
         if self._times is not None:
             self._times.begin(step)
-        self._write_state({**self._base_state(request, agent), 'status': 'starting', 'step': step})
+        self._write_state({**self._base_state(request, agent), 'status': 'starting', 'step': step, 'replacing': self._replacing})
 
     def _failed(self, request, reason, agent, revert=None, first_chat=None, code=None):
         try:   # Only names and codes are kept; anything else is dropped, never a reason for the state not to be written
@@ -1321,6 +1332,12 @@ class Deployer:
                            # Kept with the attempt, so the cause outlives the served agent's container and its log
                            **({} if not first_chat else {'first_chat': first_chat}),
                            **({} if code is None else {'reason_code': code})})
+        try:
+            self.done.mkdir(exist_ok=True)
+            atomic_write(self.done / failure_name(request.request_id), json.dumps({
+                'request_id': request.request_id, 'reason': reason[:1000], 'at': utc_now(), 'serving': agent.get('serving')}))
+        except OSError as error:      # the state says it already; only the history lacks this line
+            self.log(f'golive: {request.workspace_id} the failure could not be kept ({type(error).__name__})')
 
     # -- one request --
 
@@ -1331,7 +1348,7 @@ class Deployer:
             try:
                 self._serve(request)
             finally:
-                self._times = None
+                self._times, self._replacing = None, False
         agent = self._agent(request.workspace_id)
         agent['last_order'], agent['last_request'] = request.order, request.request_id
         self._save_agent(request.workspace_id, agent)
@@ -1356,20 +1373,19 @@ class Deployer:
         return self.docker(['compose', '-p', self._project_name(wid), '-f', str(version / 'compose.yaml'), *args],
                            timeout=timeout)
 
-    def _start_failure(self, version: Path, text: str) -> str:
+    def _start_failure(self, version: Path, text: str) -> Refused:
         """Why `compose up` failed. "unhealthy" says nothing when the app printed why it would not start, and the
         container's log goes with the version, so the end of the app's log is read now, before the revert: its refused-spec line
-        becomes the reason (paths only, `start_refusal.served_refusal`; no other log line is ever kept). Otherwise Docker's line."""
-        from agentogami.hosts.start_refusal import LOG_LINES, served_refusal
+        becomes the reason (paths only, `start_refusal.served_refusal`; no other log line is ever kept). Otherwise the client reads that the
+        version did not start, and Docker's line (a container's name, an exit code) goes to the log."""
         try:
             _, logs = self._compose(version, 'logs', '--no-color', '--tail', str(LOG_LINES), 'app')
         except Exception:      # a log that cannot be read leaves Docker's own line
             logs = ''
         found = served_refusal(logs)
         if found is not None:
-            self.log(f'golive: {version.parent.parent.name} {found[:300]}')
-            return found
-        return 'the agent did not start: ' + _tail(text)
+            return Refused(found)
+        return Refused(NOT_STARTED, detail=_tail(text))
 
     def _stop(self, request: ServeRequest) -> None:
         wid = request.workspace_id
@@ -1379,7 +1395,8 @@ class Deployer:
         if serving and (self._folder(wid) / 'versions' / serving / 'compose.yaml').exists():
             code, text = self._compose(self._folder(wid) / 'versions' / serving, 'down', '--remove-orphans')
             if code != 0:
-                self._failed(request, 'the agent could not be stopped: ' + _tail(text), agent)
+                self.log(f'golive: {wid} could not be stopped (request {request.request_id}): {_tail(text)}')
+                self._failed(request, NOT_STOPPED, agent)
                 return
         self._forget_switch(wid, agent)        # `down` took the whole project, a second app included
         agent.update(serving=None, serving_request_id=None, upstream=None, gateway_sha256=None, mcp=False)
@@ -1492,6 +1509,7 @@ class Deployer:
             self._refuse_route(request, policy)
             return
         _unlink(self.requests / f'refused-{request.request_id}.json')   # a refusal left by a write that failed after its replace must not shadow this serve
+        _unlink(self.done / failure_name(request.request_id))            # the same request, tried again after a crash
         self._settle(wid)       # a switch that was cut off is undone before anything else is started
         agent = self._agent(wid)
         previous = agent.get('serving_request_id')
@@ -1513,6 +1531,7 @@ class Deployer:
             self._failed(request, CAPACITY_SENTENCE, agent, revert='untouched', code='capacity')
             return
         except Refused as refused:
+            self._log_failed(request, refused, 'untouched')
             self._failed(request, str(refused), agent, revert='untouched')   # nothing running was changed yet
             return
         self._starting(request, agent, 'starting the agent')
@@ -1523,11 +1542,14 @@ class Deployer:
             if beside:
                 self._start_beside(agent, self._folder(wid) / 'versions' / previous, version, 1 - slot)
             else:
+                if previous:      # no room or no safe way for two versions: the one that was live does not answer until this one does
+                    self._replacing = True
+                    self._write_state({**self._base_state(request, agent), 'status': 'starting', 'step': times.step, 'replacing': True})
                 self._point(version)
                 code, text = self._compose(version, 'up', '-d', '--wait', '--remove-orphans',
                                            *(['--force-recreate'] if replay else []), timeout=UP_TIMEOUT_S)
                 if code != 0:
-                    raise Refused(self._start_failure(version, text))
+                    raise self._start_failure(version, text)
                 if previous:
                     self._reload(version)       # the chat page's container is the one that was there; it reads its file again
             base = f"http://127.0.0.1:{agent['port']}" + (NEXT if beside else '')
@@ -1552,9 +1574,11 @@ class Deployer:
             # Issue #80 review: any failure after `up` brings the previous version back, not only a refusal (a malformed load answer or a
             # reply that is not HTTP used to reach `tick`'s generic handler with the new containers still running), and the state says
             # what the revert did.
-            if not isinstance(error, Refused):
-                self.log(f'golive: {wid} failed unexpectedly: {type(error).__name__}')
-            outcome = self._revert(request, agent, previous, version, reload_knowledge=loaded, beside=beside)
+            step = times.step
+            # A load that says it wrote nothing left the index as it was: the previous version's knowledge needs no second load
+            reload = loaded and not getattr(error, 'index_as_it_was', False)
+            outcome = self._revert(request, agent, previous, version, reload_knowledge=reload, beside=beside)
+            self._log_failed(request, error, outcome, step)
             self._failed(request, str(error) if isinstance(error, Refused) else 'the server could not finish going live; try again',
                          self._agent(wid), revert=outcome, first_chat=getattr(error, 'first_chat', None))
             return
@@ -1562,6 +1586,7 @@ class Deployer:
         agent.update(serving=request.spec_ref.model_dump(mode='json'), serving_request_id=request.request_id,
                      upstream=self._upstream(wid) if on_ingress else None,
                      gateway_sha256=request.gateway_sha256 if on_ingress else None,
+                     provider=receipt.get('provider'),       # what the next state's `serving_provider` says while a newer version starts
                      mcp=on_ingress and request.audience == 'customer')    # phase 2: `_rewrite_deploy` wrote `mcp: true` for exactly the customer agents; on the ingress is who can reach it
         self._forget_switch(wid, agent)
         if beside:
@@ -1575,6 +1600,12 @@ class Deployer:
         self.log(f"golive: {wid} live in {receipt['timings']['total_seconds']} s: "
                  + ', '.join(f"{item['step']} {item['seconds']}" for item in receipt['timings']['steps']))
         self._prune(wid, keep={request.request_id, previous})
+
+    def _log_failed(self, request: ServeRequest, error: Exception, outcome: str, step: str | None = None) -> None:
+        """The operator's one line about a failed serve: where it failed, what was said there, and what answers now. No value."""
+        step = step or (self._times.step if self._times is not None else 'reading the export')
+        said = (getattr(error, 'detail', None) or str(error)) if isinstance(error, Refused) else type(error).__name__
+        self.log(f"golive: {request.workspace_id} failed at '{step}' (request {request.request_id}): {_tail(said)}; {REVERTED[outcome]}")
 
     def _prepare(self, request: ServeRequest, agent: dict, version: Path, route: golive_routes.RouteRecord | None = None,
                  direct: golive_routes.Route | None = None, *, slot: int = 0) -> tuple[dict, tuple[Need, ...], dict]:
@@ -2207,7 +2238,7 @@ class Deployer:
             for args in (('restart', 'app'), ('up', '-d', '--wait', '--no-recreate', *(('app',) if beside else ('--remove-orphans',)))):
                 code, text = self._compose(version, *args, timeout=UP_TIMEOUT_S)
                 if code != 0:
-                    raise Refused('the agent did not restart with its new credentials: ' + _tail(text))
+                    raise Refused(NOT_STARTED, detail='its restart with its credentials: ' + _tail(text))
         from agentogami.adapters.http.recipe import KEY_NOT_CHECKED
         unchecked = []
         for need in needs:
@@ -2231,9 +2262,12 @@ class Deployer:
     def _load_knowledge(self, version: Path, agent: dict) -> dict:
         code, text = self._compose(version, 'run', '--rm', '--no-deps', '-T', 'app', 'agentogami', 'knowledge', 'load',
                                    '--env', self.config.env, '--tenant', agent['account'], '--json')
-        if code != 0:
-            raise Refused('the knowledge could not be loaded: ' + _tail(text))
         found = _last_json(text)
+        if code != 0:
+            # What the load said of its own failure (`knowledge_load.render_failure`); an image older than that says nothing here
+            said = found if isinstance(found, dict) and type(found.get('written')) is int else {}
+            raise Refused({'route': KNOWLEDGE_LATER, 'budget': KNOWLEDGE_LIMIT}.get(said.get('code'), KNOWLEDGE_NOT_LOADED),
+                          detail='the knowledge load: ' + _tail(str(said.get('error') or text)), index_as_it_was=said.get('written') == 0)
         loaded = (found or {}).get('indexes') if isinstance(found, dict) else None
         if not isinstance(loaded, list):
             raise Refused('the knowledge load did not say what it loaded')
@@ -2365,7 +2399,8 @@ class Deployer:
                         self._load_knowledge(old, agent)
                         return 'restored'
                     except Exception as error:     # never an exception out of a revert: the previous version is up either way
-                        self.log(f'golive: {wid} previous version is back but its knowledge reload failed ({type(error).__name__})')
+                        self.log(f'golive: {wid} previous version is back but its knowledge reload failed: '
+                                 + (getattr(error, 'detail', None) or type(error).__name__))
                 return 'mixed'
         self._compose(version, 'down', '--remove-orphans')
         agent = self._agent(wid)
@@ -2475,7 +2510,7 @@ class Deployer:
         """nginx reads its file again: new connections go where it says, and the answers being streamed are finished."""
         code, text = self._compose(version, 'exec', '-T', 'ui', 'nginx', '-s', 'reload')
         if code != 0 and not quiet:
-            raise Refused('the chat page did not take its new settings: ' + _tail(text))
+            raise Refused(PAGE_NOT_STARTED, detail='the chat page did not take its new settings: ' + _tail(text))
         return code == 0
 
     def _may_run_beside(self, old: Path, new: Path, sandbox: bool) -> bool:
@@ -2528,7 +2563,7 @@ class Deployer:
         self._unsettled = {*(self._unsettled or ()), wid}
         code, text = self._compose(new, 'up', '-d', '--wait', 'app', timeout=UP_TIMEOUT_S)
         if code != 0:
-            raise Refused(self._start_failure(new, text))
+            raise self._start_failure(new, text)
         self._point(old, following=new)
         now, then = _yaml(old / 'compose.yaml'), _yaml(new / 'compose.yaml')
         if shape(now['services']['ui']) == shape(then['services']['ui']):
@@ -2541,11 +2576,13 @@ class Deployer:
         if 'ingress' in then['networks']:
             now['networks']['ingress'] = then['networks']['ingress']
         atomic_write(old / 'compose.yaml', yaml.safe_dump(now, sort_keys=False))
-        code, text = self._compose(old, 'up', '-d', '--wait', '--no-deps', 'ui', timeout=UP_TIMEOUT_S)
+        # The one that runs takes no new visitor from the moment it is told to stop, and would wait up to 10 s for the answers it is
+        # streaming: it gets one second, so the gap is the same whoever is reading. The question goes on in the app, and the page reads on.
+        code, text = self._compose(old, 'up', '-d', '--wait', '--no-deps', '--timeout=1', 'ui', timeout=UP_TIMEOUT_S)
         if code != 0:
             atomic_write(old / 'compose.yaml', kept)
             self._compose(old, 'up', '-d', '--wait', '--no-deps', 'ui', timeout=UP_TIMEOUT_S)
-            raise Refused('the chat page did not start: ' + _tail(text))
+            raise Refused(PAGE_NOT_STARTED, detail='the chat page did not start: ' + _tail(text))
 
     def _move(self, agent: dict, version: Path) -> None:
         """Visitors go to `version`, read back from the chat page itself before anything says so."""

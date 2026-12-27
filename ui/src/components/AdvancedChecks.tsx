@@ -65,7 +65,7 @@ export function ChecksTab({ workspaceId }: { workspaceId: string }) {
   const noConnections = composition.data !== undefined && (composition.data.connectors ?? []).length === 0;
   const noTools = tools.data !== undefined && tools.data.tools.length === 0;
   const recorded: Partial<Record<Gate, boolean>> = { ingest_verified: (next?.read ?? 0) > 0,
-    shipped: next?.live?.status === 'live' || next?.live?.still_serving != null,
+    shipped: next?.live?.status === 'live' || next?.live?.earlier_answers === true,
     first_run_ok: report !== null, needs_confirmed: tile('purpose')?.state === 'verified',
     spec_valid: composition.data?.report.ok === true, spec_confirmed: next?.built?.approved === true,
     connection_tested: !noConnections && tile('connections')?.state === 'verified',

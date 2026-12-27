@@ -70,9 +70,7 @@ def live_changes(store, wid, actor, golive) -> dict | None:
         click = clicks[index]
         ref, rid = SpecRef.model_validate(click['ref']), request_id_for(wid, click['event_id'])
         change = {'record': click['record'], 'version': click['version'], 'at': _minute(_time(click['at']))}
-        refusal = golive.refusal_at(rid) if here else None
-        if refusal is None and state is not None and state.request_id == rid and state.status == 'failed':
-            refusal = (state.reason, state.updated_at)
+        refusal = golive.failure_at(rid, state) if here else None
         if refusal is not None:
             change.update(why=for_model(refusal[0] or ''), failed=True, failed_at=_minute(_time(refusal[1])))
         elif click['record'] != 'stop':

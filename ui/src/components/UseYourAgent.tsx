@@ -3,13 +3,14 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ConnectView } from '../api/developerKeysClient';
-import { startLive, stopLive, teamChatPath, type LiveView } from '../api/goLiveClient';
+import { answers, startLive, stopLive, teamChatPath, type LiveView } from '../api/goLiveClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAgentLimits } from '../hooks/useAgentLimits';
 import { useText, type MessageKey } from '../i18n';
 import { ConnectNotReady, connectErrorKey, CopyValue, Examples, Keys, Limits, McpExamples, TestConnection, useConnectView } from './ConnectPanel';
 import { PublicLinkSwitch, TeamChatAccess } from './LiveAccess';
 import { StopAgentButton } from './StopAgentButton';
+import { SwitchNote } from './SwitchNote';
 import { LivePanel, useLiveView } from './LivePanel';
 import { useNumber } from './hostPhrases';
 import { liveErrorLine } from './liveErrorLine';
@@ -42,19 +43,17 @@ type CardState = { on: boolean; text: MessageKey };
 function chatState(view: LiveView | undefined): CardState {
   const off: CardState = { on: false, text: 'use.state.off' };
   if (!view || !view.configured) return off;
-  if (MOVING.has(view.status)) return { on: false, text: `live.status.${view.status}` as MessageKey };
-  if (view.status === 'failed') return { on: false, text: 'live.status.failed' };
-  const answering = view.status === 'live' || Boolean(view.refresh);   // a refresh keeps the agent answering
-  if (!answering) return off;
+  // a refresh keeps the agent answering, and so does an earlier version while a newer one is on its way or did not go live
+  if (!answers(view)) return MOVING.has(view.status) ? { on: false, text: `live.status.${view.status}` as MessageKey }
+    : view.status === 'failed' ? { on: false, text: 'live.status.failed' } : off;
   if (view.audience === 'internal') return view.team_chat === 'ready' ? { on: true, text: 'use.state.on' } : off;
   return view.chat_url && view.public_link !== 'off' ? { on: true, text: 'use.state.on' } : off;
 }
 
 function widgetState(view: LiveView | undefined): CardState {
   // on its way up or down: the chat page's own word, never "Off" beside "Not set up yet" of a chat box that was on a moment ago
-  if (view?.configured && MOVING.has(view.status)) return { on: false, text: `live.status.${view.status}` as MessageKey };
-  const answering = Boolean(view && (view.status === 'live' || view.refresh));
-  return answering && view?.snippet && view.public_link !== 'off' ? { on: true, text: 'use.state.on' } : { on: false, text: 'use.state.off' };
+  if (view?.configured && MOVING.has(view.status) && !answers(view)) return { on: false, text: `live.status.${view.status}` as MessageKey };
+  return answers(view) && view?.snippet && view.public_link !== 'off' ? { on: true, text: 'use.state.on' } : { on: false, text: 'use.state.off' };
 }
 
 function Card({ id, icon, title, line, state, children, onHow }: {
@@ -97,7 +96,7 @@ function ChatCard({ workspaceId, view, onHow }: { workspaceId: string; view: Liv
   }
   const state = chatState(view);
   const served = Boolean(view && view.configured);
-  const answering = Boolean(view && (view.status === 'live' || view.refresh));
+  const answering = answers(view);
   const team = view?.audience === 'internal';
   const address = !view || !answering ? null : team ? (view.team_chat === 'ready' ? `${window.location.origin}${teamChatPath(workspaceId)}` : null)
     : view.public_link === 'off' ? null : view.chat_url;
@@ -105,6 +104,7 @@ function ChatCard({ workspaceId, view, onHow }: { workspaceId: string; view: Liv
     <span id="public-link" />
     {!view ? <Loader label={t('agent.where.loading')} />
       : !served ? <p className="use-note">{t('agent.where.unavailable')}</p> : <>
+        <SwitchNote view={view} built={build.number} failure className="use-note" />
         {address && <CopyValue label={t(team ? 'use.chat.teamAddress' : 'use.chat.address')} value={address} copyLabel={t('agent.where.copyLink')} />}
         {answering && team && <TeamChatAccess workspaceId={workspaceId} view={view} />}
         {answering && !team && view.chat_url && view.public_link !== 'off' && <div className="use-actions">
@@ -118,7 +118,7 @@ function ChatCard({ workspaceId, view, onHow }: { workspaceId: string; view: Liv
           {view.can_stop && <StopAgentButton disabled={busy} onStop={() => act(() => stopLive(workspaceId))} ask={askStop}
             onAsked={() => setParams(current => { const next = new URLSearchParams(current); next.delete('stop'); return next; }, { replace: true })} />}
           {view.can_start && view.refresh !== 'reverted' && view.refresh !== 'mixed' && <Button variant="primary" disabled={busy}
-            onClick={() => void act(() => startLive(workspaceId, view.allowed_origins))}>{t('live.start')}</Button>}
+            onClick={() => void act(() => startLive(workspaceId, view.allowed_origins))}>{t(view.still_serving || view.again ? 'card.golive.retry' : 'live.start')}</Button>}
         </div>}
         {error && <p role="alert" dir="auto" className="connect-error bidi-auto">{error}</p>}
       </>}
@@ -130,9 +130,9 @@ function WidgetCard({ view, onHow }: { view: LiveView | undefined; onHow: () => 
   const state = widgetState(view);
   return <Card id="widget" icon={Globe} title={t('use.widget.title')} line={t('use.widget.line')} state={state} onHow={onHow}>
     {!view ? <Loader label={t('agent.where.loading')} />
-      : view.configured && MOVING.has(view.status) ? null
+      : view.configured && MOVING.has(view.status) && !answers(view) ? null
       : state.on ? <CopyValue label={t('use.widget.address')} value={view.snippet!} copyLabel={t('live.copy')} code />
-      : <p className="use-note">{view.configured && view.status === 'live' && view.public_link === 'off' ? t('use.widget.off')
+      : <p className="use-note">{view.configured && answers(view) && view.public_link === 'off' ? t('use.widget.off')
         : view.status === 'stopped' ? t('use.widget.stopped') : t('use.widget.none')}</p>}
   </Card>;
 }

@@ -393,6 +393,8 @@ for (const language of ['en', 'fa'] as const) {
     await page.goto('/inbox');
     const notices = page.locator('.inbox-day-limit');
     await expect(notices).toHaveCount(1);
+    // the view counts the agents that are live, not the requests in it: it said 0 beside agents that answered people
+    if (language === 'en') await expect(page.getByRole('navigation', { name: 'Inbox views' }).getByRole('button', { name: /^Live agents/ })).toContainText('2');
     await expect(notices).toContainText(language === 'en'
       ? 'Shop helper reached its daily spending limit of USD 5.00 at 14:05 UTC and has stopped answering until 00:00 UTC. '
         + 'To raise the limit, tell the Brain the amount; the new limit applies as soon as the new version is live.'

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { answers } from '../api/goLiveClient';
 import { ApiFixError, getApiAuthRevision, uploadSessionAttachments } from '../api/client';
 import { useAttachmentLimit } from './AttachmentComposer';
 import { readKnowledge, selectDocument, selectionRefused, selectRemoval } from '../api/knowledgeCardsClient';
@@ -48,7 +49,7 @@ export function KnowledgeCard({ workspaceId, sessionId, handOff, canHandOff, onS
   // Issue #80 gap 2: a customer agent that is live reads only the documents its live version lists (hosts/knowledge_scope.py), so a second
   // copy (Keep both) is a new source it does not read until a new version is put live. Said on the choice, so nobody picks it for a refresh.
   const served = useLiveView(workspaceId).data;
-  const liveCustomer = served?.configured === true && (served.status === 'live' || Boolean(served.refresh)) && served.audience === 'customer';
+  const liveCustomer = served?.configured === true && answers(served) && served.audience === 'customer';
   // the live version is the current build (a Refresh is offered, in flight, or failed and offered again); false when a newer build is the target
   const canRefresh = served?.can_refresh === true || Boolean(served?.refresh);
   // P70: the sources whose removal the designer was asked for; they are polled for until they leave the list.

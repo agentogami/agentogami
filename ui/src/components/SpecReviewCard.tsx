@@ -15,7 +15,8 @@ import { SelfTestState, useQualityView } from './SelfTestState';
 import { routeRefusedStart, useLiveView } from './LivePanel';
 import { keptNote, liveErrorLine } from './liveErrorLine';
 import { LiveReason } from './LiveReason';
-import { startLive } from '../api/goLiveClient';
+import { SwitchNote } from './SwitchNote';
+import { answeringVersion, startLive, versionNumber } from '../api/goLiveClient';
 import type { LiveView } from '../api/goLiveClient';
 import { AgentSteps, phaseLabel, stepsOf } from './AgentSteps';
 import { builtBadge, builtState, changeLine } from './builtState';
@@ -113,7 +114,9 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
   // Versions tab reads the same entry); both only describe, and a host without the route shows nothing.
   const designerWorking = useDesignerWorking(workspaceId);   // a hook: before any early return
   const knowledge = useQuery({ queryKey: ['designer-knowledge', revision, workspaceId], retry: false, queryFn: ({ signal }) => readKnowledge(workspaceId, signal) });
-  const isLive = live.data?.status === 'live';
+  const answering = answeringVersion(live.data);
+  const isLive = live.data?.status === 'live' || Boolean(live.data?.still_serving || live.data?.again);
+  const currentLive = (live.data?.status === 'live' || live.data?.again === true) && live.data.current;
   const history = useQuery({ queryKey: ['improvement-history', workspaceId], retry: false, enabled: query.data?.spec != null && isLive,
     queryFn: ({ signal }) => readImprovementHistory(workspaceId, signal) });
   // Go live passes only once the agent is live, which the server's deployer decides after the click. The review stops polling
@@ -213,13 +216,13 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
       <Button variant="primary" disabled={busy !== '' || !card.can_approve} onClick={() => void run('approve', () => decideSpec(workspaceId, spec!.spec_hash, 'confirm'))}>
         {t('review.approve')}</Button>
       {card.approval.rejected && <Badge mark tone="warning">{t('review.declinedEarlier')}</Badge>}</div>;
+  const liveNumber = versionNumber(answering) ?? (currentLive ? build.number : null);
   const names = [...new Set([...(knowledge.data?.sources ?? []).map(source => source.source), ...attached])];
   // "What changed": the brain's own changes that are not in the live version yet (the pending block, or a version after it).
-  const served = isLive && !live.data?.current ? Number(live.data?.version?.version.match(/^v?(\d+)$/)?.[1] ?? NaN) : NaN;
-  const base = Number.isFinite(served) ? served : null;
+  const base = isLive && !currentLive ? versionNumber(answering) : null;
   // an earlier version is the live one and this newer build can go live: an improved version is ready, and the one click that
   // switches is Go live on this exact version (the live agent stays as it is until then).
-  const improved = isLive && live.data?.current === false && card.deliver.available && !card.deliver.clicked;
+  const improved = isLive && !currentLive && card.deliver.available && !card.deliver.clicked;
   const changes = (history.data?.versions ?? []).filter(block => block.version === null || (base !== null && block.version > base))
     .flatMap(block => block.changes).slice(0, 6);
   return <Card className="spec-review agent-summary" aria-label="Review your agent" aria-busy={busy !== ''}>
@@ -263,7 +266,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
         {liveNow ? <><p role="status"><Badge mark tone="success">{t('review.goLiveDone')}</Badge></p>
           {keptNote(live.data) && <LiveReason view={live.data!} role="alert" />}</>
           : <div className="spec-review-requested" data-card={live.data?.status === 'failed' ? 'golive' : undefined}>
-            {liveState && !offServer ? <GoLiveState workspaceId={workspaceId} view={liveState} busy={busy !== ''} onStart={() => void restart(liveState)} />
+            {liveState && !offServer ? <GoLiveState workspaceId={workspaceId} view={liveState} built={build.number} busy={busy !== ''} onStart={() => void restart(liveState)} />
               : <div role="status"><p><Badge>{t(offServer ? 'review.goLiveRequestedOff' : 'review.goLiveRequested')}</Badge></p>
                 {offServer && <p>{t('review.goLiveOff')}</p>}</div>}</div>}
         <p><Link to={tryLink}>{t('review.try')}</Link></p>
@@ -324,11 +327,12 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
       {live.data?.configured && <section className="agent-summary-part" aria-label="Where it works">
         <h3>{t('agent.live.title')}</h3>
         <p dir="auto" className="bidi-auto">{isLive
-          ? t(build.number !== null && live.data.current ? 'agent.live.summaryLive' : 'agent.live.summaryLiveBare',
-            { n: num(build.number ?? 0), site: live.data.snippet ? t('agent.live.siteYes') : t('agent.live.siteNo') })
+          ? t(liveNumber !== null ? 'agent.live.summaryLive' : 'agent.live.summaryLiveBare',
+            { n: num(liveNumber ?? 0), site: live.data.snippet ? t('agent.live.siteYes') : t('agent.live.siteNo') })
           // the live view's own words: a stopped agent was live, so it is never "not live yet"
           : live.data.status === 'stopped' ? stoppedWords(live.data.stopped_at ?? null)
           : live.data.status === 'not_live' ? t('agent.live.summaryNot') : t(`live.status.${live.data.status}` as MessageKey)}</p>
+        <SwitchNote view={live.data} built={build.number} failure />
         <Link to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/use`}>{t('agent.live.manage')}</Link>
       </section>}
 
@@ -359,17 +363,19 @@ const STATE_TONE: Record<string, 'danger' | 'neutral'> = { failed: 'danger' };
 
 /** After the Go live click, what the server's deployer did with it (the live view): a failure with its reason and Start again, a start
  * or a wait in progress, or a stop with Start again. Only the click's own state is shown here; the channels are on Where it works. */
-function GoLiveState({ workspaceId, view, busy, onStart }: { workspaceId: string; view: LiveView; busy: boolean; onStart: () => void }) {
+function GoLiveState({ workspaceId, view, built, busy, onStart }: { workspaceId: string; view: LiveView; built: number | null; busy: boolean; onStart: () => void }) {
   const t = useText();
   const refusedStart = routeRefusedStart(view);   // Issue 134: a refusal before the serve, said once by the note below
   const failed = view.status === 'failed' && !refusedStart;
+  const kept = view.status === 'failed' && Boolean(view.still_serving || view.again);
   return <div>
-    <p role="status"><Badge mark tone={refusedStart ? 'warning' : STATE_TONE[view.status] ?? 'neutral'}>{refusedStart ? t('live.status.refused') : t(`live.status.${view.status}` as MessageKey)}</Badge>
-      {view.step && view.status === 'starting' ? <> <span dir="auto" className="bidi-auto">{view.step}</span></> : null}</p>
+    <SwitchNote view={view} built={built} failure />
+    {!kept && <p role="status"><Badge mark tone={refusedStart ? 'warning' : STATE_TONE[view.status] ?? 'neutral'}>{refusedStart ? t('live.status.refused') : t(`live.status.${view.status}` as MessageKey)}</Badge>
+      {view.step && view.status === 'starting' ? <> <span dir="auto" className="bidi-auto">{view.step}</span></> : null}</p>}
     {refusedStart ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
       : view.reason && <LiveReason view={view} role={failed ? 'alert' : undefined} />}
     <div className="spec-review-actions">
-      {view.can_start && <Button variant="primary" disabled={busy} onClick={onStart}>{t('live.start')}</Button>}
+      {view.can_start && <Button variant="primary" disabled={busy} onClick={onStart}>{t(kept ? 'card.golive.retry' : 'live.start')}</Button>}
       <Link className="ui-button ui-button--secondary" to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/use`}>{t('review.goLiveWhere')}</Link>
     </div>
   </div>;

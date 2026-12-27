@@ -8,6 +8,8 @@ import type { CurrentSpec, SpecDiff, SpecDiffIds } from "../../api/generated";
 import { readImprovementHistory, type ImprovementHistory } from "../../api/improvementClient";
 import { Button } from "../ui/primitives";
 import { useLiveView } from "../LivePanel";
+import { LiveReason } from "../LiveReason";
+import { SwitchNote } from "../SwitchNote";
 import { useAgentNext } from "../StatusStrip";
 import { saidWith, testCount } from "../nextStep";
 import { Chip, ErrBox, Group } from "./common";
@@ -23,7 +25,7 @@ const NOT_RESTORED = ["workspace_files", "memory", "knowledge_base", "outside_ef
 
 /** Whether the current version is the one that is live: the status line's own rule (a newer or a returned-to version may be current while
  * another one serves, and a stand-in model is a test). A server that starts no agents answers `live` only for the current version. */
-const isVersionLive = (view: LiveView) => view.status === "live" && !view.local && (view.current || !view.configured);
+const isVersionLive = (view: LiveView) => (view.status === "live" || view.again === true) && !view.local && (view.current || !view.configured);
 
 /** Where the current version stands, for the words around a return: it is live, the server is putting it live, another version serves, the
  * agent is stopped, or nothing serves. Null when this server cannot say (it starts no agents, or a stand-in model answers). */
@@ -162,6 +164,9 @@ export function OpsChanges({ wsId, onAsk }: { wsId: string; onAsk?: (request: st
             {cards.length > 0 && <span dir="auto" className="bidi-auto ops-muted">{cards.join(" · ")}</span>}
           </div>
         )}
+        {/* a version that did not go live, or is on its way, while another answers: said here as on the agent's other pages */}
+        <SwitchNote view={live} built={version} failure className="ops-sm" />
+        {live?.status === "failed" && (live.still_serving || live.again) && !live.refusal_code && <LiveReason view={live} className="ops-note" />}
         <p className="ops-note">{t("versions.changeHow")}</p>
       </Group>
 

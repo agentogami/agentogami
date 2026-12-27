@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { paymentNeededEvent, type PaymentNeeded, type PaymentNeededCode } from '../api/paymentNeeded';
 import { readKnowledge } from '../api/knowledgeCardsClient';
 import { liveNoticesClient } from '../api/liveNoticesClient';
-import { readLive, startLive, stopLive, type LiveView, type PublicChat, type RouteView } from '../api/goLiveClient';
+import { answers, readLive, startLive, stopLive, type LiveView, type PublicChat, type RouteView } from '../api/goLiveClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useViewMode } from '../store/viewMode';
 import { useAttemptStore } from '../store/liveAttempt';
@@ -17,6 +17,7 @@ import { StartersForm } from './StartersForm';
 import { UploadsForm } from './UploadsForm';
 import { PublicLinkSwitch, TeamChatAccess } from './LiveAccess';
 import { LiveReason } from './LiveReason';
+import { SwitchNote } from './SwitchNote';
 import { StopAgentButton } from './StopAgentButton';
 import { liveErrorLine } from './liveErrorLine';
 import './SpecReviewCard.css';
@@ -188,16 +189,19 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
   }
   const served = Boolean(view && view.configured);
   // A refresh of the live build is not "Going live failed" or a fresh start: the badge says what it is.
-  const status = !view ? '' : view.refresh === 'reverted' || view.refresh === 'mixed' ? t('live.refresh.badgeFailed') : view.refresh === 'running' && view.status === 'starting'
+  // an earlier version answers while this one is on its way or did not go live: the agent is live, and the line below says the rest
+  const kept = Boolean(view?.still_serving || (view?.again && !view.refresh));
+  const status = !view ? '' : kept && view.status !== 'live' ? t(view.audience === 'customer' && view.public_link === 'off' ? 'live.status.readyLinkOff' : 'live.status.live')
+    : view.refresh === 'reverted' || view.refresh === 'mixed' ? t('live.refresh.badgeFailed') : view.refresh === 'running' && view.status === 'starting'
     ? t('live.refresh.badgeRunning') : routeRefusedStart(view) || (view.status === 'failed' && liveRefusal(view)) ? t('live.status.refused')
     // Re-score item 9: a customer agent whose public link is off answers no one yet: "Ready · public link off", not "Live"
     : view.status === 'live' && view.audience === 'customer' && view.public_link === 'off' ? t('live.status.readyLinkOff')
     : t(`live.status.${view.status}` as MessageKey);
-  const linkOff = view?.status === 'live' && view.audience === 'customer' && view.public_link === 'off';
+  const answering = answers(view);
+  const linkOff = (view?.status === 'live' || Boolean(view?.still_serving || view?.again)) && view?.audience === 'customer' && view.public_link === 'off';
   const live = view?.status === 'live';
   // While a refresh runs (or failed and the previous version serves again) the agent still answers: the link, the widget and the
   // knowledge line stay (Issue #80 review; the public gateway keeps forwarding while the containers restart).
-  const answering = live || Boolean(view?.refresh);
   // why a live agent has no public chat page or widget on this platform (hosts/golive.py `public_chat`); one sentence, both cards
   // a public link the client has not turned on is not "unpublished": the switch below says what turning it on means
   const reason = answering && view && !view.chat_url && view.public_chat && view.public_link !== 'off' ? UNPUBLISHED[view.public_chat] : undefined;
@@ -216,9 +220,10 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
       {part !== 'widget' && <Channel bare={bare} label={t('agent.where.chat')}>
         {!bare && <h4><MessageSquare aria-hidden="true" strokeWidth={1.75} />{t('agent.where.chat')}</h4>}
         {view && served ? <>
-          {!cardShows && <p role="status"><Badge mark tone={linkOff ? 'neutral' : TONE[view.status] ?? 'neutral'}>{status}</Badge>
-            {view.step && view.status === 'starting' ? <> <span dir="auto" className="bidi-auto">{view.step}</span></> : null}
-            {view.version ? <> · {view.current ? t('live.thisVersion') : t('live.earlierVersion')}</> : null}</p>}
+          {!cardShows && <p role="status"><Badge mark tone={linkOff ? 'neutral' : kept ? 'success' : TONE[view.status] ?? 'neutral'}>{status}</Badge>
+            {view.step && view.status === 'starting' && !kept ? <> <span dir="auto" className="bidi-auto">{view.step}</span></> : null}
+            {view.version && !kept ? <> · {view.current ? t('live.thisVersion') : t('live.earlierVersion')}</> : null}</p>}
+          {!view.refresh && <SwitchNote view={view} built={build.number} failure />}
           {/*  (B): the first chat failed because the AI provider refused the agent's account or key: said in the person's language */}
           {view.status === 'failed' && view.failure_reason === 'provider_auth' && <p role="alert">{t('live.failed.providerAuth')}</p>}
           {view.status === 'failed' && (view.failure_reason === 'byok_key_unavailable' || view.failure_reason === 'model_settings_refused')
@@ -267,7 +272,7 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
             {!cardShows && view.can_stop && <StopAgentButton disabled={busy !== ''} onStop={() => act('stop', () => stopLive(workspaceId))} />}
             {(view.can_refresh || ((view.refresh === 'reverted' || view.refresh === 'mixed') && view.can_start)) && <Button variant="primary" disabled={busy !== ''}
               onClick={() => { setRefreshed(false); setAskRefresh(true); }}>{t(view.can_refresh ? 'live.refresh' : 'live.refresh.again')}</Button>}
-            {!cardShows && view.can_start && view.refresh !== 'reverted' && view.refresh !== 'mixed' && <Button variant="primary" disabled={busy !== ''} onClick={() => void act('start', () => startLive(workspaceId, view.allowed_origins))}>{t('live.start')}</Button>}
+            {!cardShows && view.can_start && view.refresh !== 'reverted' && view.refresh !== 'mixed' && <Button variant="primary" disabled={busy !== ''} onClick={() => void act('start', () => startLive(workspaceId, view.allowed_origins))}>{t(view.still_serving ? 'card.golive.retry' : 'live.start')}</Button>}
           </div></>
           : <>{!cardShows && <p role="status"><Badge>{t('live.status.off')}</Badge></p>}<p>{t('agent.where.unavailable')}</p></>}
       </Channel>}

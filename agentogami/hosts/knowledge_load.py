@@ -61,14 +61,19 @@ from agentogami.kernel.gateway.embeddings import EmbeddingRefused, EmbeddingVect
 from agentogami.kernel.gateway.pricing import Prices
 from agentogami.kernel.state.event_loop import run_async
 
-__all__ = ["KnowledgeLoadError", "load_knowledge", "render_load", "read_export"]
+__all__ = ["KnowledgeLoadError", "load_knowledge", "render_failure", "render_load", "read_export"]
 
 _INDEX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 Embed = Callable[[Sequence[str], int | None], Awaitable[list[list[float]]]]
 
 
 class KnowledgeLoadError(InspectError):
-    """The export or the project cannot be loaded; one line, never a text, a key or a vector."""
+    """The export or the project cannot be loaded; one line, never a text, a key or a vector. `code` is the embedding refusal's
+    (`EmbeddingRefused.code`), None for any other reason."""
+
+    def __init__(self, message: str, *, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def _place_ok(chunk: dict) -> bool:
@@ -167,16 +172,17 @@ async def _openai_embed(base_url: str, key: str, model: str, http_client: Any = 
         try:
             return await embedder.embed(texts, dimensions)
         except EmbeddingRefused as error:
-            raise KnowledgeLoadError(str(error)) from None
+            raise KnowledgeLoadError(str(error), code=error.code) from None
     embed.close = embedder.close  # type: ignore[attr-defined]
     return embed
 
 
 def load_knowledge(*, env: str = "dev", index: str | None = None, tenant: str | None = None, dry_run: bool = False,
                    environ: Mapping[str, str] | None = None, root: Path | None = None,
-                   embed: Embed | None = None, http_client: Any = None) -> list[dict]:
+                   embed: Embed | None = None, http_client: Any = None, begun: list[str] | None = None) -> list[dict]:
     """Embed and store the project's exported knowledge. Returns `[{index, sources, chunks, embedded}]`. `embed` is for
-    a test (a stand-in route) and so is `http_client` (the HTTP client the call goes through); production builds the OpenAI-compatible call from the project's own role and deploy file."""
+    a test (a stand-in route) and so is `http_client` (the HTTP client the call goes through); production builds the OpenAI-compatible call from the project's own role and deploy file.
+    `begun` collects the id of every source just before it is written, so a caller knows what a failed load may have changed."""
     environ = dict(os.environ if environ is None else environ)
     environ[ENV_VAR] = env
     settings = None
@@ -249,6 +255,8 @@ def load_knowledge(*, env: str = "dev", index: str | None = None, tenant: str | 
                                     or any(not math.isfinite(value) for vector in vectors for value in vector)):
                                 raise KnowledgeLoadError("the embedding route answered vectors of a size the store was not "
                                                          "migrated for, or not numbers")
+                            if begun is not None:
+                                begun.append(source["source_id"])     # before the store is asked: a write that fails may have happened
                             if not created:
                                 try:
                                     await store.create_index(item["index"], scope=scope, model_id=model_name, dimensions=size)
@@ -279,6 +287,11 @@ def load_knowledge(*, env: str = "dev", index: str | None = None, tenant: str | 
         raise
     except REFUSED as error:
         raise InspectError(refusal_for(error, settings).why) from None
+
+
+def render_failure(error: InspectError, begun: Sequence[str]) -> str:
+    """The JSON line of a load that failed. `written`: how many sources it had begun to write; 0 means the index is as it was."""
+    return json.dumps({"error": error.message, "code": getattr(error, "code", None), "written": len(begun)}, sort_keys=True)
 
 
 def render_load(results: Sequence[dict], *, as_json: bool, dry_run: bool = False) -> str:

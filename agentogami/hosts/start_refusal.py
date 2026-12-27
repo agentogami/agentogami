@@ -25,6 +25,14 @@ from agentogami.kernel.events.redact import redact_text
 SPEC_REFUSED = 'spec_refused'                 # the stable code
 REFUSED_AT = 'its spec is refused at '
 FIX = 'The Brain can fix this and build again.'
+# What a client reads when a version did not go live, in plain words: what Docker, the load or the provider said goes to the deployer's
+# log only. Studio translates each one as a whole (ui/src/components/hostPhrases.ts), so a sentence is never put together from parts.
+NOT_STARTED = 'This version did not start.'
+PAGE_NOT_STARTED = 'The chat page did not start with this version.'
+NOT_STOPPED = 'The agent could not be stopped.'
+KNOWLEDGE_NOT_LOADED = "The documents could not be read into the agent's knowledge."
+KNOWLEDGE_LATER = 'Your documents could not be loaded right now. Try again later.'
+KNOWLEDGE_LIMIT = "Loading your documents would go over this agent's spending limit. Ask the Brain to raise the limit, then try again."
 LOG_LINES = 200                               # NET-NEW: the app log lines read after a failed start (the refusal is the last)
 _PATH = r'[A-Za-z0-9_][A-Za-z0-9_.\-]{0,127}'
 _PATHS = re.compile(rf'{_PATH}(?:, {_PATH}){{0,7}}')

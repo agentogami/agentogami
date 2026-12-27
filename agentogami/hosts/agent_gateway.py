@@ -901,14 +901,17 @@ class AgentGateway:
         with a receipt of a real provider, "stand_in" when its receipt is a local test (an empty or missing provider counts as one, as
         `delivery_receipt.check_receipt` counts it), "unknown" when nothing proves either. A state answering the served version itself
         (status live) carries its receipt, and the gateway remembers it; while a newer version starts or after it failed, the state
-        carries none and the remembered one of the SAME served version decides. Nothing remembered (the platform restarted meanwhile):
-        unknown, the page is unavailable until the next live state (the person's own recorded receipt is in their workspace, which the
-        gateway does not read for an anonymous visitor)."""
+        carries none and says the served version's provider instead (`serving_provider`). A state of an earlier deployer says neither:
+        the remembered receipt of the SAME served version decides, and with nothing remembered (the platform restarted meanwhile) it is
+        unknown and the page is unavailable until the next live state (the person's own recorded receipt is in their workspace, which
+        the gateway does not read for an anonymous visitor)."""
         from agentogami.hosts.delivery_receipt import LOCAL_PROVIDERS   # (it loads Studio's records: only where the platform asks)
         if state.status == "live" and state.spec_ref == state.serving and state.receipt is not None:
             provider = state.receipt.get("provider") if isinstance(state.receipt, dict) else None
             local = not isinstance(provider, str) or provider == "" or provider in LOCAL_PROVIDERS
             self._receipts[workspace_id] = (state.serving, local)
+        elif state.serving is not None and state.serving_provider is not None:      # said by the deployer, also after a restart of the platform
+            self._receipts[workspace_id] = (state.serving, state.serving_provider == "" or state.serving_provider in LOCAL_PROVIDERS)
         known = self._receipts.get(workspace_id)
         if known is None or known[0] != state.serving:
             return "unknown"

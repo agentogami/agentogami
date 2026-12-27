@@ -154,7 +154,8 @@ export function NeedsSide({ workspaceId }: { workspaceId: string }) {
       ? (graded => graded.graded < test.of! ? `${t('dock.done.testedGraded', { passed: test.passed!, graded: graded.graded })} · ${restLine(t, num, graded.notGraded, test.untested ?? 0)}`
         : t('dock.done.tested', { passed: test.passed!, of: test.of! }))(gradedCounts(test.passed, test.of, test.failed, test.untested ?? 0))
       : test?.state === 'not_run' ? test.of !== null ? dockLine(ungradedWords(test.ungraded ?? 'could_not_run', test.of, 'dock')) : t('dock.done.notTestable') : null,
-    facts.live?.status === 'live' ? (facts.live.version !== null ? t('dock.done.liveN', { n: facts.live.version }) : t('dock.done.live')) : null,
+    facts.live?.status === 'live' ? (facts.live.version !== null ? t('dock.done.liveN', { n: facts.live.version }) : t('dock.done.live'))
+      : facts.live?.stillServing != null ? t('dock.done.liveN', { n: facts.live.stillServing }) : null,
   ].filter((line): line is string => line !== null);
   return <nav className="needs-side" aria-label="Needs you">
     {/* while a version is starting the going-live card says what is happening: "nothing needs you" stays unsaid, and so does its heading */}

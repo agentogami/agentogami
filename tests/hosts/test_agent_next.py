@@ -113,18 +113,24 @@ def test_only_the_workspaces_human_owner_reads_where_it_stands(state_db, owned, 
 
 def _view(**over):
     base = dict(configured=True, status='live', local=False, current=True, can_start=False, version=None, still_serving=None,
-                team_chat=None, public_link=None, chat_url=None)
+                team_chat=None, public_link=None, chat_url=None, again=False, refresh=None)
     return SimpleNamespace(**{**base, **over})
 
 
 def test_the_live_view_reads_as_the_strip_reads_it():
     assert live_of(_view(configured=False), 1) is None
     assert live_of(_view(local=True), 1).status == 'not_live', 'a stand-in model gateway is a test, not live'
-    assert live_of(_view(version=SimpleNamespace(version='v3')), 1).version == 3
+    assert live_of(_view(version=SimpleNamespace(version='v3', number=None)), 1).version == 3
     assert live_of(_view(), 2).version == 2, 'live on the committed build: its number'
     assert live_of(_view(current=False), 2).version is None
-    failed = live_of(_view(status='failed', still_serving=SimpleNamespace(version='v1')), 2)
+    failed = live_of(_view(status='failed', still_serving=SimpleNamespace(version='v1', number=None)), 2)
     assert (failed.status, failed.still_serving) == ('failed', 1)
+    # a build's own version text is a hash: the number the person knows it by comes with it
+    hashed = SimpleNamespace(version='9f2c51d0', number=4)
+    failed = live_of(_view(status='failed', version=SimpleNamespace(version='0a7be1c2', number=5), still_serving=hashed), 5)
+    assert (failed.version, failed.still_serving, failed.earlier_answers) == (5, 4, True)
+    unknown = live_of(_view(status='failed', still_serving=SimpleNamespace(version='9f2c51d0', number=None)), 5)
+    assert (unknown.still_serving, unknown.earlier_answers) == (None, True), 'it answers, whatever its number is'
 
 
 def test_d836_the_strip_is_told_where_to_talk_to_the_live_agent():
@@ -229,7 +235,7 @@ def test_the_cards_that_wait_follow_the_strips_order():
         ended = stopped.model_copy(update={'run': NextRun(run_id='r', status=status)})
         assert open_cards_of(ended) == [], f'the last run ended {status}, then the person stopped the agent: still nothing waits'
         # an earlier version still answers people: the agent is live, not stopped, so the failed run is said
-        serving = ended.model_copy(update={'live': NextLive(status='stopped', can_start=True, still_serving=1)})
+        serving = ended.model_copy(update={'live': NextLive(status='stopped', can_start=True, still_serving=1, earlier_answers=True)})
         assert open_cards_of(serving) == ['trouble']
     asks = stopped.model_copy(update={'run': NextRun(run_id='r', status='waiting_approval', approval=True)})
     assert open_cards_of(asks) == ['build'], 'an approval the Brain asked for since still waits'

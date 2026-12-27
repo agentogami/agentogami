@@ -753,7 +753,7 @@ def test_a_new_version_replaces_the_old_and_a_failed_one_brings_the_old_back(tmp
     docker.fail = {'knowledge': 1}
     deployer.tick()
     failed = state(deployer)
-    assert failed.status == 'failed' and 'knowledge could not be loaded' in failed.reason
+    assert failed.status == 'failed' and failed.reason == "The documents could not be read into the agent's knowledge."
     assert failed.serving == SPEC2 and failed.serving_request_id == second, 'the previous version keeps serving'
     assert 'leaked-value' not in failed.reason, 'a docker message never carries a value into Studio'
     ups = docker.compose_files('up')
@@ -2699,3 +2699,46 @@ def test_model_route_a_refusal_left_behind_never_shadows_a_serve_that_an_excepti
     assert second.tick() == [rid]
     assert not marker.exists(), 'unlinked before the serve went ahead'
     assert state(second).request_id == rid and state(second).status == 'live'
+
+
+class LoadSays(NthDocker):
+    """The image's own load command, which says on its JSON line what failed and how much it had begun to write."""
+
+    def __init__(self, says, **kwargs):
+        super().__init__(**kwargs)
+        self.says = says
+
+    def __call__(self, args, timeout=900):
+        code, text = super().__call__(args, timeout)
+        return (code, json.dumps(self.says) + '\nagentogami knowledge load: ' + self.says['error']) if self.step(args) == 'knowledge' and code else (code, text)
+
+
+HTTP_402 = 'the embedding route refused the request (HTTP 402)'
+
+
+@pytest.mark.parametrize('says,loads,revert,reason', [
+    ({'error': HTTP_402, 'code': 'route', 'written': 0}, 1, 'restored', 'Your documents could not be loaded right now. Try again later.'),
+    ({'error': HTTP_402, 'code': 'route', 'written': 1}, 2, 'mixed', 'Your documents could not be loaded right now. Try again later.'),
+    ({'error': 'the budget refuses the embedding request (cost)', 'code': 'budget', 'written': 0}, 1, 'restored',
+     "Loading your documents would go over this agent's spending limit. Ask the Brain to raise the limit, then try again."),
+    ({'error': 'knowledge/x: a chunk is malformed', 'code': None, 'written': 0}, 1, 'restored',
+     "The documents could not be read into the agent's knowledge."),
+], ids=['nothing written', 'one begun', 'spending limit', 'another reason'])
+def test_a_failed_load_that_wrote_nothing_needs_no_second_load_and_leaves_no_doubt_about_the_documents(tmp_path, says, loads, revert, reason):
+    """The route refused the first request of the load, before anything was written, and the client was told their documents may be mixed.
+    Only the load's own word that it wrote nothing counts; one source begun, or an image that says nothing, is loaded again as before."""
+    lines = []
+    docker = LoadSays(says, fail={'knowledge': 1})
+    first = deployer_of(tmp_path)
+    enqueue(first, spec=SPEC, event='e1')
+    first.tick()
+    deployer = deployer_of(tmp_path, docker=docker)
+    deployer.log = lines.append
+    enqueue(deployer, spec=SPEC2, order=2, event='e2')
+    deployer.tick()
+    failed = state(deployer)
+    assert (failed.status, failed.revert, failed.serving, failed.reason) == ('failed', revert, SPEC, reason)
+    assert len([call for call in docker.calls if docker.step(call) == 'knowledge']) == loads
+    [line] = [line for line in lines if 'failed at' in line]
+    assert "failed at 'loading knowledge'" in line and says['error'] in line
+    assert line.endswith('with its own knowledge' if revert == 'restored' else 'could not be loaded again')
