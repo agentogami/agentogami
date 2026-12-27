@@ -130,7 +130,7 @@ def test_a_self_test_runs_free_sql_on_the_clients_database_through_the_delivered
         async def read(self, destination, credential, query, statement, bound, **kwargs):
             if getattr(query, 'tables', None) is not None or saved:
                 statements.append(statement)
-            if down:
+            if down and 'job' in shared:   # reached while the agent was designed and built, gone when its test runs
                 raise SqlRefused('database_connection_refused')
             return await super().read(destination, credential, query, statement, bound, **kwargs)
     import agentogami.adapters.sql as sql_adapter
@@ -190,7 +190,7 @@ def test_a_self_test_runs_free_sql_on_the_clients_database_through_the_delivered
 
     replies = [ToolCall('record_needs', {'statements': WORDS}), ToolCall('record_connection_need', need), Text('Card'),
                ToolCall('test_connection', {'ref': 'reports'}), Text('Tested'),
-               ToolCall('propose_named_query', free), design, Text('Designed'),
+               *([ToolCall('try_named_query', {**free, 'examples': {}})] if saved else []), ToolCall('propose_named_query', free), design, Text('Designed'),
                build, Text('Built'),
                ToolCall('create_task', {'objective': 'SOURCE_TASK_ORACLE_NEVER_VISIBLE',
                    'constraints': ['SOURCE_CONSTRAINT_NEVER_VISIBLE'], 'done_criteria': ['SOURCE_CHECKER_NEVER_VISIBLE'],
@@ -244,7 +244,8 @@ def test_a_self_test_runs_free_sql_on_the_clients_database_through_the_delivered
             chosen = await api.put(f'/api/workspaces/{wid}/composition/audience', headers=_headers(),
                                    json={'audience': 'internal', 'expected_revision': 0})
             assert chosen.status_code == 200, chosen.text
-            job = await _published(api, kernel, wid)
+            job = shared['job'] = await _published(api, kernel, wid)
+            statements.clear()   # what the Brain's own try of a saved question read
             if mode == 'unmarked':
                 assert (await api.post('/api/credentials/reports/dedicated', headers=_headers(), json={
                     'dedicated': False, 'expected_revision': 0, 'expected_mark': 1})).status_code == 204
