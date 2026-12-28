@@ -847,8 +847,11 @@ async def open_kernel(
         # 05.38: explicit trusted-host knowledge binding, only for a spec that selected knowledge or retrieval.
         local_retrieval = knowledge = None
         if _test_world is None:
-            from agentogami.hosts.golive_documents import approved_pins
             from agentogami.hosts.knowledge_wiring import build_knowledge_host
+            approved = None
+            if products is not None:   # a served agent runs without the brain package, which this module needs
+                from agentogami.hosts.golive_documents import approved_pins
+                approved = partial(approved_pins, products)
             fetcher, scraper = _knowledge_fetcher, None
             if fetcher is None and 'knowledge' in spec.capabilities:
                 from agentogami.adapters.http.web import WebFetcher, create_web_client
@@ -862,7 +865,7 @@ async def open_kernel(
                                                               fetcher=fetcher, scraper=scraper,
                                                               # a delivered agent has no workspaces, only its own package
                                                               package=client.root if products is None else None,
-                                                              approved=None if products is None else partial(approved_pins, products))
+                                                              approved=approved)
         from agentogami.hosts.spec_routing import DesignedPlans
         designed_plans = DesignedPlans(settings.client_id, deploy, research, authority)
         # phase 2: a direct route's model ids (`deploy/<env>.route.yaml`, written by the Go live deployer), checked
