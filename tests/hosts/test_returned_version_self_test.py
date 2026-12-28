@@ -15,6 +15,7 @@ from sqlalchemy import select, update
 
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers, _who  # noqa: F401
 from test_api import no_network  # noqa: F401
+from test_d638_client_request_host import _say
 from test_autopilot_window import _drive, _no_deployment_judge  # noqa: F401
 from test_brain_mounting_union import _serve, _turn
 from test_improve_after_build import _built
@@ -346,3 +347,66 @@ def test_a_build_that_was_never_a_return_keeps_its_own_refusal():
     with pytest.raises(QualityRefused) as refused:
         run_async(build_approval(None, None, 'ws', (), authority=None))
     assert str(refused.value) == NO_APPROVAL
+
+
+async def _asks_for_changes(api, kernel, wid, text, note):
+    """The client writes `text` and answers the build card with "Request changes" and `note`; the Brain takes it back to its desk."""
+    result = await api.post(f'/api/sessions/brain:{wid}/runs', headers=_headers(), json={'input': text, 'request_key': 'first-try'})
+    assert result.status_code == 202, result.text
+    [lease] = await kernel.runtime.claim('first-try', 1)
+    await kernel.runtime.execute(lease)
+    [card] = (await api.get('/api/approvals', headers=_headers())).json()
+    decided = await api.post(f"/api/approvals/{card['approval_id']}", headers=_headers(),
+                             json={'decision': 'request_changes', 'revision': card['revision'], 'note': note})
+    assert decided.status_code == 200, decided.text
+    [lease] = await kernel.runtime.claim('first-try', 1)
+    await kernel.runtime.execute(lease)
+
+
+def test_the_checker_of_a_version_returned_to_reads_only_what_the_client_said_until_its_own_build(brain_api_db, brain_client, tmp_path):
+    """The client approved version 1, then said "we now open Monday 8:00-14:00" and approved version 2. The self-test of version 1 after
+    the return was given that sentence and failed the hours version 1 was built with. The newest version is tested as before, with
+    what the client said after its approval too."""
+    from agentogami.hosts.quality_client_requests import typed_until
+    monday, note = 'We now open Monday 8:00 to 14:00.', 'Please say it in one sentence.'
+    after, last = 'Thank you, that looks right.', 'We are also closed on bank holidays.'
+    settings, client, products, wid, shared, source = _agent(brain_api_db, tmp_path, brain_client, [CASE],
+        _changed, Text('I will change it.'), lambda p, w: _changed(p, w, 'Answer the supplied case in one sentence.'),
+        Text('Built again.'), Text('You are welcome.'), Text('Noted.'))
+    who = _who(settings.client_id)
+
+    async def scenario():
+        async with _serve(settings, client, products, source) as (api, kernel):
+            shared['kernel'] = kernel
+
+            async def said(job):
+                return await typed_until(kernel, products, who, wid, job.claim.run_id, job.claim.approval_id)
+            first = await _first_version(api, kernel, wid)
+            await _drive(kernel, products, first)
+            before = await said(first)
+            assert before, 'what the client said for version 1, and until its first test'
+
+            await _asks_for_changes(api, kernel, wid, monday, note)
+            _, newest = await _rebuild(api, kernel, wid, 'Now build it, please.')
+            await _pass(kernel)   # the platform starts the test that card promised
+            [promised] = [job for job in await _jobs(kernel, wid) if job.claim.approval_id == newest]
+            await _drive(kernel, products, promised)
+            await _say(api, kernel, wid, 'after', after)
+            second = await _tested(api, kernel, products, wid, 'second-version')
+            heard = await said(second)
+            assert heard == (*before, monday, note, 'Now build it, please.', after), 'the newest version: everything until its test'
+
+            await _return_to(api, wid, 1, 'back-to-1')
+            await _say(api, kernel, wid, 'last', last)
+            again = await _tested(api, kernel, products, wid, 'returned-version')
+            assert again.claim.approval_id == first.claim.approval_id != second.claim.approval_id
+            returned = await said(again)
+            assert returned and not {monday, note, after, last} & set(returned), returned
+            assert returned == before[:len(returned)], 'what its build was made from, in the same order'
+            assert await said(second) == heard, 'the test of version 2 reads the same as before the return'
+
+            await _return_to(api, wid, 2, 'on-to-2')
+            on = await _tested(api, kernel, products, wid, 'newest-again')
+            assert await said(on) == (*heard, last), 'no later build: nothing is left out'
+            assert await typed_until(kernel, products, who, wid, again.claim.run_id) == (*heard, last), 'without an approval: as before'
+    run_async(scenario())
