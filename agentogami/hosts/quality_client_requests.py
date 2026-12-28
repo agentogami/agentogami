@@ -175,6 +175,11 @@ class ClientRequestWriter:
         from agentogami.hosts.tried_values import tried_values
         return await tried_values(self.kernel, self.products, principal, workspace_id)
 
+    async def returned_to(self, principal, workspace_id) -> bool:
+        """Whether the current version is one the person returned to."""
+        from agentogami.hosts.build_approval import returned_builds
+        return bool(await asyncio.to_thread(returned_builds, self.products, principal, workspace_id))
+
     async def prepare(self, principal, workspace_id, run_id, within=None) -> tuple[str, float] | None:
         """(the committed build's improvement task, the seconds the staging run has left; `within`: the seconds the platform gives it
         where no run asks, before the self-test it starts), or None, with nothing recorded, while
@@ -275,7 +280,7 @@ class ClientRequestWriter:
         for payload in events:
             if payload.get('task') == task:
                 return payload
-        if await self._returned(principal, workspace_id):
+        if await self.returned_to(principal, workspace_id):
             return None
         messages, documents = await self.words(principal, workspace_id)
         # What the client says to the designer (a paragraph naming its tools) is never a need of the agent's users
@@ -357,10 +362,6 @@ class ClientRequestWriter:
         self.waiting.pop(key, None)
         return payload
 
-    async def _returned(self, principal, workspace_id) -> bool:
-        from agentogami.hosts.build_approval import returned_builds
-        return bool(await asyncio.to_thread(returned_builds, self.products, principal, workspace_id))
-
     def _not_yet(self, key, why) -> None:
         """Nothing recorded: the next staging of this build asks again; this staging's receipt says so."""
         self.waiting[key] = NOT_YET.format(why)
@@ -374,7 +375,7 @@ class ClientRequestWriter:
                                                 authority=self.kernel.composer._authority)
         store = await asyncio.to_thread(self.products.owned, principal, workspace_id)
         cases, note = await asyncio.to_thread(recorded_cases, store, workspace_id, task,
-                                              until_task=await self._returned(principal, workspace_id))
+                                              until_task=await self.returned_to(principal, workspace_id))
         if note is None and task is not None and not any(payload.get('task') == task for payload in _events(store, workspace_id)):
             note = self.waiting.get(self._key(principal, workspace_id, task))
         return await self.live(principal, workspace_id, cases), note
