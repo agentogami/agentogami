@@ -163,11 +163,13 @@ class WorkspaceRetriever:
         return await PgvectorRetriever(KnowledgeStore(self._engine), index=self.index, embedder=self.embedder, floor=self.floor,
                                        readable=Readable(workspace, ids), keyword=self.keyword).catalog(scope=scope, offset=0)
 
-    async def pinned_documents(self, identity, pins):
+    async def pinned_documents(self, identity, pins, package=None, approved=None):
         """The pinned sources of `pins` this agent may read for the run `identity` names (the request tail's own identity, never
         a model argument), read as `library_catalog` reads: the run's tenant, its immutable workspace origin and the agent's own list;
         each only while its stored content is the pinned one. () for a run that cannot be read, a customer agent without a list or no
-        pins, so another workspace's document is never read, whatever the spec names."""
+        pins, so another workspace's document is never read, whatever the spec names. `package`: where a delivered agent finds the
+        pinned text while its store holds another (`structured_read.pinned_documents`). `approved(principal, workspace, pins)`: the platform's own answer to which
+        contents of them the owner approved (`golive_documents.approved_pins`)."""
         ids = agent_source_ids(self._audience, self._listed)
         if ids == () or not pins:
             return ()
@@ -177,8 +179,11 @@ class WorkspaceRetriever:
             found, workspace = await run_workspace(connection, scope, identity.run_id)
         if not found:
             return ()
+        if approved is not None:
+            pins = await approved(principal, workspace, pins)
         return await PgvectorRetriever(KnowledgeStore(self._engine), index=self.index, embedder=self.embedder, floor=self.floor,
-                                       readable=Readable(workspace, ids), keyword=self.keyword).pinned_documents(scope=scope, pins=pins)
+                                       readable=Readable(workspace, ids), keyword=self.keyword).pinned_documents(
+                                           scope=scope, pins=pins, package=package)
 
     async def _bound(self, scope):
         ids = agent_source_ids(self._audience, self._listed)

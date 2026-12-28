@@ -344,13 +344,15 @@ class ClientExport:
             raise ExportRefused('knowledge: the owner\'s ingest records are unavailable', part='knowledge') from None
 
     async def export(self, principal, wid, *, client, audience, channels, domain_tools=(), expected=None, email_relay=False,
-                     quality=None, main_model=None):
+                     quality=None, main_model=None, confirmed=None):
         """The checked project zip of the committed build. `expected` (a SpecRef) is the build the caller's request names: the
         export refuses (a 'retry' refusal) when another build is committed under the workspace lock (B3-08). `email_relay` is
         true only for this platform's own Go live, which sends the served agent's email for it. `quality` is the
         quality gate the client's export passed (`DesignerFlow.export_gate`), written as `export-report.json`'s `quality`.
         `main_model` (Go live only) is the deploy row the owner chose for the agent's main role (`composer.with_main_model`, as a
-        Studio run assembles it): agent.yaml names and the deploy files price that row. None: the build exactly as it was."""
+        Studio run assembles it): agent.yaml names and the deploy files price that row. None: the build exactly as it was.
+        `confirmed` (Go live only) is what the owner confirmed of the documents the agent carries whole: the package names the content
+        it carries, or the export refuses (`golive_documents.with_confirmed`)."""
         package_name(client)  # refuse paths before any output is created
         tools = tuple(domain_tools)
         if tools and audience != 'internal':
@@ -370,6 +372,9 @@ class ClientExport:
                 from agentogami.kernel.compose.composer import model_chains
                 spec = with_main_model(spec, self.kernel.client.deploy, main_model, model_chains(self.kernel.client.spec))
             knowledge = await self._knowledge(principal, wid, spec, audience)
+            if confirmed is not None:
+                from agentogami.hosts.golive_documents import with_confirmed
+                spec = await asyncio.to_thread(with_confirmed, spec, knowledge, confirmed)
             cases = await self._cases(principal, wid)
             woocommerce = self._woocommerce(spec)
             # One synchronous call under the owned OS writer: preparation waits for it,

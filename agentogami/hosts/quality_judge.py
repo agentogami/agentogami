@@ -277,16 +277,18 @@ def documents_withheld(case) -> bool:
     return kind is None or kind in PLANTED_CLASSES
 
 
-async def judge_pinned_documents(engine, *, scope, workspace_id, spec, refs):
+async def judge_pinned_documents(engine, *, scope, workspace_id, spec, refs, approved=()):
     """The pinned block the evaluated agent had in front of it in its test world, for the judge: the spec's pins that the
     world pins at the same content (`refs`, the fixture's `knowledge_refs`), read from this workspace's store while unchanged and
-    rendered by the agent's own renderer (`retrieval.pinned.render_pinned`); None when nothing qualifies. Never the agent's words."""
+    rendered by the agent's own renderer (`retrieval.pinned.render_pinned`); None when nothing qualifies. Never the agent's words. `approved`: the pins with the
+    contents the owner confirmed since the build (`golive_documents.approved_pins`), as the agent's test world has them."""
     from agentogami.capabilities.knowledge.store import KEYWORD_LEGACY, KnowledgeStore, PgvectorRetriever, Readable
     from agentogami.capabilities.retrieval.pinned import render_pinned
     retrieval = (getattr(spec, 'capabilities', None) or {}).get('retrieval') or {}
     index = retrieval.get('index')
     held = {ref['source_id']: ref['content_sha256'] for ref in refs or () if ref.get('index_name') == index}
-    pins = tuple((pin['source'], pin['sha256']) for pin in retrieval.get('pinned') or () if held.get(pin['source']) == pin['sha256'])
+    named = approved or tuple((pin['source'], pin['sha256']) for pin in retrieval.get('pinned') or ())
+    pins = tuple((source, sha) for source, sha in named if held.get(source) == sha)
     if not pins or not workspace_id:
         return None
     retriever = PgvectorRetriever(KnowledgeStore(engine), index=index, embedder=None,
@@ -938,10 +940,15 @@ class QualityJudgeStarter(_starter_base()):
         if instructions is not None:
             # The pinned documents the agent had in front of it, as given (the platform criteria read them with the instructions)
             from agentogami.contracts import TenantScope
+            from agentogami.hosts.golive_documents import approved_pins, pins_of
+            documents_carried = pins_of(self.target_spec)
+            approved_documents = (await approved_pins(self.products, (await self._owner()).principal, self.scope.workspace_id,
+                                                      documents_carried.items()) if documents_carried else ())
             pinned = await judge_pinned_documents(self.target.host.engine,
                 scope=TenantScope(client_id=self.scope.client_id, tenant_id=self.scope.tenant_id),
                 workspace_id=self.scope.workspace_id, spec=self.target_spec,
-                refs=self.fixture.model_dump(mode='json').get('knowledge_refs') or ())
+                refs=self.fixture.model_dump(mode='json').get('knowledge_refs') or (),
+                approved=approved_documents)
         try:
             request = build_judge_request(self.protected_case, evidence, settings=self.settings,
                                           fixture=self.fixture, cited_passages=passages,

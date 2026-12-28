@@ -99,8 +99,9 @@ def page_id(wid, page=PAGE):
     return selected_source_id({'kind': 'pages', 'workspace_id': wid}, page)
 
 
-async def commit_design(kernel, products, run_id, wid, listed):
-    """The kernel's own approved build of the designer's typed draft, searching only `listed` (05.37 -> 05.18)."""
+async def commit_design(kernel, products, run_id, wid, listed, retrieval=None):
+    """The kernel's own approved build of the designer's typed draft, searching only `listed` (05.37 -> 05.18). `retrieval`: more of
+    its retrieval config, for example the documents it carries whole."""
     from agentogami.contracts import AgentSpec
     from brain import designer_ops as ops
     from agentogami.hosts import brain_designer_ops as engine
@@ -113,7 +114,7 @@ async def commit_design(kernel, products, run_id, wid, listed):
     main = kernel.client.spec.models['main']
     draft = engine.new_draft(wid, model=main.model, max_output_tokens=main.max_output_tokens, currency='USD', per_run=1.0)
     raw = {**draft.spec, 'instructions': DRAFT['system_prompt'],
-           'capabilities': {'retrieval': {'index': INDEX, 'floor': 0.0, 'sources': list(listed)}},
+           'capabilities': {'retrieval': {'index': INDEX, 'floor': 0.0, 'sources': list(listed), **(retrieval or {})}},
            'models': {**draft.spec['models'], 'embedding': {'model': 'embedding-test:embed-test', 'max_output_tokens': 1}}}
     draft = draft.model_copy(update={'spec': raw, 'spec_hash': spec_hash(AgentSpec.model_validate(raw)),
         'purpose_at': 'sha256:' + '1' * 64, 'knowledge_names': {source_id: PAGE for source_id in listed}})

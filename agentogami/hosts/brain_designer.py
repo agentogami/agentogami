@@ -33,6 +33,7 @@ from agentogami.contracts import GuardViolation, NotFound, Principal, SpecRef
 from brain.phases import (PHASE_LABELS, BuildFact, DesignFact, PhaseFacts, PhaseReport, SelfTestFact,
     SourceFact, WAITING_REASON, evaluate, named, phase_fact, source_test_failed, sources_ref)
 from brain.ext.workspace import WorkspaceBusy, WorkspaceError
+from agentogami.hosts.golive_documents import NamedDocuments
 from agentogami.hosts.product_routes import ProductBody, read_body
 from agentogami.hosts.agent_copy_origins import carried_report, testable_copy
 from agentogami.hosts.spec_approval import CARRIED_SUBJECT, COPY_SELF_TEST_SUBJECT, DELIVER_SUBJECT, SPEC_SUBJECT, WAIVER_SUBJECT, SpecApprovals, carried_ref, waiver_ref
@@ -358,6 +359,7 @@ class DeliverBody(ProductBody):
     # The person's consent to the public link notice the Go live card showed (`golive.PUBLIC_LINK_NOTICE`), as its digest: the
     # click then also turns a customer agent's public link on (`GoLive.link_at_golive`). Absent (an older Studio): it does not.
     public_link_notice: Sha | None = None
+    documents: NamedDocuments = {}   # the replaced documents the card named beside the button; absent (an older Studio): none
 
 
 class ReceiptBody(ProductBody):
@@ -1050,6 +1052,8 @@ class DesignerFlow:
             await self._delivery.decide(actor, wid, spec_ref, decision='confirm', request_id=body.request_id)
         if self.golive is not None:
             await self._link(actor, wid, body, forget)
+            if body.documents:
+                await self.golive.confirm_with_golive(actor, wid, body.documents, body.request_id)
             await self.golive.after_deliver(actor, wid)
         return await self.review(actor, wid)
 
