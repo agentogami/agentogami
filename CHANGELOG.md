@@ -6,6 +6,11 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- A live agent moves to another version without a gap. A Go live for a new version, a return to another version and a refresh of the
+  knowledge start the new version beside the one that answers, check it, and only then move the visitors; the old one stays up to two
+  minutes more so that answers under way can end. When the new version does not start, the old one goes on answering and Studio says
+  which version answers. Where the server has no memory for a second copy, or the agent went live on an earlier release, the first
+  move still replaces it in place, and the agent does not answer for about half a minute (docs/SELF-HOSTING.md).
 - Fix: after a self-test, the Brain is told that a question without a grade (it could not be tried or graded) says nothing about the agent,
   and does not change the agent because of it. Where it and the pages said that the self-test must run again, they say that a new self-test
   can decide it: the test is a report, never a condition.
