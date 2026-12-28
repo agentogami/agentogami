@@ -3,13 +3,14 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ConnectView } from '../api/developerKeysClient';
-import { answers, startLive, stopLive, teamChatPath, type LiveView } from '../api/goLiveClient';
+import { answers, startAgain, stopLive, teamChatPath, type LiveView } from '../api/goLiveClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAgentLimits } from '../hooks/useAgentLimits';
 import { useText, type MessageKey } from '../i18n';
 import { ConnectNotReady, connectErrorKey, CopyValue, Examples, Keys, Limits, McpExamples, TestConnection, useConnectView } from './ConnectPanel';
 import { PublicLinkSwitch, TeamChatAccess } from './LiveAccess';
 import { StopAgentButton } from './StopAgentButton';
+import { ReplacedDocuments } from './ReplacedDocuments';
 import { SwitchNote } from './SwitchNote';
 import { LivePanel, useLiveView } from './LivePanel';
 import { useNumber } from './hostPhrases';
@@ -114,11 +115,12 @@ function ChatCard({ workspaceId, view, onHow }: { workspaceId: string; view: Liv
         {answering && !team && <div className="use-actions"><PublicLinkSwitch workspaceId={workspaceId} view={view} compact /></div>}
         {view.status === 'not_live' && <p className="use-note">{build.number !== null ? t('agent.where.chatNotVersion', { n: num(build.number) }) : t('agent.where.chatNot')}{' '}
           <Link to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/design`}>{t('agent.where.review')}</Link></p>}
+        {view.can_start && <ReplacedDocuments view={view} className="use-note" />}
         {(view.can_stop || (view.can_start && view.refresh !== 'reverted' && view.refresh !== 'mixed')) && <div className="use-actions">
           {view.can_stop && <StopAgentButton disabled={busy} onStop={() => act(() => stopLive(workspaceId))} ask={askStop}
             onAsked={() => setParams(current => { const next = new URLSearchParams(current); next.delete('stop'); return next; }, { replace: true })} />}
           {view.can_start && view.refresh !== 'reverted' && view.refresh !== 'mixed' && <Button variant="primary" disabled={busy}
-            onClick={() => void act(() => startLive(workspaceId, view.allowed_origins))}>{t(view.still_serving || view.again ? 'card.golive.retry' : 'live.start')}</Button>}
+            onClick={() => void act(() => startAgain(workspaceId, view))}>{t(view.still_serving || view.again ? 'card.golive.retry' : 'live.start')}</Button>}
         </div>}
         {error && <p role="alert" dir="auto" className="connect-error bidi-auto">{error}</p>}
       </>}

@@ -123,6 +123,9 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ["The documents could not be read into the agent's knowledge.", 'host.golive.docs'],
   ["Your documents could not be loaded right now. Try again later.", 'host.golive.docsLater'],
   ["Loading your documents would go over this agent's spending limit. Ask the Brain to raise the limit, then try again.", 'host.golive.docsLimit'],
+  ["A document that is always in front of the agent was replaced. Start again to use the new file.", 'host.golive.docChanged'],
+  ["A document that is always in front of the agent is now too long for that. Make it shorter, or ask the Brain to build the agent again so that it searches the document.", 'host.golive.docTooLong'],
+  ["The agent could not take the new text of a document that is always in front of it.", 'host.golive.docNotUsable'],
   ["the server could not finish going live; try again", 'host.golive.server'],
   // The host's and the page's own fixed error sentences that reach a person as written (an upload refused, a read that did not
   // arrive, the browser's own "Failed to fetch"). Only error displays call `phrase` on them; nothing a client wrote is in this table.

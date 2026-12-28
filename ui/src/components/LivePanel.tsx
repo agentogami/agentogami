@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { paymentNeededEvent, type PaymentNeeded, type PaymentNeededCode } from '../api/paymentNeeded';
 import { readKnowledge } from '../api/knowledgeCardsClient';
 import { liveNoticesClient } from '../api/liveNoticesClient';
-import { answers, readLive, startLive, stopLive, type LiveView, type PublicChat, type RouteView } from '../api/goLiveClient';
+import { answers, readLive, startAgain, startLive, stopLive, type LiveView, type PublicChat, type RouteView } from '../api/goLiveClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useViewMode } from '../store/viewMode';
 import { useAttemptStore } from '../store/liveAttempt';
@@ -17,6 +17,7 @@ import { StartersForm } from './StartersForm';
 import { UploadsForm } from './UploadsForm';
 import { PublicLinkSwitch, TeamChatAccess } from './LiveAccess';
 import { LiveReason } from './LiveReason';
+import { ReplacedDocuments } from './ReplacedDocuments';
 import { SwitchNote } from './SwitchNote';
 import { StopAgentButton } from './StopAgentButton';
 import { liveErrorLine } from './liveErrorLine';
@@ -206,6 +207,8 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
   // a public link the client has not turned on is not "unpublished": the switch below says what turning it on means
   const reason = answering && view && !view.chat_url && view.public_chat && view.public_link !== 'off' ? UNPUBLISHED[view.public_chat] : undefined;
   const unpublished = reason ? t(reason) : undefined;
+  // a start of the live version (a new website, say) that stopped because a document has a new file: the click that names it goes on with it
+  const stoppedForFile = live && view?.refusal_cause === 'document_changed';
   const startersOpen = Boolean(view && view.audience === 'customer' && view.current
     && ((live && view.snippet && !unpublished) || (view.status === 'failed' && view.can_start)));
   const [before, after] = t('live.sessionNote', { header: '\uE000' }).split('\uE000');   // the header name is one unbroken left-to-right word
@@ -258,7 +261,8 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
           {view.refresh === 'running' && <p role="status" dir="auto" className="bidi-auto">{t('live.refresh.running')}</p>}
           {view.refresh === 'reverted' && <p role="alert" dir="auto" className="bidi-auto">{t('live.refresh.reverted')}</p>}
           {view.refresh === 'mixed' && <p role="alert" dir="auto" className="bidi-auto">{t('live.refresh.mixed')}</p>}
-          {refreshed && live && !view.refresh && <p role="status">{t('live.refresh.done')}</p>}
+          {/* a refresh the host refused leaves the agent live on what it had, with the reason above: that is not a refresh that worked */}
+          {refreshed && live && !view.refresh && !view.reason && <p role="status">{t('live.refresh.done')}</p>}
           {view.can_refresh && <p>{t('live.refresh.hint')}</p>}
           {offersRefresh && reading && <p role="status">{t('live.refresh.reading')}</p>}
           {/*  privacy: where the server keeps its secret files is for the owner or operator (Advanced). The client is told who to ask. */}
@@ -268,11 +272,13 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
           {answering && !(advanced && (view.identity_secret_file || view.staff_token_file)) && <p className="live-advanced-note">{t('live.advancedNote')}</p>}
           {!cardShows && !live && view.status === 'not_live' && <p>{build.number !== null ? t('agent.where.chatNotVersion', { n: num(build.number) }) : t('agent.where.chatNot')}</p>}
           {!cardShows && !live && view.status === 'not_live' && <p><Link to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/design`}>{t('agent.where.review')}</Link></p>}
+          {((view.can_start && !cardShows) || stoppedForFile) && <ReplacedDocuments view={view} />}
           <div className="spec-review-actions">
+            {stoppedForFile && <Button variant="primary" disabled={busy !== ''} onClick={() => void act('start', () => startAgain(workspaceId, view))}>{t('live.start')}</Button>}
             {!cardShows && view.can_stop && <StopAgentButton disabled={busy !== ''} onStop={() => act('stop', () => stopLive(workspaceId))} />}
             {(view.can_refresh || ((view.refresh === 'reverted' || view.refresh === 'mixed') && view.can_start)) && <Button variant="primary" disabled={busy !== ''}
               onClick={() => { setRefreshed(false); setAskRefresh(true); }}>{t(view.can_refresh ? 'live.refresh' : 'live.refresh.again')}</Button>}
-            {!cardShows && view.can_start && view.refresh !== 'reverted' && view.refresh !== 'mixed' && <Button variant="primary" disabled={busy !== ''} onClick={() => void act('start', () => startLive(workspaceId, view.allowed_origins))}>{t(view.still_serving ? 'card.golive.retry' : 'live.start')}</Button>}
+            {!cardShows && view.can_start && view.refresh !== 'reverted' && view.refresh !== 'mixed' && <Button variant="primary" disabled={busy !== ''} onClick={() => void act('start', () => startAgain(workspaceId, view))}>{t(view.still_serving ? 'card.golive.retry' : 'live.start')}</Button>}
           </div></>
           : <>{!cardShows && <p role="status"><Badge>{t('live.status.off')}</Badge></p>}<p>{t('agent.where.unavailable')}</p></>}
       </Channel>}
@@ -286,8 +292,9 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
               {copied ? t('live.copied') : t('live.copy')}</Button></div>
           <p>{t('live.siteFirst')}</p>
           {view.allowed_origins.length > 0 && <p>{t('live.websites')} <span dir="ltr">{view.allowed_origins.join(', ')}</span></p>}
+          {view.audience === 'customer' && view.current && view.refresh !== 'running' && <ReplacedDocuments view={view} />}
           {view.audience === 'customer' && view.current && view.refresh !== 'running' && <form className="spec-review-actions" aria-label="Allow a website"
-            onSubmit={event => { event.preventDefault(); if (origin.trim()) void act('origin', () => startLive(workspaceId, [...view.allowed_origins, origin.trim()]).then(next => { setOrigin(''); return next; })); }}>
+            onSubmit={event => { event.preventDefault(); if (origin.trim()) void act('origin', () => startLive(workspaceId, [...view.allowed_origins, origin.trim()], { documents: view.changed_documents }).then(next => { setOrigin(''); return next; })); }}>
             <Field label={t('live.allow')} hint={t('live.allowHint')}>{(id, hint) =>
               <input id={id} aria-describedby={hint} dir="ltr" type="url" value={origin} onChange={event => setOrigin(event.target.value)} />}</Field>
             <Button type="submit" disabled={busy !== '' || origin.trim() === ''}>{t('live.allowButton')}</Button></form>}
@@ -300,9 +307,9 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
             {onAsk && <div className="spec-review-actions"><Button onClick={() => onAsk(t('agent.where.widgetRequest'))}>{t('agent.where.widgetAsk')}</Button></div>}</>}
         {/* shown while live, and after a failed Start (so a list that failed can be changed or cleared); hidden while it starts. */}
         {startersOpen && <StartersForm saved={view?.starters ?? []} busy={busy !== ''}
-          onSave={items => act('starters', () => startLive(workspaceId, view!.allowed_origins, { starters: items }))} />}
+          onSave={items => act('starters', () => startLive(workspaceId, view!.allowed_origins, { starters: items, documents: view!.changed_documents }))} />}
         {startersOpen && view?.uploads !== undefined && <UploadsForm saved={view.uploads} signedIdentity={view.signed_identity} busy={busy !== ''}
-          onSave={choice => act('uploads', () => startLive(workspaceId, view.allowed_origins, { uploads: choice }))} />}
+          onSave={choice => act('uploads', () => startLive(workspaceId, view.allowed_origins, { uploads: choice, documents: view.changed_documents }))} />}
       </Channel>}
     </div>
     {live && advanced && <p className="live-session-note">{before}{header}{after}</p>}

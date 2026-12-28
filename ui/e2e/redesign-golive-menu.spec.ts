@@ -107,6 +107,24 @@ for (const notice of [null, 'sha256:public-link-notice-1'] as const) test(`the m
   await expect(trigger(page)).toHaveText(/Going live|Live/);
 });
 
+test('a document with a new file is named beside the Go live button, in the menu and on the card, and the click sends what it named', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await journeyHost(page, 'built');
+  const sha256 = 'c'.repeat(64);
+  const replaced = () => { state.live = { ...(state.live as object), changed_documents: [{ source: 'src-1', name: 'Prices.pdf', sha256 }] }; };
+  for (const where of ['card', 'menu'] as const) {
+    moveTo(state, 'built'); replaced(); state.posts.length = 0;
+    await page.goto(where === 'card' ? `${agent}/design?sheet=tests` : `${agent}/conversations`);
+    if (where === 'menu') await trigger(page).click();
+    const place = where === 'card' ? page.locator('#origami-sheet').getByRole('region', { name: 'Go live' }) : menu(page);
+    await expect(place.locator('[data-documents="new"]')).toContainText('There is a new file for');
+    await expect(place.locator('[data-documents="new"]')).toContainText('Prices.pdf');
+    await place.getByRole('button', { name: 'Approve and go live', exact: true }).click();
+    await expect.poll(() => decisions(state).length).toBe(2);
+    expect(decisions(state)[1].body.documents).toEqual({ 'src-1': sha256 });
+  }
+});
+
 test('a newer version beside the live one: "Go live with version 2" switches with the card\'s own click on that version', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await journeyHost(page, 'new-version');
