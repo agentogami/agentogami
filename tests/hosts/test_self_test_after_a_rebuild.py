@@ -23,6 +23,7 @@ from test_rebuild_selftest import _jobs
 from test_report_after_self_test import _default_card
 from test_selftest_evicted import _script
 from tests.capabilities.test_quality_sets import CASE
+from tests.hosts.test_typed_rollback import _return_to
 from agentogami.capabilities.quality import client_requests
 from agentogami.capabilities.quality.service import draft_key
 from agentogami.capabilities.quality.tables import drafts, versions
@@ -295,4 +296,41 @@ def test_an_old_question_of_the_client_with_a_blank_is_replaced_by_one_with_a_re
             [job] = await _jobs(kernel, wid)
             assert (await _cases(kernel, wid, job.claim.request.set_version))[1:] == [asked]
             assert said in briefs[-1] and 'more polite' in briefs[-1], 'the old sentence and the new words, in one request'
+    run_async(scenario())
+
+
+@pytest.mark.postgres
+def test_a_version_returned_to_gets_no_test_question_from_what_the_client_said_for_a_later_one(
+        brain_api_db, brain_client, tmp_path, monkeypatch):
+    """The platform's case writer: its question of the later version's words is not offered to the earlier version's set, and it writes none
+    for the earlier version from words said since. Back on the later version, its question is there again."""
+    from test_returned_version_self_test import _tested
+    briefs = []
+    _writer(monkeypatch, briefs)
+    settings, client, products, wid, shared, source = _agent(brain_api_db, tmp_path, brain_client, [CASE], _changed, Text('Built again.'),
+                                                             Text('Noted.'))
+    who = _who(settings.client_id)
+
+    async def scenario():
+        async with _serve(settings, client, products, source) as (api, kernel):
+            shared['kernel'] = kernel
+            writer = kernel.runtime._evaluation_scan.client_requests
+
+            async def questions():
+                return [case['input'] for case in (await writer.recorded(who, wid))[0]]
+            await _first_version(api, kernel, wid, monkeypatch)
+            await _tested(api, kernel, products, wid, 'first-version')   # from here on the first build could pay for the writer
+            await _rebuild(api, kernel, wid, ' '.join(WRONG))
+            await _pass(kernel)
+            assert await questions() == [ASKED] and WRONG[0] in briefs[-1]
+            asked = len(briefs)
+
+            await _return_to(api, wid, 1, 'back-to-1')
+            await _say(api, kernel, wid, 'since', 'Our new opening hours are 8:00 to 14:00 on Monday.')
+            assert await questions() == []
+            await writer.ensure(who, wid, within=120)
+            assert len(briefs) == asked and await questions() == [], 'nothing said for another version becomes its question'
+
+            await _return_to(api, wid, 2, 'on-to-2')
+            assert await questions() == [ASKED]
     run_async(scenario())

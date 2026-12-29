@@ -17,6 +17,9 @@ The date records this development entry, not a publication date.
   minutes more so that answers under way can end. When the new version does not start, the old one goes on answering and Studio says
   which version answers. Where the server has no memory for a second copy, or the agent went live on an earlier release, the first
   move still replaces it in place, and the agent does not answer for about half a minute (docs/SELF-HOSTING.md).
+- Fix: the self-test of a version you returned to is judged by what you said until you approved that version. Its checker had also read what
+  you said for a later version, so the earlier version failed for not knowing it; questions the platform wrote from those words stay with
+  the later version too.
 - Fix: after a self-test, the Brain is told that a question without a grade (it could not be tried or graded) says nothing about the agent,
   and does not change the agent because of it. Where it and the pages said that the self-test must run again, they say that a new self-test
   can decide it: the test is a report, never a condition.
