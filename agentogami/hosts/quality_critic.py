@@ -80,7 +80,8 @@ class QualityCriticReader:
             report = await evaluation_rows.read_report(uow.session, scope, evaluation_id)
             attempts = await evaluation_rows.read_attempts(uow.session, scope, evaluation_id)
             request = job.claim.request
-            protected = await _approved_set(uow.session, scope, request.set_version, request.set_sha256)
+            protected = await _approved_set(uow.session, scope, request.set_version, request.set_sha256,
+                                            job.claim.retired_cases)
             fixture = (await _approved_fixture(uow.session, scope, request.fixture_version,
                                                request.fixture_sha256)).payload
             scheduled = [normalize_case(case) for case in claim_cases(protected.manifest, protected.cases, job.claim,

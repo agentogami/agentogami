@@ -35,6 +35,7 @@ REFUSAL_CODES = {
     'autopilot_window_closed': 'the autopilot window is closed for another reason than its budget (rounds, a pass, a stop)',
     'cap_too_small': 'the self-test cap cannot give each case one full run',
     'no_test_set': 'the workspace has no approved test set that can be named exactly',
+    'set_unavailable': 'the test set named cannot be read as it was approved: no such set, or a question of it was taken out or changed since',
     'no_test_world': 'the workspace has no approved test world that can be named exactly',
     'tools_unreadable': "the built agent's tools could not be read",
     'policy_refused': 'the policy does not simply allow the self-test',

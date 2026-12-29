@@ -122,6 +122,10 @@ class EvaluationClaim(Frozen):
     # the default mode). Absent when empty, like `withheld`. A host image from before refuses a claim that carries either field
     # (`extra='forbid'`), so a rollback to it fails closed on such a job rather than sending the withheld cases.
     withheld_cases: tuple[Digest,...] = Field(default=(),exclude_if=lambda value:not value)
+    # The ids of the set's cases the client took out since the set was approved (`store.taken_out_cases`), read by the host at
+    # admission and only for a version the person returned to: its own set still names them. Left out of the schedule and counted in the
+    # report. Absent when empty, like `withheld`; a host image from before refuses a claim that carries it.
+    retired_cases: tuple[Digest,...] = Field(default=(),exclude_if=lambda value:not value)
     # The schedule indexes of the cases that check a rule or a must-not (`trials.repeated_case`, decided by the host at
     # admission from the pinned cases), in order: each runs REPEATS times and passes only when every run passes. Absent when
     # empty, so every claim stored before reads and hashes as it was, and decides its trials as before. A host image from
@@ -141,7 +145,7 @@ class EvaluationClaim(Frozen):
         if (self.request.workspace_id!=self.scope.workspace_id
                 or self.request.agent_version.client_id!=self.scope.client_id
                 or len(set(self.schedule))!=len(self.schedule) or len(set(self.withheld))!=len(self.withheld)
-                or len(set(self.withheld_cases))!=len(self.withheld_cases)
+                or len(set(self.withheld_cases+self.retired_cases))!=len(self.withheld_cases+self.retired_cases)
                 or list(self.repeated)!=sorted(set(self.repeated))
                 or any(not 0<=index<len(self.schedule) for index in self.repeated)):
             raise ValueError('evaluation claim has inconsistent scope or schedule')

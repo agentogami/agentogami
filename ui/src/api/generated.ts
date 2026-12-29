@@ -1356,6 +1356,7 @@ export type QualityReport = {
   readonly safety_not_applicable?: ReadonlyArray<string>
   readonly safety_withheld?: ReadonlyArray<string>
   readonly own_safety_withheld?: number
+  readonly taken_out?: number
   readonly case_counts?: QualityCaseCounts | null
   readonly recheck?: QualityRecheck | null
   readonly untested?: ReadonlyArray<QualityUntested>

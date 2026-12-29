@@ -52,7 +52,14 @@ REFUSED = 'Did not start the self-test: '
 MAX_TRIES = 3
 # What the client reads for the refusals whose own words are written for the model
 PLAIN = {'no_test_set': 'there are no approved test questions for this agent yet',
+         'set_unavailable': 'A question of this test was taken out or changed since, so the test cannot run as it was. Ask the Brain to '
+                            'put the test questions together again.',
          'no_test_world': 'there is no approved test data for this agent yet'}
+
+
+def plain(refusal) -> str:
+    """A refusal of the admission as the client reads it."""
+    return PLAIN.get(getattr(refusal, 'code', None)) or str(refusal)
 
 
 def promises_test(manifest) -> bool:
@@ -308,7 +315,7 @@ async def _start(kernel, principal, session, wid, workspace, approval_id, key):
         try:
             job = await bound.admit_promised(deps, wid, session=session, approval_id=approval_id)
         except QualityRefused as refusal:
-            return REFUSED + (PLAIN.get(getattr(refusal, 'code', None)) or str(refusal))
+            return REFUSED + plain(refusal)
         return promised_result(job.evaluation_id)
 
     me = asyncio.current_task()

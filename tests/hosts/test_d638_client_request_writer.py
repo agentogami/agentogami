@@ -102,6 +102,15 @@ def test_the_writer_sees_only_the_clients_words_and_records_the_cases_it_kept():
     assert cases == [case] and note is None
 
 
+def test_a_version_returned_to_whose_build_wrote_no_question_is_offered_none():
+    """Which of the recorded questions came from words said until that build cannot be told without its own record, so none is offered: its
+    own test set already holds the ones it was built with."""
+    ledger = Ledger()
+    run_async(Writer(ledger, Runner([case_reply()]), task='later-build').ensure('owner', 'ws'))
+    assert len(host.recorded_cases(ledger, 'ws', 'returned-build')[0]) == 1, 'as the newest build it would be offered it'
+    assert host.recorded_cases(ledger, 'ws', 'returned-build', until_task=True)[0] == []
+
+
 def test_the_writer_is_given_the_values_a_try_answered_and_a_question_with_a_blank_is_recorded_and_asked_again():
     ledger, runner = Ledger(), Runner([case_reply(question='Write the first email for [name].')])
     first = Writer(ledger, runner)

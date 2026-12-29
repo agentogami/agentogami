@@ -273,6 +273,8 @@ class QualityReport(Frozen):
     safety_withheld: tuple[str, ...] = ()
     # How many of the client's own safety cases this self-test did not send (the default mode); never counted as passed
     own_safety_withheld: int = 0
+    # How many questions of its test set were left out because the client took them out of the test after this version was built
+    taken_out: int = 0
     case_counts: QualityCaseCounts | None = None
     recheck: QualityRecheck | None = None
     # The cases the test world could not run, each with the platform's reason (empty for every report that ran them all)
@@ -591,6 +593,7 @@ async def read_quality(kernel, evaluation, actor, workspace_id):
         safety_not_applicable=tuple(item['class'] for item in card.get('safety_not_applicable', ())),
         safety_withheld=tuple(item['class'] for item in card.get('safety_withheld', ())),
         own_safety_withheld=len(card.get('own_safety_withheld') or ()),
+        taken_out=len(card.get('taken_out') or ()),
         carried=None if not card.get('carried') else QualityCarried.model_validate(card['carried']),
         case_counts=case_counts(card['totals'], card['by_tile']), recheck=quality_recheck(card), depth=quality_depth(card))
     return QualityView(report=report, coverage=coverage, self_test=self_test, self_test_due=due)
