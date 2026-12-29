@@ -22,7 +22,7 @@ from agentogami.contracts import Principal, PrincipalKind, RunIdentity, SpecRef,
 from agentogami.hosts.golive_deployer import Deployer, DeployerConfig
 from agentogami.hosts.knowledge_load import KnowledgeLoadError, load_knowledge, render_failure, render_load
 from agentogami.hosts.knowledge_wiring import LocalRetrieval
-from agentogami.hosts.spec_approval import DELIVER_SUBJECT, SERVING_SUBJECT, record_spec_decision
+from agentogami.hosts.spec_approval import DELIVER_SUBJECT, SERVING_SUBJECT, SPEC_SUBJECT, record_spec_decision
 from tests.hosts.test_client_export_designed_knowledge import commit_design, ingest_page, page_id, rig, vector
 from tests.hosts.test_golive_deployer import Docker, Http, routes_file_of
 from tests.hosts.test_knowledge_load import KEY
@@ -119,6 +119,21 @@ class Agent:
         record_spec_decision(self.store, self.wid, self.owner, ref, decision='confirm', request_id='d1', subject=DELIVER_SUBJECT)
         return await self.deploy()
 
+    async def build(self, text, key):
+        """The next version, whose build card names `text` as the document it carries. Its SpecRef; nothing is approved here."""
+        [pin, *rest] = self.retrieval['pinned']
+        await commit_design(self.kernel, self.products, self.run_id, self.wid, self.ids,
+                            {**self.retrieval, 'pinned': [{**pin, 'sha256': sha(text)}, *rest]}, key=key)
+        return SpecRef.model_validate(self.store.status(self.wid)['spec_ref'])
+
+    def decide(self, ref, key, *, actor=None, decision='confirm', subject=SPEC_SUBJECT):
+        """The ledger's record of a person's decision. For the build card: what `_project_card` writes after the owner's own approval."""
+        record_spec_decision(self.store, self.wid, actor or self.owner, ref, decision=decision, request_id=key, subject=subject)
+
+    async def give_back(self, to, key):
+        found = await self.api.post(f'/api/workspaces/{self.wid}/spec/rollback', headers=ALICE, json={'to': to, 'request_id': key})
+        assert found.status_code == 200, found.text
+
     def version(self):
         """The project folder of the version that serves."""
         [record] = (self.path / 'home').glob('ws_*/agent.json')
@@ -168,6 +183,7 @@ def carrying(api_db, tmp_path, monkeypatch, body, *, pages=(PAGE,), search=False
             retrieval = {'pinned': [{'source': page_id(wid, page), 'sha256': sha(OLD if page == PAGE else f'{page} says hello.')}
                                     for page in pages], **({'search': False} if not search else {})}
             await commit_design(kernel, products, run_id, wid, ids, retrieval)
+            agent.run_id, agent.ids, agent.retrieval = run_id, ids, retrieval
             await body(agent)
     on_the_host(root, scenario())
 
@@ -304,7 +320,7 @@ def test_an_agent_that_lost_its_document_before_this_fix_is_repaired_by_the_firs
                 await agent.start(key, refresh=True)
                 assert (await agent.deploy())['status'] == 'live'
         config = json.loads((agent.version() / 'agent.yaml').read_text())['capabilities']['retrieval']
-        assert config['pinned'][0]['sha256'] == sha(OLD) and golive_documents.confirmed_documents(agent.store, agent.wid) == frozenset()
+        assert config['pinned'][0]['sha256'] == sha(OLD) and golive_documents.confirmed_documents(agent.store, agent.wid, agent.owner) == frozenset()
         with caplog.at_level(logging.WARNING, logger='agentogami.capabilities.knowledge.structured_read'):
             assert await agent.carried(monkeypatch) is None
         [line] = [record.getMessage() for record in caplog.records if 'left out' in record.getMessage()]
@@ -355,9 +371,9 @@ def test_only_a_start_of_the_owner_in_this_workspace_confirms_a_document(tmp_pat
     record(wid, 'b', {'documents': {'s1': 'b' * 64}}, subject='confirmed_spec')
     record(wid, 'c', {'documents': {'s1': 'c' * 64}}, decision='reject')
     store.remember_result(wid, 'd', {'golive': {'documents': {'s1': 'd' * 64}}})      # a result without the owner's event
-    assert confirmed_documents(store, wid) == frozenset()
+    assert confirmed_documents(store, wid, alice) == frozenset()
     record(wid, 'e', {'documents': {'s1': 'e' * 64}})
-    assert confirmed_documents(store, wid) == {('s1', 'e' * 64)}
+    assert confirmed_documents(store, wid, alice) == {('s1', 'e' * 64)}
 
 
 def test_content_the_click_did_not_see_is_not_named_by_the_package():
@@ -449,4 +465,78 @@ def test_a_document_replaced_before_the_first_go_live_is_used_when_that_click_na
         assert (await agent.view())['changed_documents'] == []
         await agent.start('s1')
         assert (await agent.deploy())['status'] == 'live' and NEW in await agent.carried(monkeypatch)
+    carrying(api_db, tmp_path, monkeypatch, body)
+
+
+@pytest.mark.parametrize('approved', [True, False])
+def test_a_return_after_a_build_that_carries_the_new_file(api_db, tmp_path, monkeypatch, approved):
+    """The owner replaced the file, approved the build card of the next version, which names the new content, and put it live. Returning to
+    the version before asks nothing: that content is what they approved. Without a card of theirs (a build under a session grant) the
+    return stops, and its one button goes on."""
+    async def body(agent):
+        assert (await agent.go_live())['status'] == 'live'
+        await agent.write(NEW)
+        second = await agent.build(NEW, 'second-build')
+        if approved:
+            agent.decide(second, 'build-approval:second')
+        agent.decide(second, 'd2', subject=DELIVER_SUBJECT)
+        live = await agent.deploy()
+        assert (live['status'], live['reason'], live['changed_documents']) == ('live', None, []), (live, agent.log)
+        assert NEW in await agent.carried(monkeypatch)
+        await agent.give_back(1, 'return-1')
+        view = await agent.deploy()
+        if not approved:
+            assert (view['refusal_cause'], view['refusal_documents']) == ('document_changed', [PAGE]), view
+            assert NEW in await agent.carried(monkeypatch), 'the version that answered goes on'
+            await agent.start('go', documents={page_id(agent.wid): sha(NEW)})
+            view = await agent.deploy()
+        assert (view['status'], view['reason'], view['changed_documents']) == ('live', None, []), (view, agent.log)
+        assert view['version']['number'] == 1, 'the version returned to serves'
+        config = json.loads((agent.version() / 'agent.yaml').read_text())['capabilities']['retrieval']
+        assert config['pinned'][0]['sha256'] == sha(NEW)
+        assert NEW in await agent.carried(monkeypatch)
+        # what nobody approved still stops it
+        await agent.write('Roses cost 9 euros.')
+        await agent.start('later')
+        assert (await agent.view())['refusal_cause'] == 'document_changed'
+    carrying(api_db, tmp_path, monkeypatch, body)
+
+
+def test_only_a_build_card_the_owner_approved_in_this_workspace_confirms_its_documents(api_db, tmp_path, monkeypatch):
+    """The attacks: a design never built, a build nobody approved, a build another person decided, one the owner rejected, a forged
+    record, another workspace's build, a record of another subject, and a build record that was changed."""
+    from agentogami.hosts.golive_documents import approved_pins, confirmed_documents
+
+    async def body(agent):
+        source, wid = page_id(agent.wid), agent.wid
+
+        def known(actor=agent.owner, workspace=wid):
+            return confirmed_documents(agent.store, workspace, actor)
+        first = SpecRef.model_validate(agent.store.status(wid)['spec_ref'])
+        assert known() == frozenset(), 'a build without an approved card'
+        # a reference that names no build of this workspace, approved: a design the model wrote and nobody built
+        agent.decide(first.model_copy(update={'version': 'f' * 64, 'spec_hash': 'e' * 64}), 'never-built')
+        agent.decide(first, 'by-another', actor=agent.owner.model_copy(update={'subject_id': 'u2'}))
+        agent.decide(first, 'went-live', subject=DELIVER_SUBJECT)
+        agent.store.remember_result(wid, 'forged', {'_pending': False, 'subject': SPEC_SUBJECT, 'decision': 'confirm',
+                                                    '_spec': {'spec_ref': first.model_dump(mode='json')}})
+        assert known() == frozenset()
+        other = agent.products.create(agent.owner)
+        record_spec_decision(agent.store, other, agent.owner, first, decision='confirm', request_id='x')
+        assert known() == known(workspace=other) == frozenset(), 'another workspace holds the approval, or the build, but not both'
+        agent.decide(first, 'build-approval:first')
+        assert known() == {(source, sha(OLD))}
+        assert known(agent.owner.model_copy(update={'subject_id': 'u2'})) == frozenset()
+        second = await agent.build(NEW, 'second-build')
+        assert known() == {(source, sha(OLD))}, 'the second build waits for its own card'
+        agent.decide(second, 'build-approval:second')
+        assert known() == {(source, sha(OLD)), (source, sha(NEW))}
+        assert await approved_pins(agent.products, agent.owner, wid, [(source, sha(OLD))]) == ((source, sha(OLD)), (source, sha(NEW)))
+        agent.decide(second, 'taken-back', decision='reject')
+        assert known() == {(source, sha(OLD))}
+        agent.decide(second, 'again')
+        for path in (agent.store._find(wid) / 'design' / 'spec-provenance').glob('k-*.json'):
+            path.chmod(0o600)
+            path.write_text(path.read_text().replace(sha(NEW), 'a' * 64))
+        assert known() == frozenset(), 'a build record that cannot be proven confirms nothing'
     carrying(api_db, tmp_path, monkeypatch, body)
