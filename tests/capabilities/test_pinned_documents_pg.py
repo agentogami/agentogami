@@ -223,3 +223,43 @@ def test_the_pinned_copy_lives_only_in_the_store_so_removing_or_erasing_the_docu
     assert "Refunds within 14 days." in before and "twenty days" in before
     assert "Refunds within 14 days." not in after and "Refund rules.txt" not in after and "twenty days" in after
     assert gone is None
+
+
+def test_the_text_read_from_an_agents_package_is_the_text_its_store_gives(knowledge_schema, tmp_path):
+    """A served agent falls back to its own package while its store holds another content (`PackagedDocuments`): the block is the same
+    bytes for a structured document, a text file, a CSV and a web page. Another hash or a package without the document gives nothing."""
+    from sqlalchemy import select
+    from agentogami.capabilities.knowledge.store import chunk_rows, sources
+    from agentogami.hosts.client_export_knowledge import CHUNK_PLACE_FIELDS, KnowledgeExport, render_index
+    from agentogami.hosts.knowledge_wiring import PackagedDocuments
+    CSV, WEB = "e" * 12 + "0001", "f" * 12 + "0001"
+    listed = (POLICY, RULES, CSV, WEB)
+
+    async def scenario():
+        engine = knowledge_schema.engine()
+        store = await library(engine)
+        try:
+            for source_id, kind, name, title, text in ((CSV, "document", "Prices.csv", "Prices.csv", "item,price\nrose,7\nlily,3"),
+                                                       (WEB, "page", "https://shop.example/delivery%20times", "Delivery", "We deliver in two days.")):
+                await store.replace_source("manuals", source_id, scope=OWN, kind=kind, source=name, content_sha256=SHA, workspace_id="w1",
+                    chunks=[KnowledgeChunk(f"{source_id}-{n}", body, vector()) for n, body in enumerate(chunk_document(title, text), 1)])
+            async with engine.connect() as connection:
+                rows = (await connection.execute(select(sources.c.source_id, sources.c.kind, sources.c.source, sources.c.content_sha256,
+                    sources.c.anatomy).where(sources.c.source_id.in_(listed)).order_by(sources.c.source_id))).mappings().all()
+                chunks = (await connection.execute(select(chunk_rows.c.chunk_id, chunk_rows.c.source_id, chunk_rows.c.position,
+                    chunk_rows.c.total, chunk_rows.c.text, *(chunk_rows.c[name] for name in CHUNK_PLACE_FIELDS)).where(
+                    chunk_rows.c.source_id.in_(listed)).order_by(chunk_rows.c.source_id, chunk_rows.c.position))).mappings().all()
+            exported = KnowledgeExport("manuals", "offline", 768, tuple({k: v for k, v in row.items() if v is not None} for row in rows),
+                                       tuple(dict(row) for row in chunks))
+            for relative, text in render_index(exported).items():
+                (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
+                (tmp_path / relative).write_text(text, encoding="utf-8")
+            package = PackagedDocuments(tmp_path)
+            stored = await retriever(store, listed=listed).pinned_documents(scope=OWN, pins=tuple((item, SHA) for item in listed))
+            kept = [await package("manuals", document.source_id, SHA) for document in stored]
+            return stored, kept, await package("manuals", POLICY, OTHER_SHA), await PackagedDocuments(tmp_path / "none")("manuals", POLICY, SHA)
+        finally:
+            await engine.dispose()
+    stored, kept, other, none = run_async(scenario())
+    assert len(stored) == 4 and list(stored) == kept and render_pinned(stored) == render_pinned(kept)
+    assert other is None and none is None

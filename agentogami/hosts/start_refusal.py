@@ -33,6 +33,11 @@ NOT_STOPPED = 'The agent could not be stopped.'
 KNOWLEDGE_NOT_LOADED = "The documents could not be read into the agent's knowledge."
 KNOWLEDGE_LATER = 'Your documents could not be loaded right now. Try again later.'
 KNOWLEDGE_LIMIT = "Loading your documents would go over this agent's spending limit. Ask the Brain to raise the limit, then try again."
+# A document the agent carries whole (`hosts/golive_documents.py`). The page names the document beside each one.
+DOCUMENT_CHANGED = 'A document that is always in front of the agent was replaced. Start again to use the new file.'
+DOCUMENT_TOO_LONG = ('A document that is always in front of the agent is now too long for that. Make it shorter, or ask the Brain to build '
+                     'the agent again so that it searches the document.')
+DOCUMENT_NOT_USABLE = 'The agent could not take the new text of a document that is always in front of it.'
 LOG_LINES = 200                               # NET-NEW: the app log lines read after a failed start (the refusal is the last)
 _PATH = r'[A-Za-z0-9_][A-Za-z0-9_.\-]{0,127}'
 _PATHS = re.compile(rf'{_PATH}(?:, {_PATH}){{0,7}}')

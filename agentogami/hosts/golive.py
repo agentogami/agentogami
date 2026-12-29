@@ -45,6 +45,7 @@ from agentogami.contracts import GuardViolation, NotFound, Principal, PrincipalK
 from agentogami.hosts import golive_routes
 from agentogami.kernel.events.registry import ShownFailureReason
 from agentogami.hosts.golive_credentials import CredentialRefused
+from agentogami.hosts.golive_documents import DOCUMENTS, NamedDocuments, confirmed_documents
 from agentogami.hosts.golive_spool import (DEPLOYER_FILE, DONE, ByokServe, GroupNotHeld, failure_name, MAX_ORIGINS, REQUESTS, STATE, ServeRequest, ServeState,
                                          atomic_write, deployer_alive, read_json, read_reply, request_id_for, utc_now)
 from agentogami.hosts.product_routes import ProductBody, read_body
@@ -114,6 +115,12 @@ class RouteView(_View):
     exception: RouteNote | None = None
     refused: bool = False
     managed: bool = False
+
+
+class ChangedDocument(_View):
+    source: str
+    name: str
+    sha256: str
 
 
 class LiveView(_View):
@@ -204,7 +211,12 @@ class LiveView(_View):
     refusal_code: Literal['plan_required', 'insufficient_credits', 'capacity'] | None = None
     # Which part of the agent a packaging refusal is about, so Studio says it in plain words and keeps `reason` as a detail: `model`,
     # `connection`, `knowledge`, `skill`, `tool` (the export's part) or `package` (any other packaging refusal). None for any other state.
-    refusal_cause: Literal['model', 'connection', 'knowledge', 'skill', 'tool', 'package'] | None = None
+    # `document_changed`, `document_too_long`: a document that is always in front of the agent (`refusal_documents` names them)
+    refusal_cause: Literal['model', 'connection', 'knowledge', 'skill', 'tool', 'package', 'document_changed', 'document_too_long'] | None = None
+    refusal_documents: list[str] = []
+    # The documents the agent carries whole that were replaced since this build, in a text the owner has not confirmed. The page names
+    # them beside its start button and sends them back with the click (`StartBody.documents`), which confirms exactly these
+    changed_documents: list[ChangedDocument] = []
     # When the person pressed Stop (the ledger's stamp of that record), while the agent is stopped; None otherwise
     stopped_at: str | None = None
 
@@ -212,7 +224,7 @@ class LiveView(_View):
 # The 402 codes a Go live can be refused with; any other (none, or a word Studio does not know) is kept as `plan_required`
 PLAN_REFUSAL_CODES = ('plan_required', 'insufficient_credits')
 # The causes a packaging refusal marker may name (`LiveView.refusal_cause`)
-REFUSAL_CAUSES = ('model', 'connection', 'knowledge', 'skill', 'tool', 'package')
+REFUSAL_CAUSES = ('model', 'connection', 'knowledge', 'skill', 'tool', 'package', 'document_changed', 'document_too_long')
 
 
 class StartBody(ProductBody):
@@ -221,6 +233,8 @@ class StartBody(ProductBody):
     # Issue #80 review: set only by Studio's "Refresh knowledge" click (and sent only then, so an older host never sees the field). It is kept
     # on the serving record's note and read by `view` for the refresh wording; the deployer is never told (the request's reason stays `start`).
     refresh: bool = False
+    # A document whose content is another one by now is not confirmed. A Refresh needs none: it means every document as it is at the click
+    documents: NamedDocuments = {}
 
     @field_validator('origins')
     @classmethod
@@ -378,6 +392,9 @@ class GoLive:
             result = record_spec_decision(store, wid, actor, ref, decision=decision, request_id=request_id,
                                           subject=SERVING_SUBJECT)
             kept = store.recall_result(wid, request_id) or {}
+            if isinstance(kept.get('golive'), dict):     # the same click again: it confirms what it confirmed the first time, no more
+                note = {**{key: value for key, value in note.items() if key != DOCUMENTS},
+                        **({DOCUMENTS: kept['golive'][DOCUMENTS]} if DOCUMENTS in kept['golive'] else {})}
             store.remember_result(wid, request_id, {**kept, 'golive': note})
         return result
 
@@ -400,6 +417,16 @@ class GoLive:
         """The packaging cause a refusal marker keeps (`LiveView.refusal_cause`), or None."""
         found = read_json(self._paths(rid)[2]) or {}
         return found.get('cause') if found.get('cause') in REFUSAL_CAUSES else None
+
+    def _refusal_documents(self, rid) -> list[str]:
+        """The names of the documents a refusal marker is about (`LiveView.refusal_documents`)."""
+        found = (read_json(self._paths(rid)[2]) or {}).get(DOCUMENTS)
+        return [str(name) for name in found] if isinstance(found, list) else []
+
+    def _set_aside(self, rid) -> bool:
+        """Whether what was asked with `rid` (its questions, who may attach) is not carried on by a later request: it was refused, for
+        another reason than a replaced document, whose confirmation goes on with what was asked."""
+        return self._refusal(rid) is not None and self._refusal_cause(rid) not in ('document_changed', 'document_too_long')
 
     def _refusal(self, rid) -> str | None:
         found = read_json(self._paths(rid)[2])
@@ -501,7 +528,7 @@ class GoLive:
         return state if state is not None and state.workspace_id == wid else None
 
     def _write(self, rid, request: ServeRequest | None, data: bytes | None, refused: str | None,
-               sealed: bytes | None = None, cause: str | None = None):
+               sealed: bytes | None = None, cause: str | None = None, documents: tuple[str, ...] = ()):
         requests = self.root / REQUESTS
         requests.mkdir(parents=True, exist_ok=True)
         with open(requests / '.app.lock', 'a') as handle:
@@ -511,7 +538,8 @@ class GoLive:
                 return
             if refused is not None:
                 atomic_write(marker, json.dumps({'request_id': rid, 'reason': refused, 'at': utc_now(),
-                                                 **({} if cause is None else {'cause': cause})}))
+                                                 **({} if cause is None else {'cause': cause}),
+                                                 **({DOCUMENTS: list(documents)} if documents else {})}))
                 return
             if sealed is not None:    # ciphertext only, sealed to the deployer (design §8.1 C3, C4)
                 mode, group = self._secrets_access()
@@ -597,12 +625,19 @@ class GoLive:
                                     cause='model')
             return rid
         from agentogami.hosts.client_export import ExportRefused
+        from agentogami.hosts.golive_documents import DocumentRefused
+        carried = await self._carried(actor, wid)
         try:
             data = await self.exporter.export(actor, wid, client=EXPORT_CLIENT, audience=audience,
                                               channels=_channels(audience), expected=ref,   # B3-08: the build the request names
                                               email_relay=True,   # This platform sends the served agent's email
                                               # the owner's managed model, only when it moves the main role: else the same call
-                                              **({} if main_model is None else {'main_model': main_model}))
+                                              **({} if main_model is None else {'main_model': main_model}),
+                                              **({} if not carried else {
+                                                  'confirmed': await asyncio.to_thread(confirmed_documents, store, wid)}))
+        except DocumentRefused as refused:
+            await asyncio.to_thread(self._write, rid, None, None, str(refused), cause=refused.cause, documents=refused.names)
+            return rid
         except ExportRefused as refused:
             message = str(refused)
             if 'retry' in message:      # a build or knowledge changed during the export: the next read tries again
@@ -651,6 +686,43 @@ class GoLive:
                                uploads=None if uploads == 'off' else uploads)
         await asyncio.to_thread(self._write, rid, request, data, None, sealed)
         return rid
+
+    async def _carried(self, actor, wid):
+        """The documents the committed build carries whole, as they are now (`golive_documents.carried_documents`)."""
+        from agentogami.hosts.golive_documents import carried_documents
+        return await carried_documents(self.kernel, self.products, actor, wid)
+
+    async def _confirmed_now(self, actor, wid, named, *, every=False) -> dict[str, str]:
+        """What one click of the owner confirms, read here and never taken from the page: with `every` (a Refresh) each document the
+        agent carries, else those the page named, as long as they are still what it named."""
+        carried = await self._carried(actor, wid) if every or named else ()
+        return {item.source: item.now for item in carried if every or named.get(item.source) == item.now}
+
+    async def confirm_with_golive(self, actor, wid, named, request_id) -> None:
+        """The replaced documents the Go live card named beside its button, kept on the record of that click (`brain_designer.deliver`,
+        which has just written it for the signed-in owner)."""
+        documents = await self._confirmed_now(actor, wid, named)
+        if documents:
+            await asyncio.to_thread(self._keep_with_golive, actor, wid, request_id, documents)
+
+    def _keep_with_golive(self, actor, wid, request_id, documents):
+        store = self.products.owned(actor, wid)
+        with store.writer(wid):
+            kept = store.recall_result(wid, request_id) or {}
+            if kept.get('subject') == DELIVER_SUBJECT and 'golive' not in kept:
+                store.remember_result(wid, request_id, {**kept, 'golive': {DOCUMENTS: documents}})
+
+    async def _changed_documents(self, actor, wid, store) -> list[ChangedDocument]:
+        """`LiveView.changed_documents`. A read that fails says nothing here: the start itself reads again, and refuses by name."""
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            changed = [item for item in await self._carried(actor, wid) if item.now != item.built]
+        except (SQLAlchemyError, NotFound, GuardViolation, ValueError) as error:
+            logger.warning('golive: the documents of %s could not be compared: %s', wid, type(error).__name__)
+            return []
+        known = await asyncio.to_thread(confirmed_documents, store, wid) if changed else frozenset()
+        return [ChangedDocument(source=item.source, name=item.name, sha256=item.now) for item in changed
+                if (item.source, item.now) not in known]
 
     async def _byok_serve(self, wid):
         """The serve request's `byok` (golive_spool.ByokServe) for an agent whose model settings choose its owner's own key, else
@@ -780,7 +852,7 @@ class GoLive:
         for event in reversed([item for item in earlier if item.get('subject') == SERVING_SUBJECT]):
             kept = self._note(store, wid, event.get('event_id'))
             if (isinstance(kept.get('starters'), list) and not kept.get('starters_failed')
-                    and self._refusal(request_id_for(wid, event.get('event_id'))) is None):
+                    and not self._set_aside(request_id_for(wid, event.get('event_id')))):
                 return tuple(kept['starters'])
         return None
 
@@ -834,7 +906,7 @@ class GoLive:
         for event in reversed([item for item in earlier if item.get('subject') == SERVING_SUBJECT]):
             kept = self._note(store, wid, event.get('event_id'))
             if (kept.get('uploads') in ('off', 'signed_in', 'anyone')
-                    and self._refusal(request_id_for(wid, event.get('event_id'))) is None):
+                    and not self._set_aside(request_id_for(wid, event.get('event_id')))):
                 return kept['uploads']
         return None
 
@@ -1002,6 +1074,8 @@ class GoLive:
             # platform's, whose own /widget/ is not this agent's
             host = f' data-host="{base}"' if public.get('public_chat') == 'ready' else ''
             snippet = f'<script src="{base}/widget.js" data-key="{public["public_key"]}"{host} async></script>'
+        changed = (await self._changed_documents(actor, wid, store)
+                   if ref is not None and status not in ('starting', 'waiting', 'stopping') else [])
         numbers = await asyncio.to_thread(store.status, wid) if still is not None or shown is not None else {}
         pending = status == 'live' and await self._model_change_pending(wid, state)
         stopped_at = (await asyncio.to_thread(self._stamp, store, wid, desired[1])
@@ -1019,7 +1093,9 @@ class GoLive:
             can_refresh=same_build and delivered and status == 'live' and (about is not None or refusal_kept), refresh=refresh,
             route=await asyncio.to_thread(self._route_view, wid, state, audience, public_operator),
             failure_reason=(about.first_chat.reason if status == 'failed' and about is not None and about.first_chat is not None
-                            else None), refusal_code=refusal_code, refusal_cause=refusal_cause)
+                            else None), refusal_code=refusal_code, refusal_cause=refusal_cause,
+            refusal_documents=await asyncio.to_thread(self._refusal_documents, rid) if refusal_cause is not None else [],
+            changed_documents=changed)
 
     @staticmethod
     def _note_refusal(store, wid, rid, reason) -> None:
@@ -1202,13 +1278,15 @@ class GoLive:
             from agentogami.hosts.delivery_receipt import delivered
             if ref is None or not await asyncio.to_thread(delivered, store, wid, actor, ref):
                 raise HTTPException(409, 'Press Go live on this version first.')
+            documents = await self._confirmed_now(actor, wid, body.documents, every=body.refresh)
             served_before = await asyncio.to_thread(self.state_of, wid) is not None
             try:
                 await asyncio.to_thread(self._record, actor, wid, ref, 'confirm', 'golive-start:' + body.request_id,
                                         {'reason': 'start', 'origins': body.origins,
                                          **({} if body.starters is None else {'starters': body.starters}),
                                          **({} if body.uploads is None else {'uploads': body.uploads}),
-                                         **({'refresh': True} if body.refresh else {})})
+                                         **({'refresh': True} if body.refresh else {}),
+                                         **({DOCUMENTS: documents} if documents else {})})
             except WorkspaceBusy:
                 raise   # a ValueError too, but no reused request id
             except ValueError:

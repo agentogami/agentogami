@@ -1171,14 +1171,14 @@ class PgvectorRetriever:
         async with self.store.engine.connect() as conn:
             return await read.catalog(conn, scope, self.index, self.readable, offset, self.keyword)
 
-    async def pinned_documents(self, *, scope, pins):
+    async def pinned_documents(self, *, scope, pins, package=None):
         """The readable sources of `pins` ((source id, content_sha256), ...) read whole while unchanged
-        (`structured_read.pinned_documents`), for the agent's pinned block; () for an empty list."""
+        (`structured_read.pinned_documents`, `package` too), for the agent's pinned block; () for an empty list."""
         from agentogami.capabilities.knowledge import structured_read as read
         if self._nothing() or not pins:
             return ()
         async with self.store.engine.connect() as conn:
-            return await read.pinned_documents(conn, scope, self.index, self.readable, pins)
+            return await read.pinned_documents(conn, scope, self.index, self.readable, pins, package)
 
     async def outline(self, source, *, scope, kind, depth, offset):
         """The sections (to `depth`), tables, figures or appendices of one readable source, `offset` on."""

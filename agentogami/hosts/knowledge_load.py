@@ -61,7 +61,7 @@ from agentogami.kernel.gateway.embeddings import EmbeddingRefused, EmbeddingVect
 from agentogami.kernel.gateway.pricing import Prices
 from agentogami.kernel.state.event_loop import run_async
 
-__all__ = ["KnowledgeLoadError", "load_knowledge", "render_failure", "render_load", "read_export"]
+__all__ = ["KnowledgeLoadError", "carried_left_out", "load_knowledge", "render_failure", "render_load", "read_export"]
 
 _INDEX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 Embed = Callable[[Sequence[str], int | None], Awaitable[list[list[float]]]]
@@ -158,6 +158,24 @@ def read_export(root: Path, only: str | None = None) -> list[dict]:
         total += len(lines)
         found.append({"index": folder.name, "sources": sources, "chunks": len(lines)})
     return found
+
+
+def carried_left_out(root: Path, agent: dict) -> tuple[str, ...]:
+    """The source ids of the documents `agent` (its agent.yaml) carries whole that this project's own knowledge could not put in front
+    of it: another content than the one agent.yaml names, or too long for an agent that cannot search. A source the package does not
+    have is not one: its owner removed it."""
+    from agentogami.capabilities.knowledge.structured_read import exported_document
+    from agentogami.capabilities.retrieval.pinned import not_placed
+    retrieval = (agent.get("capabilities") or {}).get("retrieval") or {}
+    pins = {pin["source"]: pin["sha256"] for pin in retrieval.get("pinned") or ()}
+    if not pins or not (root / "knowledge" / str(retrieval.get("index"))).is_dir():
+        return ()
+    [exported] = read_export(root, retrieval["index"])
+    held = [source for source in exported["sources"] if source["source_id"] in pins]
+    out = {source["source_id"] for source in held if source["content_sha256"] != pins[source["source_id"]]}
+    if retrieval.get("search") is False:
+        out |= {document.source_id for document in not_placed([exported_document(source, source["pieces"]) for source in held])}
+    return tuple(sorted(out))
 
 
 async def _openai_embed(base_url: str, key: str, model: str, http_client: Any = None, *, ledger: Any, prices: Prices,

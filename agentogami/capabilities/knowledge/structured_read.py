@@ -26,7 +26,9 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import functools
 import json
+import logging
 import re
 import time
 import unicodedata
@@ -45,6 +47,8 @@ from agentogami.capabilities.retrieval.structure import (
     CANDIDATES_MAX, MIN_REF_PREFIX, OUTLINE_KINDS, AroundRead, Card, Catalog, FoundPassage, Mention, Mentions, Outline, OutlineEntry, PagesRead, Piece,
     SectionRead, SectionRef, SourceHits, SourceMentions, Unreadable, clamp_pages, match_sections, ref_of, resolve_sources,
 )
+
+logger = logging.getLogger(__name__)
 
 CARD_PAGE = 40            # spec 5: sources per list_knowledge call (the byte fit shows fewer when they are long)
 OUTLINE_PAGE = 100        # NET-NEW: outline entries read per call; the byte fit shows fewer when they are long
@@ -637,14 +641,61 @@ def _legacy_join(bodies):
     return "\n".join(lines).strip("\n")
 
 
-async def pinned_documents(conn, scope, index, readable, pins):
-    """The pinned sources `pins` ((source id, content_sha256), ...) of `index` this caller may read (`source_filter`: its tenant,
-    and 's workspace and list), each only while its stored content is the pinned one, read whole: its sections in document order,
-    each with the address its passages carry (`passage_addresses`). A source with more than `PIN_READ_CHUNKS` chunks comes back with no
-    sections and `complete=False`, so it is never placed in part. Order: name, then source id."""
+def _whole_document(source_id, name, kind, rows, addresses):
+    """The pinned document of one source from its chunk rows in order: its sections, each with the address its passages carry. Past
+    `PIN_READ_CHUNKS` rows it has no sections and `complete=False`, so it is never placed in part."""
     from agentogami.capabilities.knowledge.ingest import assemble_section
     from agentogami.capabilities.retrieval.pinned import PinnedDocument, PinnedPiece
-    wanted = {str(source_id): str(sha) for source_id, sha in pins}
+    common = dict(source_id=source_id, ref=ref_of(source_id), name=clip(name, CARD_NAME), kind=kind)
+    if len(rows) > PIN_READ_CHUNKS:
+        return PinnedDocument(pieces=(), complete=False, **common)
+    groups: list[tuple[tuple, list]] = []
+    for row in rows:
+        key = (row["section_id"], addresses.get(row["chunk_id"]) if row["section_id"] is None else None)
+        if groups and groups[-1][0] == key:
+            groups[-1][1].append(row)
+        else:
+            groups.append((key, [row]))
+    pieces = []
+    for _, members in groups:
+        spanned = all(type(row["start_char"]) is int and type(row["end_char"]) is int for row in members)
+        text = (assemble_section([(row["start_char"], row["end_char"], row["text"]) for row in members]) if spanned
+                else _legacy_join([legacy_body(row["text"]) for row in members]))
+        if text.strip():
+            pieces.append(PinnedPiece(address=addresses.get(members[0]["chunk_id"]) or clip(name, CARD_NAME), text=text))
+    return PinnedDocument(pieces=tuple(pieces), **common)
+
+
+def exported_document(source, chunks):
+    """The pinned document of one source of a knowledge export (`hosts/client_export_knowledge.py`: its manifest entry and its chunk
+    lines), the same as `pinned_documents` reads after that export was loaded."""
+    name, kind = source["source"], source["kind"]
+    rows = [{"section_id": None, "start_char": None, "end_char": None, "page_from": None, "page_to": None, **chunk}
+            for chunk in sorted(chunks, key=lambda chunk: chunk["position"])]
+    anatomy = source.get("anatomy") if isinstance(source.get("anatomy"), dict) else {}
+    paths = {section["id"]: clip(section.get("path") or section.get("title"), SECTION_CHARS) for section in anatomy.get("sections") or ()
+             if isinstance(section, dict) and isinstance(section.get("id"), str) and (section.get("path") or section.get("title"))}
+    columns = csv_columns(rows[0]["text"]) if rows and is_table(kind, name) else ()
+    pages = anatomy.get("pages") if type(anatomy.get("pages")) is int else 0
+    addresses = {row["chunk_id"]: passage_address(
+        kind=kind, name=name, text=row["text"], section=paths.get(row["section_id"]),
+        pages=None if row["page_from"] is None else (row["page_from"], row["page_to"]),
+        many_pages=pages > 1, columns=columns) for row in rows}
+    return _whole_document(source["source_id"], name, kind, rows, addresses)
+
+
+async def pinned_documents(conn, scope, index, readable, pins, package=None):
+    """The pinned sources `pins` ((source id, content_sha256), ...) of `index` this caller may read (`source_filter`: its tenant,
+    workspace and list), each only while its stored content is the pinned one, read whole: its sections in document order,
+    each with the address its passages carry (`passage_addresses`). A source with more than `PIN_READ_CHUNKS` chunks comes back with no
+    sections and `complete=False`, so it is never placed in part. Order: name, then source id. A source named more than once has
+    more than one content its owner approved (`hosts/golive_documents.approved_pins`), the build's first.
+
+    When the stored content of a readable source is another one, `package(index, source id, content_sha256)` (async) is asked for the pinned
+    text (a served agent's own package, `hosts/knowledge_wiring.PackagedDocuments`); without it the source is left out, with a log line."""
+    wanted: dict[str, list[str]] = {}
+    for source_id, sha in pins:
+        wanted.setdefault(str(source_id), []).append(str(sha))
     if not wanted:
         return ()
     found = (await conn.execute(select(sources.c.source_id, sources.c.source, sources.c.kind, sources.c.content_sha256).where(
@@ -652,32 +703,26 @@ async def pinned_documents(conn, scope, index, readable, pins):
         .order_by(sources.c.source, sources.c.source_id))).all()
     documents = []
     for source_id, name, kind, sha in found:
-        if wanted.get(source_id) != sha:
-            continue                    # the document changed since the build pinned it: not the text the client approved
+        if sha not in wanted[source_id]:     # the document changed since the build pinned it: not the text the client approved
+            kept = None if package is None else await package(index, source_id, wanted[source_id][0])
+            if kept is not None:
+                documents.append(kept)
+            else:
+                _log_left_out(readable.workspace_id, index, source_id, sha)
+            continue
         rows = (await conn.execute(select(chunk_rows.c.chunk_id, chunk_rows.c.source_id, chunk_rows.c.section_id, chunk_rows.c.text,
             chunk_rows.c.start_char, chunk_rows.c.end_char, chunk_rows.c.page_from, chunk_rows.c.page_to, sources.c.kind,
             sources.c.source).join(sources, (sources.c.client_id == chunk_rows.c.client_id)
             & (sources.c.tenant_id == chunk_rows.c.tenant_id) & (sources.c.index_name == chunk_rows.c.index_name)
             & (sources.c.source_id == chunk_rows.c.source_id)).where(*_scope(chunk_rows, scope), chunk_rows.c.index_name == index,
             chunk_rows.c.source_id == source_id).order_by(chunk_rows.c.position).limit(PIN_READ_CHUNKS + 1))).mappings().all()
-        common = dict(source_id=source_id, ref=ref_of(source_id), name=clip(name, CARD_NAME), kind=kind)
-        if len(rows) > PIN_READ_CHUNKS:
-            documents.append(PinnedDocument(pieces=(), complete=False, **common))
-            continue
-        addresses = await passage_addresses(conn, scope, index, rows)
-        groups: list[tuple[str, list]] = []
-        for row in rows:
-            key = (row["section_id"], addresses.get(row["chunk_id"]) if row["section_id"] is None else None)
-            if groups and groups[-1][0] == key:
-                groups[-1][1].append(row)
-            else:
-                groups.append((key, [row]))
-        pieces = []
-        for _, members in groups:
-            spanned = all(type(row["start_char"]) is int and type(row["end_char"]) is int for row in members)
-            text = (assemble_section([(row["start_char"], row["end_char"], row["text"]) for row in members]) if spanned
-                    else _legacy_join([legacy_body(row["text"]) for row in members]))
-            if text.strip():
-                pieces.append(PinnedPiece(address=addresses.get(members[0]["chunk_id"]) or clip(name, CARD_NAME), text=text))
-        documents.append(PinnedDocument(pieces=tuple(pieces), **common))
+        addresses = {} if len(rows) > PIN_READ_CHUNKS else await passage_addresses(conn, scope, index, rows)
+        documents.append(_whole_document(source_id, name, kind, rows, addresses))
     return tuple(documents)
+
+
+@functools.lru_cache(maxsize=256)   # NET-NEW: one line per changed document in a process, not one per answer
+def _log_left_out(workspace_id, index, source_id, sha):
+    """Without it an agent that lost a document it carries looks healthy to its operator. No name and no text."""
+    logger.warning("knowledge: a document the agent carries whole was left out, its content is not the pinned one "
+                   "(workspace %s, index %s, source %s)", workspace_id or "none", index, source_id)
