@@ -15,8 +15,9 @@ import { SelfTestState, useQualityView } from './SelfTestState';
 import { routeRefusedStart, useLiveView } from './LivePanel';
 import { keptNote, liveErrorLine } from './liveErrorLine';
 import { LiveReason } from './LiveReason';
+import { ReplacedDocuments } from './ReplacedDocuments';
 import { SwitchNote } from './SwitchNote';
-import { answeringVersion, startLive, versionNumber } from '../api/goLiveClient';
+import { answeringVersion, startAgain, versionNumber } from '../api/goLiveClient';
 import type { LiveView } from '../api/goLiveClient';
 import { AgentSteps, phaseLabel, stepsOf } from './AgentSteps';
 import { builtBadge, builtState, changeLine } from './builtState';
@@ -161,7 +162,7 @@ export function SpecReviewCard({ workspaceId, onAsk, attached = [], decisions = 
     const started = getApiAuthRevision();
     inFlight.current = true; setBusy('start'); setError('');
     try {
-      const next = await startLive(workspaceId, view.allowed_origins);
+      const next = await startAgain(workspaceId, view);
       if (alive.current && started === getApiAuthRevision()) cache.setQueryData(['golive', revision, workspaceId], next);
     } catch (reason) {
       if (!alive.current || started !== getApiAuthRevision()) return;
@@ -374,6 +375,7 @@ function GoLiveState({ workspaceId, view, built, busy, onStart }: { workspaceId:
       {view.step && view.status === 'starting' ? <> <span dir="auto" className="bidi-auto">{view.step}</span></> : null}</p>}
     {refusedStart ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
       : view.reason && <LiveReason view={view} role={failed ? 'alert' : undefined} />}
+    {view.can_start && <ReplacedDocuments view={view} />}
     <div className="spec-review-actions">
       {view.can_start && <Button variant="primary" disabled={busy} onClick={onStart}>{t(kept ? 'card.golive.retry' : 'live.start')}</Button>}
       <Link className="ui-button ui-button--secondary" to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/use`}>{t('review.goLiveWhere')}</Link>

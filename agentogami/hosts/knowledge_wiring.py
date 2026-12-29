@@ -8,7 +8,9 @@ goes through the spec's governed `embedding` role; nothing here names a provider
 """
 from __future__ import annotations
 
+import asyncio
 import os
+from pathlib import Path
 
 from agentogami.capabilities.knowledge.ingest import PageDiscovery
 from agentogami.contracts import SpecRejected
@@ -65,6 +67,31 @@ def tenant_new_index(defaults_of, deploy):
     return new_index_for
 
 
+class PackagedDocuments:
+    """The text of a document a delivered agent carries whole, from the package it was started with (`knowledge/<index>` of its
+    project). Two versions of an agent share one store while one takes over from the other, and a failed start can leave the store with
+    the other version's text; each keeps carrying the text it was approved with. Read once, and only when the store holds another."""
+
+    def __init__(self, root: Path):
+        self._root, self._held = root, {}
+
+    async def __call__(self, index, source_id, sha):
+        key = (index, source_id, sha)
+        if key not in self._held:
+            self._held[key] = await asyncio.to_thread(self._read, *key)
+        return self._held[key]
+
+    def _read(self, index, source_id, sha):
+        from agentogami.capabilities.knowledge.structured_read import exported_document
+        from agentogami.hosts.knowledge_load import KnowledgeLoadError, read_export
+        try:
+            [exported] = read_export(self._root, index)
+        except KnowledgeLoadError:
+            return None
+        return next((exported_document(source, source["pieces"]) for source in exported["sources"]
+                     if (source["source_id"], source["content_sha256"]) == (source_id, sha)), None)
+
+
 class LocalRetrieval:
     """The private retrieval port `RetrievalDescriptor.build` takes from a trusted host: this deployment's pgvector store.
 
@@ -72,16 +99,21 @@ class LocalRetrieval:
     only the calling run's workspace and the spec's source list (hosts/knowledge_scope). Unbound, it is customer-facing:
     an agent without a list then reads nothing.
 
-    R1: `keyword` picks the keyword channel of every retriever it gives ('legacy' unless the host binds 'bm25')."""
-    __slots__ = ("_engine", "_audience", "_keyword")
+    R1: `keyword` picks the keyword channel of every retriever it gives ('legacy' unless the host binds 'bm25').
+    `package`: a delivered agent's own project folder, whose text of a document it carries whole answers while the store holds another
+    (`PackagedDocuments`). `approved`: on the platform, which contents of such a document its owner approved."""
+    __slots__ = ("_engine", "_audience", "_keyword", "_package", "_approved")
 
-    def __init__(self, engine, *, audience="customer", keyword=KEYWORD_LEGACY):
+    def __init__(self, engine, *, audience="customer", keyword=KEYWORD_LEGACY, package=None, approved=None):
         if audience not in ("customer", "internal"):
             raise ValueError("knowledge audience must be customer or internal")
         self._engine, self._audience, self._keyword = engine, audience, check_keyword(keyword)
+        self._package = PackagedDocuments(package) if isinstance(package, Path) else package
+        self._approved = approved
 
     def for_audience(self, audience):
-        return type(self)(self._engine, audience=audience, keyword=self._keyword)
+        return type(self)(self._engine, audience=audience, keyword=self._keyword, package=self._package,
+                          approved=self._approved)
 
     def for_index(self, index, *, embedder):
         return WorkspaceRetriever(self._engine, index=index, embedder=embedder, audience=self._audience,
@@ -103,7 +135,7 @@ class LocalRetrieval:
         from agentogami.capabilities.retrieval.pinned import render_pinned
         retriever = WorkspaceRetriever(self._engine, index=index, embedder=None, audience=self._audience,
                                        listed=sources, keyword=self._keyword)
-        return render_pinned(await retriever.pinned_documents(identity, pins))
+        return render_pinned(await retriever.pinned_documents(identity, pins, self._package, self._approved))
 
 
 class WaterCrawlPages:
@@ -144,11 +176,13 @@ class KnowledgeHost:
         self.service, self.discovery = service, discovery
 
 
-def build_knowledge_host(host, spec, deploy, *, fence, authority, fetcher, scraper=None):
+def build_knowledge_host(host, spec, deploy, *, fence, authority, fetcher, scraper=None, package=None,
+                         approved=None):
     """`(retrieval port, knowledge binding)` for `spec`; each is `None` unless the spec selected that capability.
 
     A retrieval index the deployment declares as hosted (HTTP) is not served locally: it keeps its own binding and
-    needs no embedding role."""
+    needs no embedding role. `package`: the project folder of a delivered agent (`LocalRetrieval`), None on the platform;
+    `approved`: the platform's `golive_documents.approved_pins`, bound to its workspaces."""
     capabilities = spec.capabilities
     hosted = deploy.capabilities.get("retrieval")
     searching = ("retrieval" in capabilities
@@ -156,7 +190,7 @@ def build_knowledge_host(host, spec, deploy, *, fence, authority, fetcher, scrap
     # R6 (STUDY-2026-11 section 9, R1 and R6): the port starts on today's keyword channel; the retrieval descriptor binds 'bm25' to the
     # retriever of a spec that sets `retrieval.tools` (descriptor._with_keyword, after the source list and before the floor), so a
     # spec without `tools` runs the old SQL exactly and one with it never meets a rebuild that forgot the flag (R1's scan).
-    retrieval = LocalRetrieval(host.engine, keyword=KEYWORD_LEGACY) if searching else None
+    retrieval = LocalRetrieval(host.engine, keyword=KEYWORD_LEGACY, package=package, approved=approved) if searching else None
     if "knowledge" not in capabilities:
         return retrieval, None
     if spec.audience != "internal":

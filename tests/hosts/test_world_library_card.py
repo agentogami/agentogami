@@ -184,6 +184,11 @@ def test_d630_a_world_places_the_agents_pinned_documents_from_its_own_copy_as_pr
                 for pins_, sources in (((("wages", "a" * 64),), None), ((("expenses", "b" * 64),), None),
                                        ((("foreign", "a" * 64),), None), (pinned, ("holidays",))):
                     assert await port.pinned(_identity(), index=INDEX, sources=sources, pins=pins_) is None, pins_
+                # the document was replaced since the build and its owner confirmed this content for the live agent: placed here too
+                replaced = (("expenses", "b" * 64),)
+                world.approved_documents = (*replaced, ("expenses", "a" * 64))
+                assert await port.pinned(_identity(), index=INDEX, sources=None, pins=replaced) == block
+                world.approved_documents = ()
                 assert await port.pinned(_identity(run_id="run-2"), index=INDEX, sources=None, pins=pinned) is None
                 assert await port.pinned(_identity(tenant="other"), index=INDEX, sources=None, pins=pinned) is None
             finally:

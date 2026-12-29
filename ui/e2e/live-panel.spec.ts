@@ -699,3 +699,58 @@ test('a refusal code Studio does not know is read as none: the host sentence sho
   await page.goto('/e2e/designer-cards.html?card=live');
   await expect(page.getByText('The agent could not be packaged: x.')).toBeVisible();
 });
+
+// A document that is always in front of the agent and got a new file: the page never says a refresh worked that the host refused, and
+// the start button names the file and sends exactly what it named.
+const NEW_FILE = [{ source: 'src-1', name: 'Prices.pdf', sha256: 'b'.repeat(64) }];
+test('a refresh the host refused is not "Knowledge refreshed.": the page names the document and says the agent keeps answering', async ({ page }, info) => {
+  const server = await host(page, live(FRESH));
+  await page.goto('/e2e/designer-cards.html?card=live');
+  const panel = page.getByRole('region', { name: 'Your live agent' });
+  await panel.getByRole('button', { name: 'Refresh knowledge', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Refresh now' }).click();
+  await expect.poll(() => server.posts.length).toBe(1);
+  server.set(live({ ...FRESH, reason: 'A document that is always in front of the agent is now too long for that. Make it shorter, or ask the Brain to build the agent again so that it searches the document. The previous version keeps serving.',
+    refusal_cause: 'document_too_long', refusal_documents: ['Prices.pdf'] }));
+  await expect(panel.getByText('is now too long to stay always in front of the agent, so the agent did not take it. The previous version keeps serving.')).toBeVisible({ timeout: 10_000 });
+  await expect(panel.getByText('Prices.pdf')).toBeVisible();
+  await expect(panel.getByText('Knowledge refreshed.', { exact: true })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Refresh knowledge', exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('refresh-too-long.png'), fullPage: true });
+});
+
+for (const language of ['en', 'fa'] as const) {
+  test(`Start again names a document with a new file and that one click puts it in use (${language})`, async ({ page }, info) => {
+    const fa = language === 'fa';
+    const start = fa ? 'راه‌اندازی دوباره' : 'Start again';
+    const line = fa ? 'دستیار از همین راه‌اندازی از آن استفاده می‌کند.' : 'The agent uses it from this start on.';
+    await page.setViewportSize({ width: 390, height: 844 });
+    const server = await host(page, live({ status: 'stopped', can_stop: false, can_start: true, changed_documents: NEW_FILE }));
+    await page.goto(`/e2e/designer-cards.html?card=live${fa ? '&lang=fa' : ''}`);
+    const panel = page.getByRole('region', { name: 'Your live agent' });
+    await expect(panel.getByText(line)).toContainText('Prices.pdf');
+    await page.screenshot({ path: info.outputPath(`start-new-file-${language}.png`), fullPage: true });
+    await panel.getByRole('button', { name: start, exact: true }).click();
+    await expect.poll(() => server.posts.length).toBe(1);
+    expect(server.posts[0].body.documents).toEqual({ 'src-1': 'b'.repeat(64) });
+    expect(server.posts[0].body.origins).toEqual(['http://127.0.0.1:18470']);
+    // an older page added a website without naming the file: the start stopped, and the button here goes on with what was asked
+    server.set(live({ reason: 'A document that is always in front of the agent was replaced. Start again to use the new file. The previous version keeps serving.',
+      refusal_cause: 'document_changed', refusal_documents: ['Prices.pdf'], changed_documents: NEW_FILE }));
+    await page.reload();
+    await expect(panel.getByText(line).first()).toBeVisible();
+    await panel.getByRole('button', { name: start, exact: true }).click();
+    await expect.poll(() => server.posts.length).toBe(2);
+    expect(server.posts[1].body).toMatchObject({ origins: [], documents: { 'src-1': 'b'.repeat(64) } });
+  });
+}
+
+test('nothing is said and nothing is sent about documents when none has a new file', async ({ page }) => {
+  const server = await host(page, live({ status: 'stopped', can_stop: false, can_start: true, changed_documents: [] }));
+  await page.goto('/e2e/designer-cards.html?card=live');
+  const panel = page.getByRole('region', { name: 'Your live agent' });
+  await panel.getByRole('button', { name: 'Start again', exact: true }).click();
+  await expect.poll(() => server.posts.length).toBe(1);
+  expect(server.posts[0].body).not.toHaveProperty('documents');
+  await expect(page.locator('[data-documents="new"]')).toHaveCount(0);
+});

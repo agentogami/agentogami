@@ -9,6 +9,7 @@ import { shownAgentName } from '../hooks/agentName';
 import { useLiveSlot, type LiveSlot } from '../hooks/useLiveSlot';
 import { LiveReason } from './LiveReason';
 import { LiveSlotNote } from './LiveSlotNote';
+import { ReplacedDocuments } from './ReplacedDocuments';
 import { SwitchNote } from './SwitchNote';
 import { useHostText, useNumber } from './hostPhrases';
 import { existsOf, goLiveHeader, saidWith, type HeaderGoLive, type Words } from './nextStep';
@@ -165,6 +166,7 @@ function NextClick({ state, workspaceId, action, slot, onLeave }: {
     return <>
       {/* the same sentences the Go live card shows before the same click (the public link's notice is the consent the click carries) */}
       {state.kind === 'ready' && <GoLiveGives view={live.data} linkNotice={linkNotice} />}
+      <ReplacedDocuments view={live.data} />
       <Button variant="primary" data-autofocus disabled={busy} aria-busy={busy || undefined} onClick={() => void action.goLive(card)}>
         <Rocket aria-hidden="true" strokeWidth={1.75} />{words}</Button>
       {errorLine}
@@ -176,6 +178,7 @@ function NextClick({ state, workspaceId, action, slot, onLeave }: {
     return <>
       {state.kind === 'failed' && state.earlier && view ? <><SwitchNote view={view} built={state.version} failure />{!view.refusal_code && !view.refusal_cause && <LiveReason view={view} />}</>
         : <p>{t(state.kind === 'failed' ? 'strip.couldNotStart' : 'strip.stopped')}</p>}
+      {startable && !slot.full && <ReplacedDocuments view={view} />}
       {startable && slot.full ? <LiveSlotNote slot={slot} onLeave={onLeave} />
       : startable && view && <Button variant="primary" data-autofocus disabled={busy} aria-busy={busy || undefined} onClick={() => void action.restart(view)}>{t(state.kind === 'failed' && state.earlier ? 'card.golive.retry' : 'live.start')}</Button>}
       {errorLine}

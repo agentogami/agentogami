@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Globe, MessageSquare } from 'lucide-react';
-import { setPublicLink, startLive, teamChatPath, type LiveView } from '../api/goLiveClient';
+import { setPublicLink, startAgain, teamChatPath, type LiveView } from '../api/goLiveClient';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAuth } from '../hooks/useAuth';
 import { useText } from '../i18n';
 import { liveErrorLine } from './liveErrorLine';
+import { ReplacedDocuments } from './ReplacedDocuments';
 import { Button, ConfirmDialog } from './ui/primitives';
 
 /** where a person talks to a live team agent: its team chat in Studio, which opens only while they are signed in to the agent's
@@ -21,7 +22,7 @@ export function TeamChatAccess({ workspaceId, view, compact = false }: { workspa
   const [error, setError] = useState('');
   async function restart() {
     setBusy(true); setError('');
-    try { cache.setQueryData(['golive', revision, workspaceId], await startLive(workspaceId, view.allowed_origins)); }
+    try { cache.setQueryData(['golive', revision, workspaceId], await startAgain(workspaceId, view)); }
     catch (reason) {
       setError(liveErrorLine(reason, t('live.error')));
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
@@ -29,6 +30,7 @@ export function TeamChatAccess({ workspaceId, view, compact = false }: { workspa
   }
   if (view.team_chat === 'restart_needed') return <div className="live-access" data-access="team-restart">
     <p>{t('live.team.restart')}</p>
+    <ReplacedDocuments view={view} />
     <div className="spec-review-actions"><Button variant="secondary" disabled={busy} aria-busy={busy || undefined} onClick={() => void restart()}>
       {t('live.team.restartButton')}</Button></div>
     {error && <p role="alert" dir="auto" className="bidi-auto">{error}</p>}

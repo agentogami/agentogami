@@ -101,7 +101,13 @@ export type LiveView = {
   /** which part of the agent a packaging refusal is about (`model`, `connection`, `knowledge`, `skill`, `tool`, or `package` for any
    * other part): Studio says it in plain words and keeps `reason` as a detail. A cause it does not know is read as none. */
   refusal_cause?: string | null;
+  /** the names of the documents a `document_…` cause is about. */
+  refusal_documents?: string[];
+  /** the documents that are always in front of the agent and have a new file their owner has not put in use yet: `ReplacedDocuments` names
+   * them beside a button, and that button's click sends them (`namedDocuments`), which is the owner's word for these files. */
+  changed_documents?: ReplacedDocument[];
 };
+export type ReplacedDocument = { source: string; name: string; sha256: string };
 
 const STATUSES: ReadonlyArray<LiveStatus> = ['off', 'not_live', 'waiting', 'starting', 'live', 'failed', 'stopping', 'stopped'];
 const PUBLIC_CHAT: ReadonlyArray<PublicChat> = ['ready', 'off', 'restart_needed', 'internal'];
@@ -148,6 +154,9 @@ export function validLive(value: unknown): value is LiveView {
     && (v.failure_reason === undefined || v.failure_reason === null || FAILURE_REASONS.includes(v.failure_reason as string))
     && text(v.refusal_code ?? null) && text(v.stopped_at ?? null)
     && text(v.refusal_cause ?? null)
+    && (v.refusal_documents === undefined || (Array.isArray(v.refusal_documents) && v.refusal_documents.every(item => typeof item === 'string')))
+    && (v.changed_documents === undefined || (Array.isArray(v.changed_documents) && v.changed_documents.every(item => item !== null && typeof item === 'object'
+      && ['source', 'name', 'sha256'].every(key => typeof (item as Record<string, unknown>)[key] === 'string'))))
     && (v.documents_mixed === undefined || typeof v.documents_mixed === 'boolean') && (v.replacing === undefined || typeof v.replacing === 'boolean')
     && (v.still_serving === null || v.still_serving === undefined
       || (typeof v.still_serving === 'object' && typeof (v.still_serving as Record<string, unknown>).version === 'string'));
@@ -202,11 +211,18 @@ async function click(kind: 'start' | 'stop' | 'public-link', workspaceId: string
  * only when given, so a host that predates a field (it forbids unknown ones) is never sent it by any other Start, and a Refresh never
  * carries a list of starters. */
 export const startLive = (workspaceId: string, origins: ReadonlyArray<string> = [],
-  options: { starters?: ReadonlyArray<string>; refresh?: boolean; uploads?: Uploads } = {}) =>
+  options: { starters?: ReadonlyArray<string>; refresh?: boolean; uploads?: Uploads; documents?: ReadonlyArray<ReplacedDocument> } = {}) =>
   newAttempt(workspaceId, () => click('start', workspaceId, `/api/workspaces/${encodeURIComponent(workspaceId)}/designer/live/start`,
     { origins, ...(options.starters === undefined ? {} : { starters: options.starters }), ...(options.refresh ? { refresh: true } : {}),
-      ...(options.uploads === undefined ? {} : { uploads: options.uploads }) },
+      ...(options.uploads === undefined ? {} : { uploads: options.uploads }), ...namedDocuments(options.documents) },
     options.refresh ? '-refresh' : ''));
+/** The replaced documents a click puts in use: only those the page names beside its button (`ReplacedDocuments`). */
+export const namedDocuments = (documents: ReadonlyArray<ReplacedDocument> | undefined) =>
+  documents?.length ? { documents: Object.fromEntries(documents.map(item => [item.source, item.sha256])) } : {};
+/** Start again, on the websites it had. After a start that stopped for a new file the host keeps what that start asked for (a new website,
+ * too), so none are sent. */
+export const startAgain = (workspaceId: string, view: LiveView) =>
+  startLive(workspaceId, view.refusal_cause === 'document_changed' ? [] : view.allowed_origins, { documents: view.changed_documents });
 export const stopLive = (workspaceId: string) =>
   whileStopping(workspaceId, () => click('stop', workspaceId, `/api/workspaces/${encodeURIComponent(workspaceId)}/designer/live/stop`, {}));
 /** the client's own switch of the public link (the chat page and the website chat box). On means anyone with the link can use the

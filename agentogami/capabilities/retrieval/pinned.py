@@ -37,7 +37,7 @@ from agentogami.kernel.events.estimate import estimate_tokens_rough
 from agentogami.kernel.events.untrusted import inert_text, maybe_wrap_untrusted
 
 __all__ = ["PINNED_DOCUMENTS", "PINNED_DOCUMENT_TOKENS", "PINNED_TOTAL_TOKENS", "PINNED_WRAPPER", "PinnedDocument", "PinnedPiece",
-           "document_block", "document_tokens", "render_pinned"]
+           "document_block", "document_tokens", "not_placed", "render_pinned"]
 
 PINNED_DOCUMENT_TOKENS = 4_000   # PROPOSED: one pinned document's block; the outsider's whole prompts were 6 to 13 KB
 PINNED_TOTAL_TOKENS = 8_000      # PROPOSED: all pinned documents of one agent, about 32 KB of English text
@@ -96,23 +96,34 @@ def document_tokens(document: PinnedDocument) -> int:
     return estimate_tokens_rough(document_block(document))
 
 
+def _placed(documents) -> tuple[list[PinnedDocument], list[PinnedDocument]]:
+    """`documents` in block order, split into those that are placed and those past a limit."""
+    placed, searched, used = [], [], 0
+    for document in sorted(documents, key=lambda item: (item.name, item.source_id)):
+        size = document_tokens(document)
+        if not document.complete or size > PINNED_DOCUMENT_TOKENS or used + size > PINNED_TOTAL_TOKENS:
+            searched.append(document)
+            continue
+        placed.append(document)
+        used += size
+    return placed, searched
+
+
+def not_placed(documents) -> tuple[PinnedDocument, ...]:
+    """Those of `documents` that `render_pinned` would only name, because they are past a limit."""
+    return tuple(_placed(documents)[1])
+
+
 def render_pinned(documents) -> str | None:
     """The pinned block of `documents` (`structured_read.pinned_documents`' answer), or None when there is none. Pure: the same
     documents give the same bytes, in name order, then source id. A document over `PINNED_DOCUMENT_TOKENS`, or one that would take the
     total over `PINNED_TOTAL_TOKENS`, is not placed: a `<searched>` line names it, so the agent searches it as before."""
-    ordered = sorted(documents, key=lambda item: (item.name, item.source_id))
-    if not ordered:
+    documents = tuple(documents)
+    if not documents:
         return None
-    placed, searched, used = [], [], 0
-    for document in ordered:
-        size = document_tokens(document)
-        if not document.complete or size > PINNED_DOCUMENT_TOKENS or used + size > PINNED_TOTAL_TOKENS:
-            searched.append(f"{_head(document)}/>")
-            continue
-        placed.append(document_block(document))
-        used += size
-    lines = [f'<{PINNED_WRAPPER} documents="{len(placed)}">', _HEAD, *placed]
+    placed, searched = _placed(documents)
+    lines = [f'<{PINNED_WRAPPER} documents="{len(placed)}">', _HEAD, *map(document_block, placed)]
     if searched:
         lines.append(f'<searched documents="{len(searched)}">Too long to keep in front of you; search these as any other '
-                     "document:\n" + "\n".join(searched) + "\n</searched>")
+                     "document:\n" + "\n".join(f"{_head(document)}/>" for document in searched) + "\n</searched>")
     return maybe_wrap_untrusted(PINNED_WRAPPER, "\n".join([*lines, f"</{PINNED_WRAPPER}>"]))

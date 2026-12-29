@@ -802,6 +802,7 @@ class TestWorldHost:
     try_left_out = None   # D-895: the tools a try of a draft leaves out; None for every world but a try's
     real_reads = False   # Off for every world but a try's (`__init__` below)
     approved_modules = frozenset()   # Nothing is read from the client's database before the starter names what they approved
+    approved_documents = ()          # The agent's pins with the contents the owner confirmed since the build (`golive_documents.approved_pins`)
 
     def __init__(self, store, *, scope, target_ref, spare=None):
         """`spare` (P37 / (2)): an async callable returning the run ids whose worlds `recover` must leave alone
@@ -822,6 +823,7 @@ class TestWorldHost:
         # The kept modules of the committed build, the one the client approved on its card (the starter sets them); a
         # free-SQL access or a saved question runs on the real database only when its module is one of them
         self.approved_modules = frozenset()
+        self.approved_documents = ()
         # A try of an unbuilt draft (hosts/agent_trial.py) reads the client's real database only on a login the client
         # marked as theirs alone (`kept_query_reads.free_sql_marked`, per call); False for every self-test. `read_sources`: what
         # each SQL call of this host read ({call_key: facts}), for the try's transcript.
@@ -1830,7 +1832,8 @@ class TestWorldHost:
         engine = self.host.engine.execution_options(schema_translate_map=translation)
         return await PgvectorRetriever(KnowledgeStore(engine), index=index, embedder=None,
             readable=Readable(self.scope.workspace_id, readable), keyword=keyword).pinned_documents(
-            scope=TenantScope(client_id=self.scope.client_id, tenant_id=self.scope.tenant_id), pins=pins)
+            scope=TenantScope(client_id=self.scope.client_id, tenant_id=self.scope.tenant_id),
+            pins=(*pins, *(pair for pair in self.approved_documents if pair not in pins)))
 
 
 class WorldKnowledgeNotPinned(GuardViolation):

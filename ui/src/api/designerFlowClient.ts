@@ -8,6 +8,7 @@ import { notifyBlueprintChanged } from './blueprintClient';
 // The wire shapes are generated from the host's models (scripts/gen_wire_types.py); only the checks below are written here.
 export type { ReviewCard, GateSummary as ReviewGates, EvidenceRow, DraftOffer, PhaseView, SourceView } from './generated';
 import type { AutopilotView, FinalTestView, ReviewCard } from './generated';
+import { namedDocuments, type ReplacedDocument } from './goLiveClient';
 import { newAttempt } from '../store/liveAttempt';
 
 /** Go live after build (owner, 2026-11-27): the current build's latest final test, as information beside Go live, never a
@@ -137,9 +138,9 @@ export const acceptCarried = (workspaceId: string, hash: string, reportSha256: s
 /** Issue #111 /  phase 2: the recipient's click on a copy that carried no results; it binds this exact build and the cap they read, and is paid from their credits. */
 export const clickCopySelfTest = (workspaceId: string, hash: string, cap: { cap_amount: number; cap_currency: string }) => act(`copy-self-test-${hash.slice(0, 16)}`, '/review/copy-self-test', workspaceId, hash, cap);
 /** The Go live click. `publicLinkNotice`: the digest of the public link notice the card showed (`LiveView.public_link_notice`), sent
- * only when the card showed that sentence; with it the host also turns the public link on. */
-export const clickDeliver = (workspaceId: string, hash: string, publicLinkNotice?: string | null) =>
-  newAttempt(workspaceId, () => act('deliver', '/deliver', workspaceId, hash, publicLinkNotice ? { public_link_notice: publicLinkNotice } : {}));
+ * only when the card showed that sentence; with it the host also turns the public link on. `documents`: those with a new file, which it named too. */
+export const clickDeliver = (workspaceId: string, hash: string, publicLinkNotice?: string | null, documents?: ReadonlyArray<ReplacedDocument>) =>
+  newAttempt(workspaceId, () => act('deliver', '/deliver', workspaceId, hash, { ...(publicLinkNotice ? { public_link_notice: publicLinkNotice } : {}), ...namedDocuments(documents) }));
 
 /** The client skips a source they named. The identity belongs to that source, so a retry is the same click. */
 export async function skipSource(workspaceId: string, key: string): Promise<ReviewCard> {

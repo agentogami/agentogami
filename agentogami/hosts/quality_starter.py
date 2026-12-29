@@ -650,6 +650,10 @@ class QualityCaseStarter:
         # The committed build is the one the client approved on its card; its kept modules (a free-SQL access list among
         # them, named by its content hash) are the ones a self-test may run on the client's real database
         self.world.approved_modules = frozenset() if built is None else frozenset(built[1].tools.modules)
+        # ... and the replaced documents their owner has confirmed since for the live agent
+        from agentogami.hosts.golive_documents import approved_pins, pins_of
+        self.world.approved_documents = await approved_pins(self.products, owner.principal, self.scope.workspace_id,
+                                                               pins_of(spec).items())
         self._opened = True
         try:
             # S1 / a target with the code sandbox gets a sidecar of its own for this case (the source host's

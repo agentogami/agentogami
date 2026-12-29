@@ -6,6 +6,12 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: after you replace a document that is always in front of a live agent and press "Refresh now", the agent answers from the new file.
+  Until now it had neither the old text nor the new one, and Studio said "Knowledge refreshed." An agent in that state is repaired by its
+  next Refresh. Go live, Start again and the other buttons that start an agent name a document with a new file, and the same click puts it in
+  use; a replaced document that you did not confirm never reaches a live agent. When a document is too long to be always in front of the
+  agent, or a refresh does not work, the agent keeps answering with the text it had and Studio says so. The preview and the self-test read
+  the file you confirmed. A served agent writes a log line when a document it carries is left out.
 - A live agent moves to another version without a gap. A Go live for a new version, a return to another version and a refresh of the
   knowledge start the new version beside the one that answers, check it, and only then move the visitors; the old one stays up to two
   minutes more so that answers under way can end. When the new version does not start, the old one goes on answering and Studio says
