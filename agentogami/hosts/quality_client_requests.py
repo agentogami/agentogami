@@ -477,6 +477,7 @@ async def typed_until(kernel, products, principal, workspace_id, run_id, approva
         noted = None if until is None else max(until, approved or until)
         if None not in (approved, until) and (await uow.session.execute(select(ops.c.op_id).where(*in_scope(ops, uow.scope),
                 ops.c.tool == 'brain.build_agent', ops.c.resource_key == f'brain:workspace:{workspace_id}', ops.c.status == 'succeeded',
+                ops.c.approval_id.is_distinct_from(approval_id),   # another build, also one under a session's grant (no approval id)
                 ops.c.created_at > approved, ops.c.created_at <= until).limit(1))).first():
             until = noted = approved
         said_in = and_(true() if until is None else runs.c.created_at <= until, or_(runs.c.session_id == f'brain:{workspace_id}', and_(

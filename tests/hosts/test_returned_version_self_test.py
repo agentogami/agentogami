@@ -8,6 +8,7 @@ receipts; no model names it.
 No live model: the Brain, the case writer and the agent under test are scripted. Postgres tests need the test database.
 """
 import hashlib
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -369,10 +370,11 @@ def test_the_checker_of_a_version_returned_to_reads_only_what_the_client_said_un
     what the client said after its approval too."""
     from agentogami.hosts.quality_client_requests import typed_until
     monday, note = 'We now open Monday 8:00 to 14:00.', 'Please say it in one sentence.'
-    after, last = 'Thank you, that looks right.', 'We are also closed on bank holidays.'
-    settings, client, products, wid, shared, source = _agent(brain_api_db, tmp_path, brain_client, [CASE],
-        _changed, Text('I will change it.'), lambda p, w: _changed(p, w, 'Answer the supplied case in one sentence.'),
-        Text('Built again.'), Text('You are welcome.'), Text('Noted.'))
+    early, after, last = 'We are a small shop.', 'Thank you, that looks right.', 'We are also closed on bank holidays.'
+    settings, client, products, wid, shared, _ = _agent(brain_api_db, tmp_path, brain_client, [CASE])
+    build, built, *publish = _script(products, wid, shared, settings)[:-2]
+    source = CensusTransport('anthropic', [build, built, Text('Good to know.'), *publish, _changed(products, wid), Text('I will change it.'),
+        _changed(products, wid, 'Answer the supplied case in one sentence.'), Text('Built again.'), Text('You are welcome.'), Text('Noted.')])
     who = _who(settings.client_id)
 
     async def scenario():
@@ -381,10 +383,17 @@ def test_the_checker_of_a_version_returned_to_reads_only_what_the_client_said_un
 
             async def said(job):
                 return await typed_until(kernel, products, who, wid, job.claim.run_id, job.claim.approval_id)
-            first = await _first_version(api, kernel, wid)
-            await _drive(kernel, products, first)
+            await _built(api, kernel, wid)
+            await _say(api, kernel, wid, 'early', early)
+            await _publish(api, kernel, wid)
+            first = await _tested(api, kernel, products, wid, 'first-version')
             before = await said(first)
-            assert before, 'what the client said for version 1, and until its first test'
+            assert len(before) > 1 and before[-1] == early, 'the first version: also what was said after its approval, before its test'
+            ops, approvals = tables.operations, tables.approvals
+            async with kernel.host.engine.begin() as conn:   # today a build is recorded before its card is answered: never rely on it
+                await conn.execute(update(ops).where(ops.c.approval_id == first.claim.approval_id).values(created_at=select(
+                    approvals.c.decided_at + timedelta(milliseconds=1)).where(approvals.c.approval_id == first.claim.approval_id).scalar_subquery()))
+            assert await said(first) == before, 'its own build is no later one'
 
             await _asks_for_changes(api, kernel, wid, monday, note)
             _, newest = await _rebuild(api, kernel, wid, 'Now build it, please.')
@@ -401,7 +410,7 @@ def test_the_checker_of_a_version_returned_to_reads_only_what_the_client_said_un
             again = await _tested(api, kernel, products, wid, 'returned-version')
             assert again.claim.approval_id == first.claim.approval_id != second.claim.approval_id
             returned = await said(again)
-            assert returned and not {monday, note, after, last} & set(returned), returned
+            assert returned and not {early, monday, note, after, last} & set(returned), returned
             assert returned == before[:len(returned)], 'what its build was made from, in the same order'
             assert await said(second) == heard, 'the test of version 2 reads the same as before the return'
 
