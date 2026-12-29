@@ -118,7 +118,7 @@ def evaluation_judge(settings):
 
 def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(), agent_instructions=None, grounded=False,
                         passage_tools=None, real_data_approved=False, document_passages=(), pinned_documents=None,
-                        platform_lines=(), earlier_answers=(), client_messages=(), approved_assumptions=()):
+                        platform_lines=(), earlier_answers=(), client_messages=(), approved_assumptions=(), agent_tools=()):
     """The judge request for one undecided case attempt, or ValueError (prepare_judge's refusals). `agent_instructions`
     (the evaluated spec's own text) and `grounded` (`judge_sees_every_source`) add grading.platform_criteria (S1).
     RF-04: `passage_tools` are the tools left out of the judge's tool trace because their results are the cited passages
@@ -130,7 +130,8 @@ def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(),
     answer, read by `QualityJudgeStarter._case_evidence`); quotable like the answer.
     `client_messages` are what the person typed to the designer before the test (`QualityJudgeStarter._client_messages`);
     quotable like a document passage.
-    `approved_assumptions` are what the build card listed as assumed when the client approved it (`approved_assumptions` below)."""
+    `approved_assumptions` are what the build card listed as assumed when the client approved it (`approved_assumptions` below).
+    `agent_tools` are the names of the tested build's composed tools."""
     binding = evaluation_judge(settings)
     if type(fixture) is not FixturePayload:
         raise GuardViolation('judge provider policy needs the pinned approved fixture')
@@ -157,7 +158,7 @@ def build_judge_request(case, evidence, *, settings, fixture, cited_passages=(),
                              trace=not untraced_case(case), document_passages=tuple(document_passages),
                              pinned_documents=pinned_documents, platform_lines=tuple(platform_lines),
                              earlier_answers=tuple(earlier_answers), client_messages=tuple(client_messages),
-                             approved_assumptions=tuple(approved_assumptions))
+                             approved_assumptions=tuple(approved_assumptions), agent_tools=tuple(agent_tools))
     if prepared['role'] != 'judge' or prepared['tools'] != ():
         raise GuardViolation('judge request is not tools-off')
     data = json.loads(prepared['payload'].split('\n', 1)[1].rsplit('\n', 1)[0])
@@ -219,11 +220,14 @@ def _half(text, most) -> str:
 
 
 async def approved_assumptions(conn, scope, approval_id) -> tuple[str, ...]:
-    """The assumptions the build card listed when the client approved it with `approval_id`, from the manifest that approval bound
-    (`autopilot.approved_manifest`). Never the build's instructions: the card does not show them, so they are the designer's words."""
-    from agentogami.hosts.autopilot import approved_manifest
-    manifest = await approved_manifest(conn, scope.client_id, scope.tenant_id, approval_id) or {}
-    return tuple(text for text in manifest.get('assumed') or () if type(text) is str and text.strip())
+    """The assumptions the build card listed when the client approved it with `approval_id`, from what that approval bound
+    (`autopilot.approved_preconditions`): the designer's own lines and the contacts the platform found nobody had given
+    (`assumed_contacts`). Never the build's instructions: the card does not show them, so they are the designer's words."""
+    from agentogami.hosts.assumed_contacts import sentences
+    from agentogami.hosts.autopilot import approved_preconditions
+    bound = await approved_preconditions(conn, scope.client_id, scope.tenant_id, approval_id) or {}
+    return (*(text for text in (bound.get('build_manifest') or {}).get('assumed') or () if type(text) is str and text.strip()),
+            *sentences(bound.get('assumed_contacts')))
 
 
 def platform_lines(messages_by_run):
@@ -273,16 +277,18 @@ def documents_withheld(case) -> bool:
     return kind is None or kind in PLANTED_CLASSES
 
 
-async def judge_pinned_documents(engine, *, scope, workspace_id, spec, refs):
+async def judge_pinned_documents(engine, *, scope, workspace_id, spec, refs, approved=()):
     """The pinned block the evaluated agent had in front of it in its test world, for the judge: the spec's pins that the
     world pins at the same content (`refs`, the fixture's `knowledge_refs`), read from this workspace's store while unchanged and
-    rendered by the agent's own renderer (`retrieval.pinned.render_pinned`); None when nothing qualifies. Never the agent's words."""
+    rendered by the agent's own renderer (`retrieval.pinned.render_pinned`); None when nothing qualifies. Never the agent's words. `approved`: the pins with the
+    contents the owner confirmed since the build (`golive_documents.approved_pins`), as the agent's test world has them."""
     from agentogami.capabilities.knowledge.store import KEYWORD_LEGACY, KnowledgeStore, PgvectorRetriever, Readable
     from agentogami.capabilities.retrieval.pinned import render_pinned
     retrieval = (getattr(spec, 'capabilities', None) or {}).get('retrieval') or {}
     index = retrieval.get('index')
     held = {ref['source_id']: ref['content_sha256'] for ref in refs or () if ref.get('index_name') == index}
-    pins = tuple((pin['source'], pin['sha256']) for pin in retrieval.get('pinned') or () if held.get(pin['source']) == pin['sha256'])
+    named = approved or tuple((pin['source'], pin['sha256']) for pin in retrieval.get('pinned') or ())
+    pins = tuple((source, sha) for source, sha in named if held.get(source) == sha)
     if not pins or not workspace_id:
         return None
     retriever = PgvectorRetriever(KnowledgeStore(engine), index=index, embedder=None,
@@ -916,6 +922,12 @@ class QualityJudgeStarter(_starter_base()):
         text = getattr(self.target_spec, 'instructions', None)
         return text if isinstance(text, str) and text.strip() and not names_a_file(text) else None
 
+    def _agent_tools(self):
+        """The names of the tested build's composed tools (`tool_names`, set at open), for what the agent says it can do; without the two
+        that only read back a saved result, which are no help an agent offers. () when they could not be read."""
+        from agentogami.kernel.dispatch.spill import PINNED_RESULT_LIMITS
+        return tuple(sorted((getattr(self, 'tool_names', None) or frozenset()) - PINNED_RESULT_LIMITS.keys()))
+
     async def _prepare(self):
         """The request and the judge model, before any reservation: a refusal spends and reserves nothing."""
         evidence, passages, grounded = await self._case_evidence()
@@ -928,10 +940,15 @@ class QualityJudgeStarter(_starter_base()):
         if instructions is not None:
             # The pinned documents the agent had in front of it, as given (the platform criteria read them with the instructions)
             from agentogami.contracts import TenantScope
+            from agentogami.hosts.golive_documents import approved_pins, pins_of
+            documents_carried = pins_of(self.target_spec)
+            approved_documents = (await approved_pins(self.products, (await self._owner()).principal, self.scope.workspace_id,
+                                                      documents_carried.items()) if documents_carried else ())
             pinned = await judge_pinned_documents(self.target.host.engine,
                 scope=TenantScope(client_id=self.scope.client_id, tenant_id=self.scope.tenant_id),
                 workspace_id=self.scope.workspace_id, spec=self.target_spec,
-                refs=self.fixture.model_dump(mode='json').get('knowledge_refs') or ())
+                refs=self.fixture.model_dump(mode='json').get('knowledge_refs') or (),
+                approved=approved_documents)
         try:
             request = build_judge_request(self.protected_case, evidence, settings=self.settings,
                                           fixture=self.fixture, cited_passages=passages,
@@ -940,7 +957,7 @@ class QualityJudgeStarter(_starter_base()):
                                           pinned_documents=pinned,
                                           platform_lines=getattr(self, '_platform_lines', ()),
                                           earlier_answers=getattr(self, '_earlier_answers', ()), client_messages=said,
-                                          approved_assumptions=assumed)
+                                          approved_assumptions=assumed, agent_tools=self._agent_tools())
         except ValueError as error:
             raise JudgeRefused('evaluation judge refused: ' + str(error)) from None
         binding = request.binding

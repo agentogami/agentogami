@@ -8,11 +8,13 @@ import re
 from agentogami.capabilities.quality.grading import ASKED_VALUES_HEAD
 from agentogami.capabilities.quality.models import request_check
 from agentogami.connector_recipes import humanised
-from agentogami.hosts.quality_evidence import TOOL_FAILURE_HEAD, WORLD_GAP_HEAD
+from agentogami.hosts.quality_evidence import REAL_DATABASE_HEAD, TOOL_FAILURE_HEAD, WORLD_GAP_HEAD
 
-# The tool of the engine's line about a call that failed, and of the one about a read the test data cannot answer
+# The tool of the engine's line about a call that failed, of the one about a read the test data cannot answer, and of the one that says
+# which read asked the client's own database
 _FAILED_TOOL = re.compile(re.escape(TOOL_FAILURE_HEAD) + r'(\S+)(?= (?:raised|failed) )')
 _GAP_TOOL = re.compile(re.escape(WORLD_GAP_HEAD) + r' (\S+)(?= \()')
+_REAL_TOOL = re.compile(re.escape(REAL_DATABASE_HEAD) + r'(\S+)$')
 _VERDICT = re.compile(r'(passed|failed|cannot_tell|unverified): ".*"', re.DOTALL)
 
 
@@ -104,5 +106,6 @@ def failure_words(raw, why, names) -> tuple[tuple[str, ...], tuple[str, ...]]:
     pattern = re.compile(r'(?<![\w./@-])(?:' + '|'.join(known) + r')(?![\w/@-])') if known else None
     lines = tuple(ASKED_VALUES_HEAD + ', '.join(_call(tool, values, names) for tool, values in asked[line]) if asked.get(line)
                   else _in_words(_FAILED_TOOL, line, names) if _FAILED_TOOL.match(line)
+                  else _in_words(_REAL_TOOL, line, names) if _REAL_TOOL.match(line)
                   else pattern.sub(lambda match: ids[match.group(0)], line) if pattern else line for line in why)
     return lines, (*(line.removeprefix(ASKED_VALUES_HEAD) for line in asked), *(line for line in why if _FAILED_TOOL.match(line)))

@@ -14,6 +14,7 @@ import { useHostText, useNumber } from '../hostPhrases';
 import { liveRefusal, LiveRefusalNote, routeLine, routeRefusedStart } from '../LivePanel';
 import { keptNote } from '../liveErrorLine';
 import { LiveReason } from '../LiveReason';
+import { ReplacedDocuments } from '../ReplacedDocuments';
 import { SwitchNote, switchingTo } from '../SwitchNote';
 import { PublicLinkSwitch, TeamChatAccess } from '../LiveAccess';
 import { useDesignerWorking } from '../StatusStrip';
@@ -152,7 +153,7 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
         <p role="status" className="talk-card-meta">{t('card.golive.stoppedLine')}</p></div></header>
       {view.reason && <LiveReason view={view} />}
       {startable && (slot.full ? <LiveSlotNote slot={slot} />
-        : <div className="talk-card-actions"><Button variant={primary} disabled={busy} onClick={() => void action.restart(view)}>{t('live.start')}</Button></div>)}
+        : <><ReplacedDocuments view={view} className="talk-card-meta" /><div className="talk-card-actions"><Button variant={primary} disabled={busy} onClick={() => void action.restart(view)}>{t('live.start')}</Button></div></>)}
       {askUntested}
       {errorLine}
     </section>;
@@ -170,7 +171,7 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
         : refusedStart ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
         : view?.reason && <LiveReason view={view} role={failed ? 'alert' : undefined} />}
       {startable && view && (slot.full ? <LiveSlotNote slot={slot} />
-        : <div className="talk-card-actions"><Button variant={primary} disabled={busy} onClick={() => void action.restart(view)}>{t(kept ? 'card.golive.retry' : 'live.start')}</Button></div>)}
+        : <><ReplacedDocuments view={view} className="talk-card-meta" /><div className="talk-card-actions"><Button variant={primary} disabled={busy} onClick={() => void action.restart(view)}>{t(kept ? 'card.golive.retry' : 'live.start')}</Button></div></>)}
       {askUntested}
       {errorLine}
     </section>;
@@ -205,10 +206,10 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
       {askTest}
       {managedNote}
       {refused ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
-        : <div className="talk-card-actions">
+        : <><ReplacedDocuments view={live.data} className="talk-card-meta" /><div className="talk-card-actions">
           <Button variant={primary} disabled={busy} onClick={() => void action.goLive(card)}><Rocket aria-hidden="true" strokeWidth={1.75} />
             {n !== null ? t(approved ? 'card.version.switchN' : 'card.version.approveSwitchN', { n: num(n) }) : t(approved ? 'card.version.switch' : 'card.version.approveSwitch')}</Button>
-          <Button variant="quiet" disabled={busy} onClick={() => keep(true)}>{base !== null ? t('card.version.keepN', { n: num(base) }) : t('card.version.keep')}</Button></div>}
+          <Button variant="quiet" disabled={busy} onClick={() => keep(true)}>{base !== null ? t('card.version.keepN', { n: num(base) }) : t('card.version.keep')}</Button></div></>}
       {errorLine}
     </section>;
   }
@@ -221,10 +222,10 @@ export function GoLiveCard({ workspaceId, onAskTest }: { workspaceId: string; on
     {managedNote}
     {refused ? <p role="status" dir="auto" className="bidi-auto">{t('live.route.refused')}</p>
       : slot.full ? <LiveSlotNote slot={slot} />
-      : <div className="talk-card-actions">
+      : <><ReplacedDocuments view={live.data} className="talk-card-meta" /><div className="talk-card-actions">
         <Button variant={primary} disabled={busy} onClick={() => void action.goLive(card)}><Rocket aria-hidden="true" strokeWidth={1.75} />
           {t(approved ? 'review.goLive' : 'card.golive.approveAndGo')}</Button>
-        {!offServer && <span className="talk-card-meta">{t('card.golive.usually')}</span>}</div>}
+        {!offServer && <span className="talk-card-meta">{t('card.golive.usually')}</span>}</div></>}
     {errorLine}
   </section>;
 }

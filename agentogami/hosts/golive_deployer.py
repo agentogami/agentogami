@@ -113,7 +113,7 @@ from agentogami.hosts.golive_spool import (ACK, DEPLOYER_FILE, DONE, MAX_HOOK_RE
                                          MAX_RESULT_BYTES, READ, REQUESTS, RESULT_TTL_S, STATE, EraseAnswer, EraseRequest,
                                          FirstChat, Knowledge, ReadRequest, ReadResult, ServeRequest, ServeState, atomic_write,
                                          erase_answer_name, files_of, read_json, read_reply, utc_now)
-from agentogami.hosts.start_refusal import (KNOWLEDGE_LATER, KNOWLEDGE_LIMIT, KNOWLEDGE_NOT_LOADED, LOG_LINES, NOT_STARTED, NOT_STOPPED,
+from agentogami.hosts.start_refusal import (DOCUMENT_NOT_USABLE, KNOWLEDGE_LATER, KNOWLEDGE_LIMIT, KNOWLEDGE_NOT_LOADED, LOG_LINES, NOT_STARTED, NOT_STOPPED,
                                            PAGE_NOT_STARTED, ended_with, served_refusal)
 
 logger = logging.getLogger(__name__)
@@ -564,6 +564,15 @@ def check_project(project: Path, request: ServeRequest, config: DeployerConfig) 
     inventory = report.get('inventory') or {}
     if inventory.get('connectors') or deploy.get('mcp'):
         raise Refused('this agent uses an MCP connector, whose credentials Go live cannot carry yet; use the export')
+    # The app checks this before it sends a version (`golive_documents.with_confirmed`); an older app does not. Nothing has changed yet
+    # here, so the version that answered keeps answering: an agent without a document it carries is never put live
+    from agentogami.hosts.knowledge_load import KnowledgeLoadError, carried_left_out
+    try:
+        left_out = carried_left_out(project, agent)
+    except KnowledgeLoadError as error:
+        raise Refused(KNOWLEDGE_NOT_LOADED, detail='the export: ' + error.message) from None
+    if left_out:
+        raise Refused(DOCUMENT_NOT_USABLE, detail='the export carries another text of ' + ', '.join(left_out))
     needs = _needs(project)
     if needs and not (project / 'deploy' / f'{config.env}.woocommerce.yaml').exists() and any(
             need.purpose == 'shop' for need in needs):

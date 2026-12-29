@@ -6,6 +6,31 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Fix: after you replace a document that is always in front of a live agent and press "Refresh now", the agent answers from the new file.
+  Until now it had neither the old text nor the new one, and Studio said "Knowledge refreshed." An agent in that state is repaired by its
+  next Refresh. Go live, Start again and the other buttons that start an agent name a document with a new file, and the same click puts it in
+  use; a replaced document that you did not confirm never reaches a live agent. When a document is too long to be always in front of the
+  agent, or a refresh does not work, the agent keeps answering with the text it had and Studio says so. The preview and the self-test read
+  the file you confirmed. A served agent writes a log line when a document it carries is left out.
+- A live agent moves to another version without a gap. A Go live for a new version, a return to another version and a refresh of the
+  knowledge start the new version beside the one that answers, check it, and only then move the visitors; the old one stays up to two
+  minutes more so that answers under way can end. When the new version does not start, the old one goes on answering and Studio says
+  which version answers. Where the server has no memory for a second copy, or the agent went live on an earlier release, the first
+  move still replaces it in place, and the agent does not answer for about half a minute (docs/SELF-HOSTING.md).
+- Fix: the self-test of a version you returned to is judged by what you said until you approved that version. Its checker had also read what
+  you said for a later version, so the earlier version failed for not knowing it; questions the platform wrote from those words stay with
+  the later version too.
+- Fix: after a self-test, the Brain is told that a question without a grade (it could not be tried or graded) says nothing about the agent,
+  and does not change the agent because of it. Where it and the pages said that the self-test must run again, they say that a new self-test
+  can decide it: the test is a report, never a condition.
+- Fix: the self-test's checker is told the names of the tools the tested agent has. An agent that answered "what can you do?" with the look-ups
+  it does have could be failed for it, because nothing the checker read said that it has them.
+- The build card lists, under "I assumed", each phone number, email address and web address in the agent's instructions that you never gave
+  and that is in none of its documents or pages ("People can call …"). Approve it with the card or correct it with "Request changes";
+  approved, the self-test's checker no longer calls it invented.
+- Fix: the self-test's checker no longer fails an answer for sending a visitor to the contact the agent was given, for saying an approved
+  rule in other words, or for "that depends on the repair". An invented contact, price, person or time limit still fails. An answer that
+  says "I couldn't check" has not done what the client asked for.
 - Fix: when a version could not be put live and the version before it goes on answering, every page of Studio says so in the same words:
   which version is live and answers, which one did not go live, and to try again. The pages had said that nothing was live, or named the
   new version as live for a moment. The reason is a plain sentence; container names and exit codes stay in the deployer's log, which also
@@ -17,6 +42,10 @@ The date records this development entry, not a publication date.
   an agent that an earlier deployer had put live. The deployer had not kept which model such an agent answers with, so the page was refused
   until the next successful Go live. The deployer now fills it in once, when it starts.
 - Fix: the chat page reads an answer again for some seconds when its connection is cut, instead of saying that it did not work.
+- The self-test asks the client's own database the agent's saved, approved questions that name no person (stock, opening hours, a team's
+  own report), read only and exactly as the live agent asks them. Its made-up data holds no such tables, so most of these questions could
+  not be tried. A question about one person's record, and every action that writes, stays in the test's made-up world. The build card and
+  the report say which questions read the client's database, and a database that does not answer is never the agent's failure.
 - Fix: the self-test's database runs saved queries with the ordinary date and month functions (a sum per month, the last 30 days). It had
   refused them as SQL it cannot run. The list stays closed: only built-in functions that compute from their arguments.
 - Fix: a model provider that asks for a long wait, or that does not start to answer, no longer holds up a conversation while the next
@@ -24,6 +53,9 @@ The date records this development entry, not a publication date.
   while the second was healthy. With no other model to ask, the wait is taken as before.
 - Fix: a live agent starts again. Its app has no Brain package, and one import had made the test questions' code need it, so no Go live,
   Return or refresh could start a version ("This version did not start."). Every pull request now checks that import path.
+- The Brain writes a saved question for the answer a normal visitor expects: something the client no longer offers comes back as that,
+  not as unknown, and a question for an amount returns the amount. The agent it builds answers a question's usual meaning at once, with
+  one line about the other reading, and asks back only for what the visitor alone knows, such as which order.
 - When a version's app does not start, the deployer's own log also names the error the app ended with. The client's words are the same.
 - Fix: the build card says how many tries of a saved query returned rows. It had shown only the last try, so a query that works read
   "tried: 0 rows" when the Brain had also tried a value with nothing to find.

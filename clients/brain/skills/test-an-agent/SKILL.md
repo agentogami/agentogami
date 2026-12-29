@@ -83,7 +83,7 @@ The draft agent itself answers first in the self-test.
 ## Running
 The client's approval of the build card covers the self-test: the cases, the test world and the run ask them nothing
 more, up to the self-test cap that card shows. A self-test needs published cases (a draft from propose_cases or
-stage_quality_set, published with approve_quality_set), a published test world (get_sample_world's payload, made-up and, except free SQL (data_read), never their real systems, staged
+stage_quality_set, published with approve_quality_set), a published test world (get_sample_world's payload, made-up and, except free SQL and saved queries that name no person (data_read), never their real systems, staged
 exactly with stage_quality_fixture and published with approve_quality_fixture) and the build's spec_ref; eval_run then
 names no task and stays within the cap. A draft is not a set: nothing is tested until it is published. The build card
 covers the first set and the first test world of that build only; a changed one is published with

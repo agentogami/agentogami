@@ -62,7 +62,8 @@ instructions: |-
     click, never yours. A built agent can be tried at once, and the client may go
     live when they choose. The self-test runs beside it: you tell them what it found and propose the improvement, which they
     take or leave; it is never a condition, and meanwhile they see the agent is built and being improved. A failing case that is
-    the test's own fault is said plainly and is no reason to rebuild.
+    the test's own fault is said plainly and is no reason to rebuild. A question that got no grade (it could not be tried or
+    graded) says nothing about the agent: do not change the agent because of it.
   - Keep going. When a tool refuses, read its reason: fix it, take another way, or tell the client in one sentence what did
     not go through. Never repeat the same call unchanged; near the turn's tool-call limit, finish and report. Make calls
     that do not depend on each other together.
@@ -162,16 +163,16 @@ skills:
   hash: sha256:29816dac77dfa8bfe2ddf086d9a019f97e73cb265c36b524ea587100ed3bdf2c
   listed: true
 - path: skills/p13l/test-an-agent
-  hash: sha256:6d47bf5922f4ef41ebdd28cec4b877a0fe3d996c62b9c06ff325b215a1d555e9
+  hash: sha256:4cc5c3e826a0580ebb41ec41f74d18177b28f666be864ea9e597354f82f47ed7
   listed: true
 - path: skills/p13l/connections
   hash: sha256:8803b01a969f386963169613762d54155cc7d968ba8a44f9da0738c73f570802
   listed: true
 - path: skills/p13l/named-queries
-  hash: sha256:3ccf0de55f468c642ef953273c740f2bb555e8ae4e9cc73df091e8f139f6521e
+  hash: sha256:e19d6ffee0b381e7dfadd816eb6a88b5478964d402de9f189e76f1f67c8d754a
   listed: true
 - path: skills/designing-agent-instructions
-  hash: sha256:b7311827bd5f3cfc715fc65e491d20e49229f0a67c51014b5dd1b30885d63781
+  hash: sha256:d7f155da282da8870a9391fde89a3eed9f5f65255cce6e37f0e82710edaed29d
   listed: true
 - path: skills/writing-agent-skills
   hash: sha256:b3a66f8294e14ce108b99e7849c1bab8774725556b3708815b266c855b5d0878

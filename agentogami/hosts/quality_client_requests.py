@@ -101,11 +101,13 @@ def messages_read(events) -> int | None:
     return 0 if counted and len(counted) == len(events) else None
 
 
-def recorded_cases(store, workspace_id, task=None) -> tuple[list[dict], str | None]:
+def recorded_cases(store, workspace_id, task=None, *, until_task=False) -> tuple[list[dict], str | None]:
     """Every case the writer recorded in this workspace (oldest build first, each once) and, in words, the note of `task`'s own
     record (the committed build's; review 1 minor: never another build's), or None when it kept what it wrote or has no record.
-    The caller leaves out a case the client retired."""
+    The caller leaves out a case the client retired. With `until_task`, no case of a record after `task`'s own."""
     events = _events(store, workspace_id)
+    if until_task:
+        events = events[:max((at for at, payload in enumerate(events, 1) if payload.get('task') == task), default=0)]
     cases, seen = [], set()
     for payload in events:
         for case in payload.get('cases') or ():
@@ -172,6 +174,11 @@ class ClientRequestWriter:
         """The example values the client's systems answered in this workspace's design conversation (`tried_values`)."""
         from agentogami.hosts.tried_values import tried_values
         return await tried_values(self.kernel, self.products, principal, workspace_id)
+
+    async def returned_to(self, principal, workspace_id) -> bool:
+        """Whether the current version is one the person returned to."""
+        from agentogami.hosts.build_approval import returned_builds
+        return bool(await asyncio.to_thread(returned_builds, self.products, principal, workspace_id))
 
     async def prepare(self, principal, workspace_id, run_id, within=None) -> tuple[str, float] | None:
         """(the committed build's improvement task, the seconds the staging run has left; `within`: the seconds the platform gives it
@@ -254,7 +261,8 @@ class ClientRequestWriter:
         """The writer's record for the committed build, written now if there is none: at most one request per build, and none
         when the client's words are those of the last request (review 1 (5)) or the workspace holds MAX_LIVE_CASES live platform
         cases. None, with nothing recorded, when nothing can pay for it yet, the client has said nothing, or the request did not
-        finish this time (a passing refusal, its own timeout, an unexpected error: tried again at the next staging)."""
+        finish this time (a passing refusal, its own timeout, an unexpected error: tried again at the next staging), and for a version
+        the person returned to: what they said since its build was for another version."""
         from agentogami.contracts import GovernanceBypass
         from agentogami.capabilities.quality.critic_brief import CriticChild
         from agentogami.hosts.brain_improvement import REFUSALS, refusal_text
@@ -272,6 +280,8 @@ class ClientRequestWriter:
         for payload in events:
             if payload.get('task') == task:
                 return payload
+        if await self.returned_to(principal, workspace_id):
+            return None
         messages, documents = await self.words(principal, workspace_id)
         # What the client says to the designer (a paragraph naming its tools) is never a need of the agent's users
         messages = writer.for_the_agent(messages, await self.designer_tools(principal, workspace_id))
@@ -358,12 +368,14 @@ class ClientRequestWriter:
         return None
 
     async def recorded(self, principal, workspace_id) -> tuple[list[dict], str | None]:
-        """The live platform cases of this workspace and this build's note (the committed build's improvement task)."""
+        """The live platform cases of this workspace and this build's note (the committed build's improvement task). For a version the
+        person returned to, only those written until its own build: a later one asks for what this version never heard."""
         from agentogami.hosts.improvement_task import committed_improvement_task
         task = await committed_improvement_task(self.kernel, self.products, principal, workspace_id,
                                                 authority=self.kernel.composer._authority)
         store = await asyncio.to_thread(self.products.owned, principal, workspace_id)
-        cases, note = await asyncio.to_thread(recorded_cases, store, workspace_id, task)
+        cases, note = await asyncio.to_thread(recorded_cases, store, workspace_id, task,
+                                              until_task=await self.returned_to(principal, workspace_id))
         if note is None and task is not None and not any(payload.get('task') == task for payload in _events(store, workspace_id)):
             note = self.waiting.get(self._key(principal, workspace_id, task))
         return await self.live(principal, workspace_id, cases), note
@@ -435,10 +447,13 @@ async def typed_until(kernel, products, principal, workspace_id, run_id, approva
     """What the person told the Brain about this agent, oldest first, for the judge of a self-test that run `run_id` started: their
     messages in its design conversation (also where it went on in a new session) created no later than that run; the Home conversation
     whose "Start building" card made it, up to the turn that made the card; and what they wrote on a card of these conversations
-    ("Request changes"), no later than that run or the approval `approval_id` of the tested build. () when the run is not this client's.
+    ("Request changes"), no later than that run or the approval `approval_id` of the tested build. When a later build was made in between
+    (the person returned to the tested version), all of it only up to that approval: what they said since was for the later version, and
+    the tested one never heard it. () when the run is not this client's.
+    With no run (None), all of it until now: what a build being prepared is compared with (`assumed_contacts.unsaid_contacts`).
     By the rule of `client_words.client_said`: only a run this person sent, only the part they typed. Never the card's brief, another
     Home conversation (it may be about another agent), nor anyone else's words."""
-    from sqlalchemy import and_, or_, select
+    from sqlalchemy import and_, or_, select, true
     from agentogami.hosts.home_conversation import read_brief_origin
     from agentogami.kernel.policy import scope_of
     from agentogami.kernel.policy.decisions import dated_person_notes
@@ -448,18 +463,24 @@ async def typed_until(kernel, products, principal, workspace_id, run_id, approva
     marks = await asyncio.to_thread(platform_marks, store, workspace_id)
     # a card's brief is a message the platform composed: without one there is no card to look for
     home, card_run, _ = await read_brief_origin(kernel, products, principal, workspace_id) if marks else (None, None, [])
-    runs, events, approvals = tables.runs, tables.outbox_events, tables.approvals
+    runs, events, approvals, ops = tables.runs, tables.outbox_events, tables.approvals, tables.operations
     async with kernel.host.units(scope_of(principal)) as uow:
         mine = (*in_scope(runs, uow.scope), runs.c.principal['subject_id'].astext == principal.subject_id, runs.c.parent_run_id.is_(None))
 
         async def created(run):
             return (await uow.session.execute(select(runs.c.created_at).where(*in_scope(runs, uow.scope), runs.c.run_id == run))).scalar()
-        until = await created(run_id)
-        if until is None:
+        until = None if run_id is None else await created(run_id)
+        if until is None and run_id is not None:
             return ()
         approved = None if approval_id is None else (await uow.session.execute(select(approvals.c.decided_at).where(
             *in_scope(approvals, uow.scope), approvals.c.approval_id == approval_id))).scalar()
-        said_in = and_(runs.c.created_at <= until, or_(runs.c.session_id == f'brain:{workspace_id}', and_(
+        noted = None if until is None else max(until, approved or until)
+        if None not in (approved, until) and (await uow.session.execute(select(ops.c.op_id).where(*in_scope(ops, uow.scope),
+                ops.c.tool == 'brain.build_agent', ops.c.resource_key == f'brain:workspace:{workspace_id}', ops.c.status == 'succeeded',
+                ops.c.approval_id.is_distinct_from(approval_id),   # another build, also one under a session's grant (no approval id)
+                ops.c.created_at > approved, ops.c.created_at <= until).limit(1))).first():
+            until = noted = approved
+        said_in = and_(true() if until is None else runs.c.created_at <= until, or_(runs.c.session_id == f'brain:{workspace_id}', and_(
             runs.c.session_id.like('session_%'), events.c.payload['workspace']['workspace_id'].astext == workspace_id)))
         if card_run is not None:
             said_in = or_(said_in, and_(runs.c.session_id == home, runs.c.created_at <= await created(card_run)))
@@ -467,7 +488,7 @@ async def typed_until(kernel, products, principal, workspace_id, run_id, approva
             events.c.client_id == runs.c.client_id, events.c.tenant_id == runs.c.tenant_id, events.c.run_id == runs.c.run_id)).where(
             *mine, said_in, events.c.type == 'run.admitted').order_by(runs.c.created_at, runs.c.run_id))).all()
         notes = await dated_person_notes(uow, runs.c.run_id.in_([row.run_id for row in rows]),
-                                         approvals.c.decided_at <= max(until, approved or until)) if rows else []
+                                         true() if noted is None else approvals.c.decided_at <= noted) if rows else []
     said = [(row.created_at, text) for row in rows for text in client_texts([row[:3]], marks)] + notes
     return tuple(dict.fromkeys(text for _, text in sorted(said, key=lambda item: item[0]) if text.strip()))
 

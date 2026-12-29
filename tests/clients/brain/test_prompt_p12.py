@@ -1157,8 +1157,7 @@ TOOL_MOVED = [
     ("try_named_query", "It first checks, in plain words: the reasons propose_named_query would refuse it, example values of the wrong type",
      [("tool:try_named_query", "It first checks, in plain words: the reasons propose_named_query would refuse it, the example values, the "
                                "connection's schema and whether the self-test's made-up world can answer it."),
-      ("playbook:named-queries", "It first says what the platform would refuse, tables and columns the schema lacks, a tenant column the "
-                                 "query does not return, and whether the self-test's made-up world can answer it.")]),
+      ("playbook:named-queries", "It first says what the platform would refuse and what the self-test's made-up world cannot answer.")]),
     ("try_named_query", "it runs the query with the stored login, exactly as the agent would",
      [("tool:try_named_query", "it runs the query exactly as the agent would and returns the real rows;"),
       ("playbook:named-queries", "it runs the query as the agent would and shows the real rows")]),

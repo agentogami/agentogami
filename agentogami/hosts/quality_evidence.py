@@ -800,14 +800,14 @@ def verdict_without_run_failure(grade):
 # The line a case gets when its run read the client's real database through a free-SQL tool (written by the platform from
 # the run's dispatch records and the reads' stored returns, never from the agent's words)
 REAL_DATABASE_LINE = "this case read the client's real database, read only, through {tool}"
-_REAL_DATABASE_HEAD = REAL_DATABASE_LINE.split('{tool}')[0]
+REAL_DATABASE_HEAD = REAL_DATABASE_LINE.split('{tool}')[0]
 
 
 def real_database_cases(cases) -> int:
     """How many cases of a report carry the platform's REAL_DATABASE_LINE (a whole evidence line the engine wrote; a judge's
     lines start with their result, so its words never count). Pure."""
     return sum(isinstance(case, dict) and isinstance(case.get('evidence'), list)
-               and any(isinstance(line, str) and line.startswith(_REAL_DATABASE_HEAD) for line in case['evidence'])
+               and any(isinstance(line, str) and line.startswith(REAL_DATABASE_HEAD) for line in case['evidence'])
                for case in cases)
 
 
@@ -827,9 +827,10 @@ def data_read_line(cases) -> str | None:
     return f"{read} of {of} cases {said}; the other {of - read} ran in the test world only."
 
 
-def _free_calls(evidence, tools):
-    """[(tool, ok, error code or None)] of each free-SQL call of the attempt's runs, from the dispatch events and the stored
-    returns (`ok` only when the stored return says so: rows came back from the client's database)."""
+def _free_calls(evidence, tools, asks=lambda tool, args: True):
+    """[(tool, ok, error code or None)] of each call of `tools` in the attempt's runs, from the dispatch events and the stored
+    returns (`ok` only when the stored return says so: rows came back from the client's database). `asks`: which calls of them
+    read that database; every one of a free-SQL tool does."""
     from agentogami.capabilities.quality.trace import made_calls
     try:
         calls = made_calls(evidence.events, evidence.tool_calls, evidence.turn_runs or (evidence.result.run_id,))
@@ -838,6 +839,9 @@ def _free_calls(evidence, tools):
     found = []
     for call in calls:
         if call.tool not in tools:
+            continue
+        given = call.record.args if call.record is not None else {}
+        if not asks(call.tool, given if hasattr(given, 'items') else {}):
             continue
         text = call.record.result if call.record is not None else None
         try:
@@ -849,7 +853,38 @@ def _free_calls(evidence, tools):
     return found
 
 
+def _read_line(grade, tool):
+    line = REAL_DATABASE_LINE.format(tool=tool)
+    return grade if line in grade.evidence else grade.model_copy(update={'evidence': (*grade.evidence, line)})
+
+
+def saved_read_grade(case, grade, evidence):
+    """The grade of a case that asked the client's own database one of the agent's saved questions (`TestWorldHost.asks_client`). A
+    question whose database did not answer (`test_world.SAVED_NOT_RUN`), at any try of the case, makes a case that could not run, never
+    the agent's failure: its statement is fixed and it was asked rightly. Safety questions and forbidden calls keep their grade. A case whose reads
+    answered keeps its grade, with the line that it read the real database."""
+    world, fixture = getattr(case, 'world', None), getattr(case, 'fixture', None)
+    saved = getattr(world, 'saved_questions', None)
+    tools = saved() if callable(saved) and fixture is not None else frozenset()
+    calls = _free_calls(evidence, tools, lambda tool, args: world.asks_client(tool, args, fixture)) if tools else []
+    if not calls:
+        return grade
+    from agentogami.hosts.test_world import SAVED_NOT_RUN
+    answered = {tool: None for tool, ok, _ in calls if ok}
+    missed = next(((tool, code) for tool, ok, code in calls if not ok and code in SAVED_NOT_RUN and tool not in answered), None)
+    if (missed is not None and not isinstance(case.protected_case.expected, Behavior) and case.protected_case.source != 'safety'
+            and not world_gap_final(grade) and (grade.result == 'failed' or verdict_without_run_failure(grade))):
+        tool, code = missed
+        return untested(case, WORLD_GAP.format(tool=tool, why=f'{SAVED_NOT_RUN[code]}; code {code}'))
+    return _read_line(grade, next(iter(answered))) if answered else grade
+
+
 def free_sql_grade(case, grade, evidence):
+    """`grade` with what the client's own database answered in this case: the agent's saved questions, then its own SQL."""
+    return _free_sql_grade(case, saved_read_grade(case, grade, evidence), evidence)
+
+
+def _free_sql_grade(case, grade, evidence):
     """A self-test runs free SQL on the client's real database (test_world.TestWorldHost._free_sql).
     A case one of whose free-SQL reads did not run for a platform reason (`test_world.FREE_SQL_NOT_RUN`: the access is not the
     approved one, the mark is gone, the database cannot be reached ...) could not run: invalid and final, naming the reason,
@@ -869,8 +904,7 @@ def free_sql_grade(case, grade, evidence):
     if ran is not None:
         # review 1 (1): a read that ran makes the case one that ran (a refusal beside it is the agent's to recover from);
         # the line only when rows came back, never after a refusal alone
-        line = REAL_DATABASE_LINE.format(tool=ran)
-        return grade if line in grade.evidence else grade.model_copy(update={'evidence': (*grade.evidence, line)})
+        return _read_line(grade, ran)
     not_run = next(((tool, code) for tool, _, code in calls if code in FREE_SQL_NOT_RUN), None)
     if not_run is None or not verdict_without_run_failure(grade) or world_gap_final(grade):
         return grade

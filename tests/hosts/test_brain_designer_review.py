@@ -751,6 +751,11 @@ def test_the_deliver_click_asks_the_plans_live_slot_and_a_refusal_records_no_cli
                 raise HTTPException(402, detail={'code': 'plan_required', 'message': 'no slot', 'upgrade_url': '/pricing'})
             yield
 
+        async def confirm_with_golive(self, actor, wid_, named, request_id):
+            # after the click is recorded and before the serve request: the documents the card named beside its button
+            assert [item['payload']['request_id'] for item in events(store, wid_, DELIVER_SUBJECT)] == [request_id]
+            seen.append(named)
+
         async def after_deliver(self, actor, wid_):
             seen.append('after')
 
@@ -764,8 +769,12 @@ def test_the_deliver_click_asks_the_plans_live_slot_and_a_refusal_records_no_cli
         assert refused.value.status_code == 402 and refused.value.detail['code'] == 'plan_required'
         assert events(store, wid, DELIVER_SUBJECT) == [] and seen == [wid], 'no click, no serve request'
         golive.refuse = False
-        done = await flow.deliver(alice, wid, DeliverBody(spec_hash=V1.spec_hash, request_id='d1'))
-        assert done.deliver.clicked and seen == [wid, wid, 'after']
+        named = {'source-1': 'a' * 64}
+        for bad in ({'source-1': 'not a hash'}, {f's{n}': 'a' * 64 for n in range(21)}):
+            with pytest.raises(ValueError):
+                DeliverBody(spec_hash=V1.spec_hash, request_id='d1', documents=bad)
+        done = await flow.deliver(alice, wid, DeliverBody(spec_hash=V1.spec_hash, request_id='d1', documents=named))
+        assert done.deliver.clicked and seen == [wid, wid, named, 'after']
     state_db.run(scenario)
 
 

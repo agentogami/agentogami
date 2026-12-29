@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiFixError, getApiAuthRevision, subscribe } from '../../api/client';
 import { readAgain } from '../../api/readAgain';
 import { clickDeliver, decideSpec, readReview, type ReviewCard } from '../../api/designerFlowClient';
-import { answeringVersion, startLive, type LiveView } from '../../api/goLiveClient';
+import { answeringVersion, startAgain, type LiveView } from '../../api/goLiveClient';
 import { useApiAuthRevision } from '../../hooks/useApiAuthRevision';
 import { useAfterBuildDecision } from '../../hooks/afterBuildDecision';
 import { useText } from '../../i18n';
@@ -25,7 +25,8 @@ export const useGoLiveInHeader = () => useContext(GoLiveInHeader);
  * The person's one click records their approval of exactly the version shown when it is not approved yet, then their Go live on the
  * same hash, each through its own host route (invariants 1, 3 and 6). If the version changed meanwhile, the host refuses the old hash
  * (409) and the review is read again. Any other refusal is said in the host's own words. The public link notice's digest goes with the click only when the caller shows its sentence
- * (`linkNotice`, the same rule for both): for a newer version of an agent already live there is none. Nothing here posts by itself.
+ * (`linkNotice`, the same rule for both): for a newer version of an agent already live there is none.
+ * Both callers name the documents with a new file beside the button (`ReplacedDocuments`), and both clicks send them. Nothing here posts by itself.
  *
  * `follow`: this reader also follows the host's events and a build decision (the card does; a second reader shares its reads). */
 export function useGoLive(workspaceId: string, { follow = false, enabled = true }: { follow?: boolean; enabled?: boolean } = {}) {
@@ -69,7 +70,7 @@ export function useGoLive(workspaceId: string, { follow = false, enabled = true 
         if (next.spec?.spec_hash !== shownHash) { setError(t('card.golive.changed')); return; }
       }
       if (!next.deliver.available) { setError(next.deliver.reasons.map(host.phrase).join(' ') || t('card.golive.notReady')); return; }
-      next = await clickDeliver(workspaceId, shownHash, linkNotice);
+      next = await clickDeliver(workspaceId, shownHash, linkNotice, live.data?.changed_documents);
       if (alive.current && started === getApiAuthRevision()) cache.setQueryData(queryKey, next);
       if (next.deliver.clicked) publishTurn(workspaceId, { deliveredAt: Date.now() });
       void cache.invalidateQueries({ queryKey: ['golive', revision, workspaceId] });
@@ -86,7 +87,7 @@ export function useGoLive(workspaceId: string, { follow = false, enabled = true 
     const started = getApiAuthRevision();
     inFlight.current = true; setBusy(true); setError('');
     try {
-      const next = await startLive(workspaceId, view.allowed_origins);
+      const next = await startAgain(workspaceId, view);
       if (alive.current && started === getApiAuthRevision()) cache.setQueryData(['golive', revision, workspaceId], next);
     } catch (reason) {
       if (!alive.current || started !== getApiAuthRevision()) return;

@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiFixError } from '../api/client';
 import { createDeveloperKey, listDeveloperKeys, readConnect, revokeDeveloperKey, testConnection,
   testMcpConnection, type ConnectLimits, type ConnectionTest, type ConnectState, type DeveloperKey } from '../api/developerKeysClient';
-import { startLive } from '../api/goLiveClient';
+import { startAgain } from '../api/goLiveClient';
 import { useFormat } from '../console/parts';
 import { useApiAuthRevision } from '../hooks/useApiAuthRevision';
 import { useAuth } from '../hooks/useAuth';
@@ -14,6 +14,7 @@ import { Badge, Button, Field, Loader, Tabs } from './ui/primitives';
 import { useLiveView } from './LivePanel';
 import { keptNote, liveErrorLine } from './liveErrorLine';
 import { LiveReason } from './LiveReason';
+import { ReplacedDocuments } from './ReplacedDocuments';
 import { answeredByPaymentDialog } from './paymentRefusal';
 import { MCP_CLIENTS, mcpSnippets, snippets, type McpClient, type SnippetLanguage } from './connectSnippets';
 import './ConnectPanel.css';
@@ -286,7 +287,8 @@ export function ConnectNotReady({ workspaceId, state, onStarted }: { workspaceId
   async function start() {
     setBusy(true); setStartError('');
     try {
-      const next = await startLive(workspaceId, live.data?.allowed_origins ?? []);
+      if (!live.data) return;
+      const next = await startAgain(workspaceId, live.data);
       cache.setQueryData(['golive', revision, workspaceId], next);
     } catch (reason) {
       setStartError(liveErrorLine(reason, t('live.error')));
@@ -302,7 +304,7 @@ export function ConnectNotReady({ workspaceId, state, onStarted }: { workspaceId
     {state === 'internal_agent' && <><h4>{t('connect.state.internal.title')}</h4><p>{t('connect.state.internal.body')}</p></>}
     {state === 'restart_needed' && <><h4>{t('connect.state.restart.title')}</h4><p>{t('connect.state.restart.body')}</p>
       {starting ? <p>{t('connect.state.restart.starting')}</p>
-        : <Button variant="primary" disabled={busy || !live.data} aria-busy={busy || undefined} onClick={() => void start()}>{t('connect.state.restart.start')}</Button>}
+        : <><ReplacedDocuments view={live.data} /><Button variant="primary" disabled={busy || !live.data} aria-busy={busy || undefined} onClick={() => void start()}>{t('connect.state.restart.start')}</Button></>}
       {startError ? <p role="alert" className="connect-error" dir="auto">{startError}</p>
         : keptNote(live.data) && <LiveReason view={live.data!} role="alert" className="connect-error" />}</>}
   </div>;

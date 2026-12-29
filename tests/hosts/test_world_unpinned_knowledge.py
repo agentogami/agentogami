@@ -202,7 +202,7 @@ def test_the_status_line_says_only_what_the_host_read_about_whether_the_build_ha
     assert false.endswith("once the agent's documents are ready.") and 'refused' not in false and quality_tab not in false, false
     for unread in ({**base, 'world_fixable': None}, base, {**base, 'world_fixable': 'yes'}, {**base, 'world_fixable': 1}):
         text = _evaluation_fact(unread)
-        assert text.endswith(' It cannot pass until a new self-test decides every case.'), text
+        assert text.endswith(' A new self-test can decide every case.'), text
         assert 'refused' not in text and 'documents are ready' not in text and quality_tab not in text, text
     true = _evaluation_fact({**base, 'world_fixable': True})
     assert true.endswith("a start before then is refused.") and 'documents are ready' not in true

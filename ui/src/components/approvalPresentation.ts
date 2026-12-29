@@ -62,7 +62,8 @@ export type NamedQueryRow = { name: string; connection: string; rowCap: number; 
   open: boolean;
   /** free SQL: the tables and columns the agent's own SELECTs may read (no fixed SQL), or null for a fixed query. */
   tables: { table: string; columns: string[] }[] | null;
-  /** the client approves, with this exact access, that the self-test reads the database too (the declaration's marker). */
+  /** the self-test reads the database too: with free SQL by the approved declaration's own marker, with a fixed question when it names no
+   * person (`kept_query_reads.names_no_person`: anyone may ask it, or it is a team agent's own). */
   selfTest: boolean };
 
 /** a free-SQL access's approved list, exactly as declared; anything not well formed drops the whole row. */
@@ -75,7 +76,7 @@ function freeTables(value: unknown): { table: string; columns: string[] }[] | nu
   return rows.every(row => row !== null) ? rows as { table: string; columns: string[] }[] : null;
 }
 
-export function namedQueries(description: Record<string, unknown>): NamedQueryRow[] {
+export function namedQueries(description: Record<string, unknown>, team = false): NamedQueryRow[] {
   const found = Array.isArray(description.kept_queries) ? description.kept_queries : [];
   return found.flatMap((item): NamedQueryRow[] => {
     const declaration = record(item) ? item.declaration : undefined;
@@ -92,7 +93,8 @@ export function namedQueries(description: Record<string, unknown>): NamedQueryRo
     if (!text(query.sql, 4000)) return [];
     return [{ name: query.name, connection: binding.credential, rowCap: query.row_cap, sql: query.sql,
       tenantColumn: query.tenant_scoped === true && text(query.tenant_column, 80) ? query.tenant_column : null,
-      visitor: text(query.visitor, 80) ? query.visitor : null, open: query.tenant_scoped === false, tables: null, selfTest: false }];
+      visitor: text(query.visitor, 80) ? query.visitor : null, open: query.tenant_scoped === false, tables: null,
+      selfTest: query.public === true || (team && !query.visitor && !query.lookup) }];
   });
 }
 
@@ -121,7 +123,7 @@ export function approvalPresentation(approval: Pick<PendingApprovalView, 'tool' 
     // unavailable in full, so a hidden suffix cannot change the apparent model.
     const modelLabel = typeof model === 'string' && model.length <= 160
       && /^[a-zA-Z0-9][a-zA-Z0-9._-]*:[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(model) ? model : undefined;
-    return { ...base, card, model: modelLabel, queries: namedQueries(description) };
+    return { ...base, card, model: modelLabel, queries: namedQueries(description, card.audience?.value === 'internal') };
   } catch {
     return base;
   }

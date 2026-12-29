@@ -57,6 +57,9 @@ class Writer(host.ClientRequestWriter):
     async def example_values(self, principal, wid):
         return self.values
 
+    async def returned_to(self, principal, wid):   # each of these builds is the newest one
+        return False
+
     async def prepare(self, principal, wid, run_id):
         return None if self.task is None else (self.task, self.left)
 
