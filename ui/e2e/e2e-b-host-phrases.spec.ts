@@ -63,6 +63,8 @@ test('every sentence template reads its numbers and names back from the host sen
       'خودآزمایی آغاز نشد، چون دستیار دیگر سندی را که آزمون با آن آماده شده بود ندارد: سندی بدون نام. از مغز بخواهید دستیار را دوباره بسازد، با آزمونی برای سندهایی که اکنون دارد.'],
     ['The self-test was not started, because there is no readable text at the moment in: scan.pdf. Replace the file with one that has text. Ask the Brain to build the agent again, with a test for the documents it has now.',
       'خودآزمایی آغاز نشد، چون اکنون متن خوانایی در این سند نیست: scan.pdf. فایلی را جایگزین کنید که متن داشته باشد. از مغز بخواهید دستیار را دوباره بسازد، با آزمونی برای سندهایی که اکنون دارد.'],
+    ['The self-test was not started, because this is still being read: scan.pdf. Try again in a moment.',
+      'خودآزمایی آغاز نشد، چون این سند هنوز در حال خوانده‌شدن است: scan.pdf. کمی بعد دوباره امتحان کنید.'],
     ['Your agent is live: A. B · Version 12.', 'دستیار شما فعال است: A. B · نسخهٔ ۱۲.'],
     ['Your knowledge · 12 pages read', 'دانش شما · ۱۲ صفحه خوانده شد'],
     ['Reading faq-site did not finish. Try it again.', 'خواندن faq-site تمام نشد. دوباره تلاش کنید.'],

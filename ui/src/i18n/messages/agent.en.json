@@ -740,6 +740,7 @@
   "host.selftest.docReplaced": "The self-test was not started, because this was replaced after the test was put together: {names}. The questions of the test were made for the earlier file. Ask the Brain to build the agent again, with a test for the documents it has now.",
   "host.selftest.docGone": "The self-test was not started, because the agent no longer has a document the test was put together with: {names}. Ask the Brain to build the agent again, with a test for the documents it has now.",
   "host.selftest.docNoText": "The self-test was not started, because there is no readable text at the moment in: {names}. Replace the file with one that has text. Ask the Brain to build the agent again, with a test for the documents it has now.",
+  "host.selftest.docReading": "The self-test was not started, because this is still being read: {names}. Try again in a moment.",
   "host.selftest.docNoName": "a document without a name",
   "host.reason.source": "Add or skip the source: {name}",
   "host.reason.sourceRemovable": "Enter the key on the card for {name}, or ask the Brain to remove that connection",

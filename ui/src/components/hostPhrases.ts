@@ -200,6 +200,8 @@ export const sentenceTemplates: ReadonlyArray<Rule> = [
     key: 'host.selftest.docGone', vars: (m, say) => ({ names: documentNames(m[1], say) }) },
   { pattern: /^The self-test was not started, because there is no readable text at the moment in: ([\s\S]+)\. Replace the file with one that has text\. Ask the Brain to build the agent again, with a test for the documents it has now\.$/,
     key: 'host.selftest.docNoText', vars: (m, say) => ({ names: documentNames(m[1], say) }) },
+  { pattern: /^The self-test was not started, because this is still being read: ([\s\S]+)\. Try again in a moment\.$/,
+    key: 'host.selftest.docReading', vars: (m, say) => ({ names: documentNames(m[1], say) }) },
   { pattern: /^Not ready: ([\s\S]+)$/, key: 'host.notReady', vars: (m, say) => ({ reason: hostPhrase(m[1], say) }) },
   // "What changed" lines: the instructions' old and new words are the brain's own and stay as written, set apart
   { pattern: /^instructions edited: "([\s\S]*)" -> "([\s\S]*)"$/, key: 'host.change.edited', vars: m => ({ old: isolate(m[1]), new: isolate(m[2]) }) },

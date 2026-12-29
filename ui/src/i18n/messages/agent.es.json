@@ -740,6 +740,7 @@
   "host.selftest.docReplaced": "La autoprueba no se inició porque esto se sustituyó después de preparar la prueba: {names}. Las preguntas de la prueba se escribieron para el archivo anterior. Pide a Brain que vuelva a crear el agente, con una prueba para los documentos que tiene ahora.",
   "host.selftest.docGone": "La autoprueba no se inició porque el agente ya no tiene un documento con el que se preparó la prueba: {names}. Pide a Brain que vuelva a crear el agente, con una prueba para los documentos que tiene ahora.",
   "host.selftest.docNoText": "La autoprueba no se inició porque ahora mismo no hay texto legible en: {names}. Sustituye el archivo por uno que tenga texto. Pide a Brain que vuelva a crear el agente, con una prueba para los documentos que tiene ahora.",
+  "host.selftest.docReading": "La autoprueba no se inició porque esto todavía se está leyendo: {names}. Vuelve a intentarlo en un momento.",
   "host.selftest.docNoName": "un documento sin nombre",
   "host.reason.source": "Añadir u omitir la fuente: {name}",
   "host.reason.sourceRemovable": "Introduce la clave en la tarjeta de {name} o pide a Brain que elimine esa conexión",

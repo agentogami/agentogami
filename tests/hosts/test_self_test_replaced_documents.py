@@ -159,6 +159,21 @@ def test_a_document_that_is_gone_of_another_workspace_or_without_text_is_said_in
     shop(brain_api_db, tmp_path, brain_client, monkeypatch, body)
 
 
+def test_a_scan_that_is_still_being_read_says_to_try_again_in_a_moment(brain_api_db, brain_client, tmp_path, monkeypatch):
+    """A replacement by a scan is stored without text at once and read afterwards. Only while that reading goes on is waiting the advice."""
+    async def body(shop):
+        async def job(text, reason=None):
+            await shop.knowledge.set_ocr_job(INDEX, shop.source, scope=shop.scope, workspace_id=shop.wid, content_sha256=sha(text), reason=reason,
+                document={'name': NAME, 'blob': {}}, pages=[{'page': 1, 'lang': 'eng', 'quality': 0.1, 'words': 2}])
+        await shop.write(NEW, status='no-text')
+        await job(NEW)
+        assert await shop.refused('reading') == 'The self-test was not started, because this is still being read: prices.txt. Try again in a moment.'
+        for key, text, reason in (('reading-is-off', NEW, 'ocr-off'), ('job-of-an-earlier-file', OLD, None)):
+            await job(text, reason)
+            assert 'there is no readable text at the moment in: prices.txt.' in await shop.refused(key), key
+    shop(brain_api_db, tmp_path, brain_client, monkeypatch, body)
+
+
 async def _tries(shop):
     async with shop.kernel.host.engine.connect() as conn:
         return set((await conn.execute(select(evaluation_attempt_states.c.retry))).scalars().all())

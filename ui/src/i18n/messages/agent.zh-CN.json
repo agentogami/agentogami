@@ -730,6 +730,7 @@
   "host.selftest.docReplaced": "自测未启动，因为以下文档在测试准备好之后被替换：{names}。测试问题是针对之前的文件编写的。请让 Brain 重新构建智能体，并为它现在拥有的文档准备测试。",
   "host.selftest.docGone": "自测未启动，因为智能体已不再拥有准备测试时使用的文档：{names}。请让 Brain 重新构建智能体，并为它现在拥有的文档准备测试。",
   "host.selftest.docNoText": "自测未启动，因为以下文档目前没有可读取的文字：{names}。请换成包含文字的文件。请让 Brain 重新构建智能体，并为它现在拥有的文档准备测试。",
+  "host.selftest.docReading": "自测未启动，因为以下文档仍在读取中：{names}。请稍后再试。",
   "host.selftest.docNoName": "一个没有名称的文档",
   "host.reason.source": "添加或跳过这个来源：{name}",
   "host.reason.sourceRemovable": "请在 {name} 的卡片上输入密钥，或请 Brain 移除这个连接",

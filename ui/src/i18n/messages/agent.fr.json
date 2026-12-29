@@ -740,6 +740,7 @@
   "host.selftest.docReplaced": "L’autotest n’a pas été lancé, car ceci a été remplacé après la préparation du test : {names}. Les questions du test ont été écrites pour l’ancien fichier. Demandez au Brain de recréer l’agent, avec un test pour les documents qu’il a maintenant.",
   "host.selftest.docGone": "L’autotest n’a pas été lancé, car l’agent n’a plus un document avec lequel le test a été préparé : {names}. Demandez au Brain de recréer l’agent, avec un test pour les documents qu’il a maintenant.",
   "host.selftest.docNoText": "L’autotest n’a pas été lancé, car il n’y a pas de texte lisible pour le moment dans : {names}. Remplacez le fichier par un fichier qui contient du texte. Demandez au Brain de recréer l’agent, avec un test pour les documents qu’il a maintenant.",
+  "host.selftest.docReading": "L’autotest n’a pas été lancé, car ceci est encore en cours de lecture : {names}. Réessayez dans un instant.",
   "host.selftest.docNoName": "un document sans nom",
   "host.reason.source": "Ajoutez ou ignorez la source : {name}",
   "host.reason.sourceRemovable": "Saisissez la clé sur la carte de {name}, ou demandez à Brain de retirer cette connexion",
