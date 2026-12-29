@@ -42,7 +42,7 @@ agentogami dev          # serves the agent on http://127.0.0.1:8000
 agentogami run          # in a second terminal: chat with it
 ```
 
-**The whole product, with Studio and the resident designer.** Use this when your change shows in Studio or in the designer.
+**The whole product, with Studio and the Brain.** Use this when your change shows in Studio or in the Brain.
 
 ```bash
 cp .env.example .env
@@ -132,13 +132,13 @@ cd examples/assist_minimal
 
 It runs the agent's own `evals/` folder, if there is one, and the conformance suite that ships in the package, on the agent's own composition. The conformance suite calls no model and reads no secret (`agentogami/hosts/test.py`).
 
-The graded test, which scores an agent's answers with a calibrated judge, runs only inside the resident designer today. A command a developer can run for it is tracked in the roadmap, as [issue 105](https://github.com/agentogami/agentogami/issues/105).
+The graded test, which scores an agent's answers with a calibrated judge, runs only inside the Brain today. A command a developer can run for it is tracked in the roadmap, as [issue 105](https://github.com/agentogami/agentogami/issues/105).
 
 ## Translating the docs
 
 The documentation site ([agentogami.github.io/agentogami](https://agentogami.github.io/agentogami/)) comes in English, Korean (`ko`), Japanese (`ja`), Simplified Chinese (`zh-cn`), French (`fr`), Spanish (`es`), Arabic (`ar`) and Persian (`fa`). English is the source. A page nobody has translated yet shows in English with a notice, so a translation can be one page at a time. You only add Markdown files; the site, its language picker and the notice on each page are built from them.
 
-**What is translated.** Every page in `docs/` except two. `docs/REFERENCE-PARAMETERS.md` (about 65,000 words of parameter tables that change with every default) stays in English, and the translated pages link to it. `docs/README.md` only feeds the sidebar and is replaced by the site's home page. `CHANGELOG.md`, `SECURITY.md` and this file are not translated either. The list of rules is in `docs-site/locales.mjs` (`NOT_TRANSLATED`). The README translations (`docs/i18n/README.<code>.md`) are separate files and keep their path.
+**What is translated.** Every page in `docs/` except two. `docs/REFERENCE-PARAMETERS.md` (about 65,000 words of parameter tables that change with every default) stays in English, and the translated pages link to it. `docs/README.md` only feeds the sidebar and is replaced by the site's home page, which has its translations in `docs-site/src/content/docs/<code>/index.mdx`. `CHANGELOG.md`, `SECURITY.md` and this file are not translated either. The list of rules is in `docs-site/locales.mjs` (`NOT_TRANSLATED`). The README translations (`docs/i18n/README.<code>.md`) are separate files and keep their path.
 
 **Add a page**
 

@@ -59,6 +59,13 @@ for (const code of Object.keys(LOCALES)) {
       else if (!pages.includes(f)) warnings.push(`docs/i18n/${folder.name}/${f}: there is no docs/${f} to translate`);
     }
   }
+  // The language's hand-written home page (docs-site/src/content/docs/<code>/index.mdx).
+  const home = path.join(ROOT, 'docs-site/src/content/docs', code, 'index.mdx');
+  const englishHome = sourceHash(path.join(ROOT, 'docs-site/src/content/docs/index.mdx'));
+  if (!fs.existsSync(home)) warnings.push(`${code}: no home page of its own, the English one is shown`);
+  else if (splitTranslation(readText(home)).translation?.source !== englishHome) {
+    warnings.push(`docs-site/src/content/docs/${code}/index.mdx: out of date (the English home changed; update it, then set source to ${englishHome})`);
+  }
   const have = ok.length + stale.length;
   lines.push(
     `${code.padEnd(6)} ${LOCALES[code].label.padEnd(10)} ${have}/${pages.length} translated, ${stale.length} out of date, ${draft.length} waiting for a native reader`,

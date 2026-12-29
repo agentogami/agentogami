@@ -1,0 +1,113 @@
+---
+title: "Documentation Agentogami"
+description: "Décrivez le travail. Agentogami construit, teste et fait tourner l’agent IA de votre entreprise. Apprenez à l’exécuter, à construire votre premier agent et à l’utiliser."
+template: splash
+tableOfContents: false
+editUrl: false
+hero:
+  title: "Décrivez le travail. Obtenez un agent IA qui fonctionne."
+  tagline: "Une IA appelée Brain vous interroge, construit l’agent, le teste et le met en ligne sous forme de page de chat, de widget pour votre site web, d’API et de serveur MCP. Les approbations, les plafonds de dépenses et les secrets sont appliqués par le moteur."
+  actions:
+    - text: "Démarrage rapide"
+      link: /fr/quickstart/
+      icon: right-arrow
+      variant: primary
+    - text: "Essayer Agentogami Cloud"
+      link: https://app.agentogami.com
+      icon: external
+      variant: secondary
+    - text: GitHub
+      link: https://github.com/agentogami/agentogami
+      icon: github
+      variant: minimal
+translation:
+  source: "b8467fa5104b"
+  status: "draft, needs a native reader"
+---
+
+import { Image } from 'astro:assets';
+import RouteCard from '../../../components/RouteCard.astro';
+import RouteGrid from '../../../components/RouteGrid.astro';
+import TranslationNote from '../../../components/TranslationNote.astro';
+import designer from '../../../assets/synced/screenshots/studio-designer.png';
+
+<TranslationNote code="fr" />
+
+<RouteGrid title="Commencer ici" lead="Trois étapes pour passer de rien à un agent en ligne.">
+  <RouteCard href="/fr/quickstart/" title="1. Lancez-le" icon="laptop">
+    Démarrez Studio et Brain sur votre machine avec Docker Compose, puis ajoutez une clé de modèle.
+  </RouteCard>
+  <RouteCard href="/fr/first-agent/" title="2. Construisez votre premier agent" icon="pencil" tone="lavender">
+    Dans Studio, décrivez le travail à Brain. Vous préférez le code ? Construisez-en un en ligne de commande, en cinq étapes.
+  </RouteCard>
+  <RouteCard href="/fr/use-your-agent/" title="3. Utilisez votre agent" icon="comment" tone="turquoise">
+    Partagez la page de chat, ajoutez le widget à votre site web, ou appelez l’agent par l’API ou MCP.
+  </RouteCard>
+</RouteGrid>
+
+<figure class="home-shot not-content">
+  <Image
+    src={designer}
+    widths={[720, 1080, 1440]}
+    sizes="(min-width: 72rem) 68rem, 100vw"
+    alt="Studio : Brain a construit l’agent d’aide d’une boutique de fleurs, 16 questions de test sur 17 réussies, et il est prêt à être mis en ligne"
+    loading="eager"
+  />
+  <figcaption>Brain dans Studio. Vous décrivez le travail avec vos mots ; <span class="brain">Brain</span> pose des questions, construit l’agent et montre son autotest. C’est vous qui décidez de la mise en ligne.</figcaption>
+</figure>
+
+<RouteGrid title="Choisissez comment l’exécuter" lead="Le moteur est le même dans chaque cas. Prenez ce qui vous convient.">
+  <RouteCard href="https://app.agentogami.com" title="Agentogami Cloud" icon="cloud-download" tone="turquoise">
+    Le service hébergé sur app.agentogami.com. Rien à installer.
+  </RouteCard>
+  <RouteCard href="/fr/self-hosting/" title="Auto-hébergement avec Docker Compose" icon="laptop">
+    Studio, Brain et PostgreSQL sur votre serveur, avec les réglages de production et la connexion d’équipe.
+  </RouteCard>
+  <RouteCard href="/fr/self-hosting/#2-empaqueter-un-agent-construit-en-appliance-à-un-seul-conteneur" title="Un agent dans un seul conteneur" icon="seti:docker">
+    Empaquetez un agent construit et approuvé avec sa page de chat, son API et son point d’accès MCP.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="L’étendre">
+  <RouteCard href="/fr/mcp-and-tools/" title="Outils et MCP" icon="puzzle">
+    Écrivez un outil contrôlé par des approbations et connectez un agent en ligne à Claude, Cursor ou VS Code.
+  </RouteCard>
+  <RouteCard href="/fr/providers/" title="Fournisseurs de modèles" icon="random">
+    Anthropic, OpenAI, OpenRouter, Gemini et des modèles locaux, par une seule passerelle.
+  </RouteCard>
+  <RouteCard href="/fr/adding-a-connection/" title="Ajouter une connexion" icon="link">
+    Apprenez à Brain un nouveau système extérieur avec un petit fichier YAML.
+  </RouteCard>
+  <RouteCard href="/fr/adding-a-skill/" title="Ajouter une compétence" icon="open-book" tone="lavender">
+    Apprenez un travail à un agent avec un dossier de texte au format Agent Skills.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="Comprendre">
+  <RouteCard href="/fr/how-an-agent-works/" title="Comment un agent fonctionne" icon="information">
+    Un tour de conversation, étape par étape : ce que voit le modèle, les exécutions en attente et les approbations.
+  </RouteCard>
+  <RouteCard href="/fr/architecture/" title="Architecture" icon="setting">
+    Le noyau, la passerelle, le dispatch et les règles qui tiennent l’ensemble.
+  </RouteCard>
+  <RouteCard href="/reference-parameters/" title="Paramètres de référence" icon="list-format">
+    Chaque valeur par défaut, limite et délai, avec l’origine de sa valeur. Page en anglais.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="Communauté" lead="Un endroit pour chaque besoin.">
+  <RouteCard href="https://github.com/agentogami/agentogami/discussions" title="GitHub Discussions" icon="comment-alt">
+    Vos questions dans Q&A, vos suggestions dans Ideas, et ce que vous avez construit dans Show and tell.
+  </RouteCard>
+  {/* owner: replace DISCORD_INVITE_URL, then remove these comment marks to show the card
+  <RouteCard href="DISCORD_INVITE_URL" title="Discord" icon="discord">
+    Échangez avec les autres utilisateurs et les mainteneurs.
+  </RouteCard>
+  */}
+  <RouteCard href="https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22" title="Issues pour débuter" icon="star" tone="turquoise">
+    De petites tâches bien décrites pour commencer à contribuer.
+  </RouteCard>
+  <RouteCard href="/contributing/" title="Contribuer" icon="code-branch">
+    Du clone à votre première pull request, en cinq étapes. Page en anglais.
+  </RouteCard>
+</RouteGrid>

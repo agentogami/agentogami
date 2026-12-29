@@ -1,5 +1,6 @@
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data';
 import { heroCranes } from './cranes';
+import { LOCALES } from '../locales.mjs';
 
 // The home page's hero buttons are written as site paths ("/quickstart/"). Starlight uses them as they are, so the
 // site's base path is added here: moving the site (site.config.mjs) then needs no change to the page.
@@ -11,6 +12,7 @@ export const onRequest = defineRouteMiddleware((context) => {
   }
   // The home page's hero picture (cranes rising from an open book) is built here, because the page's front matter can hold only text.
   // Starlight gives the site's root page an empty id ("" is the home page; the 404 page has a hero too, and keeps it as it is).
-  // In a language that has no home page of its own, the English home is shown under the language's address (the route's id is then "ko", "fr" and so on, but the entry is still the English one), so the entry's id is checked.
-  if (hero && context.locals.starlightRoute.entry.id === '') hero.image = { html: heroCranes() };
+  // A language's own home page has the language code as its id ("ko", "fr" and so on).
+  const { id } = context.locals.starlightRoute.entry;
+  if (hero && (id === '' || id in LOCALES)) hero.image = { html: heroCranes() };
 });

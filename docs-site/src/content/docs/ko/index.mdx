@@ -1,0 +1,113 @@
+---
+title: "Agentogami 문서"
+description: "에이전트가 할 일을 설명하세요. Agentogami가 비즈니스용 AI 에이전트를 만들고, 테스트하고, 실행합니다. 실행하고, 첫 에이전트를 만들고, 사용하는 방법을 알아보세요."
+template: splash
+tableOfContents: false
+editUrl: false
+hero:
+  title: "할 일을 설명하면 작동하는 AI 에이전트가 됩니다."
+  tagline: "Brain이라는 AI가 대화로 요구 사항을 묻고, 에이전트를 만들고, 테스트한 뒤 채팅 페이지, 웹사이트 위젯, API, MCP 서버로 라이브에 올립니다. 승인, 지출 한도, 비밀 값은 엔진이 강제합니다."
+  actions:
+    - text: "퀵스타트"
+      link: /ko/quickstart/
+      icon: right-arrow
+      variant: primary
+    - text: "Agentogami Cloud 써 보기"
+      link: https://app.agentogami.com
+      icon: external
+      variant: secondary
+    - text: GitHub
+      link: https://github.com/agentogami/agentogami
+      icon: github
+      variant: minimal
+translation:
+  source: "b8467fa5104b"
+  status: "draft, needs a native reader"
+---
+
+import { Image } from 'astro:assets';
+import RouteCard from '../../../components/RouteCard.astro';
+import RouteGrid from '../../../components/RouteGrid.astro';
+import TranslationNote from '../../../components/TranslationNote.astro';
+import designer from '../../../assets/synced/screenshots/studio-designer.png';
+
+<TranslationNote code="ko" />
+
+<RouteGrid title="시작하기" lead="아무것도 없는 상태에서 라이브 에이전트까지 세 단계입니다.">
+  <RouteCard href="/ko/quickstart/" title="1. 실행하기" icon="laptop">
+    Docker Compose로 내 컴퓨터에서 Studio와 Brain을 시작하고, 모델 키 하나를 추가하세요.
+  </RouteCard>
+  <RouteCard href="/ko/first-agent/" title="2. 첫 에이전트 만들기" icon="pencil" tone="lavender">
+    Studio에서 Brain에게 할 일을 설명하세요. 코드가 더 편한가요? 명령줄에서 다섯 단계로 만들 수도 있습니다.
+  </RouteCard>
+  <RouteCard href="/ko/use-your-agent/" title="3. 에이전트 사용하기" icon="comment" tone="turquoise">
+    채팅 페이지를 공유하고, 웹사이트에 위젯을 넣고, API나 MCP로 호출하세요.
+  </RouteCard>
+</RouteGrid>
+
+<figure class="home-shot not-content">
+  <Image
+    src={designer}
+    widths={[720, 1080, 1440]}
+    sizes="(min-width: 72rem) 68rem, 100vw"
+    alt="Studio: Brain이 꽃집의 도움 에이전트를 만들었고, 테스트 질문 17개 중 16개를 통과해 라이브로 전환할 준비가 된 화면"
+    loading="eager"
+  />
+  <figcaption>Studio의 Brain입니다. 쉬운 말로 할 일을 설명하면 <span class="brain">Brain</span>이 질문하고, 에이전트를 만들고, 자체 테스트 결과를 보여 줍니다. 언제 라이브로 전환할지는 직접 결정합니다.</figcaption>
+</figure>
+
+<RouteGrid title="실행 방법 고르기" lead="어느 쪽이든 엔진은 같습니다. 상황에 맞는 것을 고르세요.">
+  <RouteCard href="https://app.agentogami.com" title="Agentogami Cloud" icon="cloud-download" tone="turquoise">
+    app.agentogami.com에서 제공하는 호스팅 서비스입니다. 설치할 것이 없습니다.
+  </RouteCard>
+  <RouteCard href="/ko/self-hosting/" title="Docker Compose로 셀프 호스팅" icon="laptop">
+    내 서버에서 Studio, Brain, PostgreSQL을 실행합니다. 운영 환경 설정과 팀 로그인을 포함합니다.
+  </RouteCard>
+  <RouteCard href="/ko/self-hosting/#2-빌드된-에이전트를-컨테이너-하나짜리-어플라이언스로-묶기" title="에이전트 하나를 컨테이너 하나로" icon="seti:docker">
+    빌드하고 승인한 에이전트 하나를 채팅 페이지, API, MCP 엔드포인트와 함께 묶습니다.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="확장하기">
+  <RouteCard href="/ko/mcp-and-tools/" title="도구와 MCP" icon="puzzle">
+    승인이 적용되는 도구를 만들고, 라이브 에이전트를 Claude, Cursor, VS Code에 연결합니다.
+  </RouteCard>
+  <RouteCard href="/ko/providers/" title="모델 프로바이더" icon="random">
+    Anthropic, OpenAI, OpenRouter, Gemini, 로컬 모델을 게이트웨이 하나로 사용합니다.
+  </RouteCard>
+  <RouteCard href="/ko/adding-a-connection/" title="연결 추가하기" icon="link">
+    작은 YAML 파일 하나로 Brain에게 새 외부 시스템을 가르칩니다.
+  </RouteCard>
+  <RouteCard href="/ko/adding-a-skill/" title="스킬 추가하기" icon="open-book" tone="lavender">
+    Agent Skills 형식의 텍스트 폴더로 에이전트에게 일을 가르칩니다.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="이해하기">
+  <RouteCard href="/ko/how-an-agent-works/" title="에이전트의 작동 방식" icon="information">
+    대화 한 차례를 단계별로 살펴봅니다. 모델이 보는 내용, 대기 중인 실행, 승인을 다룹니다.
+  </RouteCard>
+  <RouteCard href="/ko/architecture/" title="아키텍처" icon="setting">
+    커널, 게이트웨이, 디스패치, 그리고 설계를 지탱하는 규칙입니다.
+  </RouteCard>
+  <RouteCard href="/reference-parameters/" title="참조 파라미터" icon="list-format">
+    모든 기본값, 한도, 제한 시간과 그 값의 출처입니다. 영어 페이지입니다.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="커뮤니티" lead="용도마다 한 곳씩 있습니다.">
+  <RouteCard href="https://github.com/agentogami/agentogami/discussions" title="GitHub Discussions" icon="comment-alt">
+    질문은 Q&A에, 제안은 Ideas에, 직접 만든 것은 Show and tell에 올려 주세요.
+  </RouteCard>
+  {/* owner: replace DISCORD_INVITE_URL, then remove these comment marks to show the card
+  <RouteCard href="DISCORD_INVITE_URL" title="Discord" icon="discord">
+    다른 사용자와 관리자와 이야기하세요.
+  </RouteCard>
+  */}
+  <RouteCard href="https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22" title="처음 기여하기 좋은 이슈" icon="star" tone="turquoise">
+    기여를 시작하기 좋은, 설명이 잘 된 작은 작업입니다.
+  </RouteCard>
+  <RouteCard href="/contributing/" title="기여하기" icon="code-branch">
+    클론에서 첫 풀 리퀘스트까지 다섯 단계입니다. 영어 페이지입니다.
+  </RouteCard>
+</RouteGrid>

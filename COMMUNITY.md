@@ -27,7 +27,7 @@ Discussions are the place for anything that others may want to find later.
 
 ## Sharing your work
 
-Show and tell is for real things you built: an agent and the job it does, a skill, a connection, a deployment. Say what you told the designer, what worked and what did not. Share only what you may share, with test data instead of your customers' data.
+Show and tell is for real things you built: an agent and the job it does, a skill, a connection, a deployment. Say what you told the Brain, what worked and what did not. Share only what you may share, with test data instead of your customers' data.
 
 A skill or a connection that others can use is welcome as a pull request too: see [Adding a skill](docs/ADDING-A-SKILL.md) and [Adding a connection](docs/ADDING-A-CONNECTION.md).
 
