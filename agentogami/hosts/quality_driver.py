@@ -465,7 +465,8 @@ class QualityEvaluationDriver:
     async def _protected(self):
         owner = await self._owner()
         async with self.source.host.units(scope_of(owner.principal)) as uow:
-            return await _approved_set(uow.session, self.scope, self.request.set_version, self.request.set_sha256)
+            return await _approved_set(uow.session, self.scope, self.request.set_version, self.request.set_sha256,
+                                       self.job.claim.retired_cases)
 
     async def _judged(self):
         """Whether the pinned set configures a judge (its settings, never the target's models)."""
@@ -966,7 +967,8 @@ class QualityEvaluationDriver:
             # Policy before the quality root, the same order as every starter fence.
             if await current_revision(uow) is None:
                 raise GuardViolation('evaluation policy unavailable')
-            protected = await _approved_set(uow.session, self.scope, self.request.set_version, self.request.set_sha256)
+            protected = await _approved_set(uow.session, self.scope, self.request.set_version, self.request.set_sha256,
+                                       self.job.claim.retired_cases)
             await _approved_fixture(uow.session, self.scope, self.request.fixture_version, self.request.fixture_sha256)
             claim_cases(protected.manifest, protected.cases, self.job.claim, 'evaluation approved schedule changed')
             report = await evaluation_rows.complete(uow.session, self.job, manifest=protected.manifest,

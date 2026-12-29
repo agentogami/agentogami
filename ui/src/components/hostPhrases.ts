@@ -23,6 +23,10 @@ export const fixedSentences: ReadonlyArray<readonly [english: string, key: Messa
   ['Nobody is set to confirm an action of this version, so it cannot be restored. Ask the Brain to build it again.', 'host.versions.reviewer'],
   // a version returned to whose own build this owner approved on no card (agentogami/hosts/build_approval.py)
   ['This version was not built from a build card you approved, so it cannot be tested. Ask the Brain to build it again.', 'host.versions.noCard'],
+  // why a self-test cannot start, or stopped (agentogami/hosts/promised_test.py PLAIN)
+  ['A question of this test was taken out or changed since, so the test cannot run as it was. Ask the Brain to put the test questions together again.', 'host.versions.testChanged'],
+  ['there are no approved test questions for this agent yet', 'selftest.noQuestions'],
+  ['there is no approved test data for this agent yet', 'selftest.noData'],
   ['Your purpose is drafted.', 'host.purpose.drafted'],
   ['Your purpose is confirmed.', 'host.purpose.confirmed'],
   ['Confirmation must match the current saved needs. You confirm your purpose once, together with the build, on the build card.', 'host.purpose.explainPending'],

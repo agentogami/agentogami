@@ -51,15 +51,39 @@ async def read_approved_fixture(conn, scope, version_id, sha256):
     return await _approved_fixture(conn, scope, version_id, sha256)
 
 
-async def _approved_set(conn, scope, version_id, sha256):
-    """Private protected read; the caller retains the root lock through COMMIT."""
+TAKEN_OUT = ('retired', 'quarantined')   # The states of a case that was approved and that the client took out of the test since
+
+
+def _unavailable(text):
+    """The store's refusal of a test set that cannot be read as it was approved; the mark lets the admission name its cause."""
+    error = GuardViolation(text)
+    error.set_unavailable = True
+    return error
+
+
+async def taken_out_cases(conn, scope, version_id):
+    """The ids of the set's cases the client took out since it was approved, in the set's order. A question about their state only:
+    `_approved_set` still proves each one's content."""
+    manifest = (await conn.execute(select(versions.c.payload).where(*_scope(versions,scope),
+        versions.c.version_key==digest([scope.workspace_id,'set',version_id]),versions.c.kind=='set'))).scalar_one_or_none()
+    pins = [pin['version_id'] for pin in (manifest or {}).get('cases',())]
+    out = set((await conn.execute(select(versions.c.version_id).where(*_scope(versions,scope),versions.c.kind=='case',
+        versions.c.version_id.in_(pins),versions.c.state.in_(TAKEN_OUT)))).scalars())
+    return tuple(pin for pin in pins if pin in out)
+
+
+async def _approved_set(conn, scope, version_id, sha256, left_out=()):
+    """Private protected read; the caller retains the root lock through COMMIT. `left_out`: the cases the evaluation leaves out because
+    the client took them out before it started (`EvaluationClaim.retired_cases`): only these may be in a state of TAKEN_OUT, and their
+    content is proved like every other's. Any other case that is not approved makes the set unavailable."""
     async def read(kind, pins):
         # One read for all of them: the starter makes it under the client's task lock, at every step of every question
         rows = {row['version_id']: row for row in (await conn.execute(select(versions).where(*_scope(versions,scope),
             versions.c.version_key.in_([digest([scope.workspace_id,kind,version]) for version,_ in pins]),
-            versions.c.kind==kind,versions.c.state=='approved'))).mappings()}
-        if any(version not in rows or rows[version]['sha256']!=sha or digest(rows[version]['payload'])!=sha for version,sha in pins):
-            raise GuardViolation('approved quality set is unavailable')
+            versions.c.kind==kind,versions.c.state.in_(('approved',*TAKEN_OUT))))).mappings()}
+        if any(version not in rows or rows[version]['sha256']!=sha or digest(rows[version]['payload'])!=sha
+               or rows[version]['state']!='approved' and not (kind=='case' and version in left_out) for version,sha in pins):
+            raise _unavailable('approved quality set is unavailable')
         return [rows[version]['payload'] for version,_ in pins]
     try:
         manifest = SetManifest.model_validate_json(canonical((await read('set',[(version_id,sha256)]))[0]))
@@ -67,7 +91,7 @@ async def _approved_set(conn, scope, version_id, sha256):
                        await read('case',[(pin.version_id,pin.sha256) for pin in manifest.cases])])
         return ApprovedSet(scope=scope,version_id=version_id,sha256=sha256,manifest=manifest,cases=cases)
     except ValueError:
-        raise GuardViolation('approved quality set is unavailable') from None
+        raise _unavailable('approved quality set is unavailable') from None
 
 
 async def approved_case_versions(conn, scope):
@@ -85,7 +109,7 @@ async def approved_case_versions(conn, scope):
     rows = (await conn.execute(select(versions).where(*_scope(versions,scope),versions.c.kind=='case',
         versions.c.state=='approved').order_by(versions.c.version_id))).mappings().all()
     if any(digest(row['payload'])!=row['sha256'] for row in rows):
-        raise GuardViolation('approved quality case is unavailable')
+        raise _unavailable('approved quality case is unavailable')
     return tuple({'state':row['state'],'case':row['payload']} for row in rows)
 
 

@@ -127,6 +127,7 @@ NOT_STARTED = 'evaluation: the self-test could not be started; repeat the reques
 async def _start(kernel, evaluation, actor, workspace_id, request_id):
     """The whole start, as one task (`start_evaluation` only awaits it): admit and lease the host run, drive it with the admission as
     its body, end it. Raises QualityRefused (a named refusal), GuardViolation and the runtime's `Conflict` from the start itself."""
+    from agentogami.hosts.promised_test import plain
     from agentogami.kernel.runtime.lease import LeaseKeeper
     run_id, lease = await kernel.runtime._start_authenticated(actor, session_of(workspace_id), ROUTE_INPUT,
         KEY_PREFIX + request_id, False, mode='work', _hold=ROUTE_WORKER)
@@ -139,8 +140,10 @@ async def _start(kernel, evaluation, actor, workspace_id, request_id):
         try:
             job = await bound.admit_route(deps, workspace_id)
         except QualityRefused as refusal:
-            outcome.append(refusal)
-            return REFUSED + str(refusal)
+            # What the person reads, also when the same request asks again: the run's result keeps it
+            said = QualityRefused(plain(refusal), code=getattr(refusal, 'code', None))
+            outcome.append(said)
+            return REFUSED + str(said)
         outcome.append(job)
         return route_result(job.evaluation_id)
 

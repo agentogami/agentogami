@@ -674,9 +674,9 @@ const reviewCard = (selfTest: { done: number; total: number } | null) => ({ work
   can_approve: false, can_accept_risk: [], blockers: [], evidence: [], draft: null, self_test: selfTest });
 const AGAIN = 'Run the self-test again';
 
-async function rerunHost(page: Page, opts: { running?: () => boolean; answers?: (n: number) => { status: number; json: unknown } } = {}) {
+async function rerunHost(page: Page, opts: { running?: () => boolean; quality?: () => unknown; answers?: (n: number) => { status: number; json: unknown } } = {}) {
   const posts: { request_id: string }[] = [];
-  await fixture(page, () => ({ status: 200, json: view() }));
+  await fixture(page, () => ({ status: 200, json: opts.quality?.() ?? view() }));
   await page.route('**/api/workspaces/*/designer/review', route => route.fulfill({ json: reviewCard(opts.running?.() ? { done: 3, total: 42 } : null) }));
   await page.route('**/api/workspaces/*/quality/evaluations', async route => {
     posts.push(route.request().postDataJSON());
@@ -814,6 +814,26 @@ for (const [stored, again, sentence] of [
     await expect(page.getByRole('alert')).toHaveText(sentence);
     await expect(button).toBeEnabled();
     if (process.env.KSHOTS_DIR) await page.screenshot({ path: `${process.env.KSHOTS_DIR}/returned-version-no-card-${stored}.png` });
+  });
+}
+
+// The person took a question out of the test that this version was built with: the result says how many were left out and why, and a test
+// that cannot run as it was says what to do. Never the host's own words for it.
+const CHANGED = 'A question of this test was taken out or changed since, so the test cannot run as it was. Ask the Brain to put the test questions together again.';
+for (const [stored, again, leftOut, cannot] of [
+  ['en', AGAIN, 'Questions left out of this test: 2. You took them out of the test after this version was built.', CHANGED],
+  ['fa', 'اجرای دوبارهٔ خودآزمایی', 'پرسش‌های کنارگذاشته‌شده از این آزمون: ۲. شما آن‌ها را پس از ساخت این نسخه از آزمون برداشتید.', 'یکی از پرسش‌های این آزمون از آن زمان برداشته شده یا تغییر کرده است، پس آزمون نمی‌تواند مثل قبل اجرا شود. از مغز بخواهید پرسش‌های آزمون را دوباره آماده کند.'],
+] as const) {
+  test(`the result says how many questions were left out, and a test that cannot run says what to do (${stored})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('agentogami_studio_language', value), stored);
+    await rerunHost(page, { quality: () => ({ ...view({ taken_out: 2 }), self_test: { evaluation_id: 'e9', state: 'stopped', reason: CHANGED, retrying: false } }),
+      answers: () => ({ status: 409, json: { detail: CHANGED } }) });
+    await page.goto(`/workspaces/${wid}/agent/quality`);
+    await expect(page.locator('.quality-summary').getByText(leftOut, { exact: true })).toBeVisible();
+    await expect(page.locator('.selftest-state')).toContainText(cannot);
+    await page.getByRole('button', { name: again, exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveText(cannot);
+    if (process.env.KSHOTS_DIR) await page.screenshot({ path: `${process.env.KSHOTS_DIR}/returned-version-left-out-${stored}.png`, fullPage: true });
   });
 }
 

@@ -12,11 +12,15 @@ The date records this development entry, not a publication date.
   use; a replaced document that you did not confirm never reaches a live agent. When a document is too long to be always in front of the
   agent, or a refresh does not work, the agent keeps answering with the text it had and Studio says so. The preview and the self-test read
   the file you confirmed. A served agent writes a log line when a document it carries is left out.
+- A build card you approved also confirms the new file it names: returning to an earlier version after that no longer stops to ask, and "Refresh knowledge" names a new file on its card and in its question. A start that stopped for a new file says so, with its button, on the website card too.
 - A live agent moves to another version without a gap. A Go live for a new version, a return to another version and a refresh of the
   knowledge start the new version beside the one that answers, check it, and only then move the visitors; the old one stays up to two
   minutes more so that answers under way can end. When the new version does not start, the old one goes on answering and Studio says
   which version answers. Where the server has no memory for a second copy, or the agent went live on an earlier release, the first
   move still replaces it in place, and the agent does not answer for about half a minute (docs/SELF-HOSTING.md).
+- Fix: "Run the self-test again" works on a version you returned to when a question of its test was taken out since. It was refused with an
+  internal sentence. The questions you took out are left out, and the result says how many and why. A test that cannot run because a
+  question was changed or taken out says so in plain words, with what to do, in every language of Studio.
 - Fix: the self-test of a version you returned to is judged by what you said until you approved that version. Its checker had also read what
   you said for a later version, so the earlier version failed for not knowing it; questions the platform wrote from those words stay with
   the later version too.

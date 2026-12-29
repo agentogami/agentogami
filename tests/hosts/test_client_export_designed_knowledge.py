@@ -99,9 +99,9 @@ def page_id(wid, page=PAGE):
     return selected_source_id({'kind': 'pages', 'workspace_id': wid}, page)
 
 
-async def commit_design(kernel, products, run_id, wid, listed, retrieval=None):
+async def commit_design(kernel, products, run_id, wid, listed, retrieval=None, *, key='design-build'):
     """The kernel's own approved build of the designer's typed draft, searching only `listed` (05.37 -> 05.18). `retrieval`: more of
-    its retrieval config, for example the documents it carries whole."""
+    its retrieval config, for example the documents it carries whole. `key`: the build's own, for a second one."""
     from agentogami.contracts import AgentSpec
     from brain import designer_ops as ops
     from agentogami.hosts import brain_designer_ops as engine
@@ -125,11 +125,11 @@ async def commit_design(kernel, products, run_id, wid, listed, retrieval=None):
     identity = RunIdentity(principal=run.principal, acting_as=None, session_id=run.session_id, run_id=run.run_id,
         root_run_id=run.root_run_id, parent_run_id=None, segment_id='design-build', generation=run.generation,
         policy_revision=run.policy_revision)
-    prepared = await prepare_write(identity, build_agent.spec, tool_call_id='design-build',
+    prepared = await prepare_write(identity, build_agent.spec, tool_call_id=key,
         args={'workspace_id': wid, 'spec_hash': 'sha256:' + draft.spec_hash},
         context=ClientToolContext(destination))
-    outcome = await destination.execute_async(AuthorizedAction(prepared=prepared, approval_id='approved-build',
-        reservation_id=None, generation=run.generation, idempotency_key='design-build'))
+    outcome = await destination.execute_async(AuthorizedAction(prepared=prepared, approval_id='approved-' + key,
+        reservation_id=None, generation=run.generation, idempotency_key=key))
     assert outcome.kind is OutcomeKind.SUCCESS, outcome
     return store
 

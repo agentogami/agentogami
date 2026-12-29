@@ -634,7 +634,7 @@ class GoLive:
                                               # the owner's managed model, only when it moves the main role: else the same call
                                               **({} if main_model is None else {'main_model': main_model}),
                                               **({} if not carried else {
-                                                  'confirmed': await asyncio.to_thread(confirmed_documents, store, wid)}))
+                                                  'confirmed': await asyncio.to_thread(confirmed_documents, store, wid, actor)}))
         except DocumentRefused as refused:
             await asyncio.to_thread(self._write, rid, None, None, str(refused), cause=refused.cause, documents=refused.names)
             return rid
@@ -720,7 +720,7 @@ class GoLive:
         except (SQLAlchemyError, NotFound, GuardViolation, ValueError) as error:
             logger.warning('golive: the documents of %s could not be compared: %s', wid, type(error).__name__)
             return []
-        known = await asyncio.to_thread(confirmed_documents, store, wid) if changed else frozenset()
+        known = await asyncio.to_thread(confirmed_documents, store, wid, actor) if changed else frozenset()
         return [ChangedDocument(source=item.source, name=item.name, sha256=item.now) for item in changed
                 if (item.source, item.now) not in known]
 
