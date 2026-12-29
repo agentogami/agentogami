@@ -1029,6 +1029,15 @@ class _BoundEvaluation:
             if reads:
                 raise QualityRefused(knowledge_scope.unpinned_world_text(reads,head='evaluation: the test world',
                     then=knowledge_scope.WORLD_RECOVERY),code='world_unpinned')
+        else:
+            # A document replaced, removed or without text since the test was put together: no question of it could be asked, so the start says
+            # which one and what to do (hosts/test_world_documents.py)
+            from agentogami.hosts.test_world_documents import problem_text
+            changed=await problem_text(await uow.session.connection(),scope,fixture.payload.model_dump(mode='json')['knowledge_refs'],
+                workspace_id=request.workspace_id,
+                names={item['source_id']:item.get('name') for item in manifest.get('knowledge_sources') or ()})
+            if changed is not None:
+                raise QualityRefused(changed,code='test_documents_changed')
         # Self-test bug 2026-12-02 (both home stacks): a world approved before the staging refused it (a row its column can never
         # hold) made every case fail at its world creation, invalid and rerun, before any model request. Refused here, by its
         # column, before any run, for every start.

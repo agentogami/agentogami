@@ -166,6 +166,7 @@ export function roleName(role: string, say: Say): string {
 }
 
 const questionCard = (m: RegExpMatchArray, say: Say) => ({ question: isolate(m[2]), words: m[3] === undefined ? '' : say('host.card.fromWords', { quote: isolate(m[3]) }) });
+const documentNames = (names: string, say: Say) => names === 'a document without a name' ? say('host.selftest.docNoName') : isolate(names);
 const changeValue = (say: Say, value: string): string => value === 'unset' ? say('host.change.unset') : value === 'none' ? say('host.change.none') : isolate(value);
 const profileOf = (say: Say, name: string): string => say(name === 'Act with approvals' ? 'host.profile.act' : 'host.profile.assist');
 /** Every sentence TEMPLATE the host sends. Numbers are read back as numbers (Persian digits); names stay as written. The
@@ -192,6 +193,13 @@ export const sentenceTemplates: ReadonlyArray<Rule> = [
   // The review card's blocker line: "Not ready: " and a gate's sentence (a known one in Persian, an unknown one as written). The
   // client_requests sentence also carries each request with our reading of it; the card lists those itself, so only the sentence is said.
   { pattern: /^Not ready: (a request in your own words is not shown to work): [\s\S]+$/, key: 'host.notReady', vars: (m, say) => ({ reason: hostPhrase(m[1], say) }) },
+  // a self-test that cannot start because of a document (agentogami/hosts/test_world_documents.py)
+  { pattern: /^The self-test was not started, because this was replaced after the test was put together: ([\s\S]+)\. The questions of the test were made for the earlier file\. Ask the Brain to build the agent again, with a test for the documents it has now\.$/,
+    key: 'host.selftest.docReplaced', vars: (m, say) => ({ names: documentNames(m[1], say) }) },
+  { pattern: /^The self-test was not started, because the agent no longer has a document the test was put together with: ([\s\S]+)\. Ask the Brain to build the agent again, with a test for the documents it has now\.$/,
+    key: 'host.selftest.docGone', vars: (m, say) => ({ names: documentNames(m[1], say) }) },
+  { pattern: /^The self-test was not started, because there is no readable text at the moment in: ([\s\S]+)\. Replace the file with one that has text\. Ask the Brain to build the agent again, with a test for the documents it has now\.$/,
+    key: 'host.selftest.docNoText', vars: (m, say) => ({ names: documentNames(m[1], say) }) },
   { pattern: /^Not ready: ([\s\S]+)$/, key: 'host.notReady', vars: (m, say) => ({ reason: hostPhrase(m[1], say) }) },
   // "What changed" lines: the instructions' old and new words are the brain's own and stay as written, set apart
   { pattern: /^instructions edited: "([\s\S]*)" -> "([\s\S]*)"$/, key: 'host.change.edited', vars: m => ({ old: isolate(m[1]), new: isolate(m[2]) }) },

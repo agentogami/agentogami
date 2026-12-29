@@ -475,6 +475,10 @@ NOTHING_RAN_FACT = 'none of the {of} cases could run in the test world, so none 
 NOTHING_RAN = ('None of the {of} cases could run in the test world, so none passed and none failed. Why: {why}. This self-test '
                'says nothing about the agent yet.')
 _NOT_RUN_HEAD = 'the platform could not run this case: '
+# A question that never reached the agent (quality_starter._never_asked). Studio says each line in plain words (testWords.ts CASE_LINES)
+DOCUMENTS_CHANGED_LINE = (_NOT_RUN_HEAD + 'a document of its test data was replaced or removed after the test started, so the question was '
+                          'not asked; this says nothing about your agent')
+NOT_PREPARED_LINE = _NOT_RUN_HEAD + 'its test data could not be prepared, so the question was not asked; this says nothing about your agent'
 
 
 def nothing_ran(cases) -> str | None:
