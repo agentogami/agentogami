@@ -73,6 +73,12 @@ const CASE_LINES: Record<string, string> = {
   'answer or criteria requires an independent judge': 'quality.whyLine.noChecker',
   'evaluation was closed before this attempt started': 'quality.whyLine.closed',
   'scheduled case has no result': 'quality.whyLine.notAsked',
+  // a question that never reached the agent (hosts/quality_evidence.py DOCUMENTS_CHANGED_LINE, NOT_PREPARED_LINE), and the words of reports made before
+  'the platform could not run this case: a document of its test data was replaced or removed after the test started, so the question was not asked; this says nothing about your agent':
+    'quality.whyLine.documentChanged',
+  'the platform could not run this case: its test data could not be prepared, so the question was not asked; this says nothing about your agent': 'quality.whyLine.notPrepared',
+  'evaluation test world was never ready; this was its one rerun, so the case has no result': 'quality.whyLine.notPrepared',
+  'evaluation run was interrupted before its attempt was recorded; this was its one rerun, so the case has no result': 'quality.whyLine.interrupted',
   'the agent did not ask for the approval this question expects': 'quality.whyLine.noApproval',
   // the words of reports made before the plain sentences
   'approval_requested event absent': 'quality.whyLine.noApproval',

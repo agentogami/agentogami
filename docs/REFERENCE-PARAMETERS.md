@@ -586,6 +586,7 @@ Every build already needs the client's click on its build card, and no version m
 | Parameter | Value | Status | Rationale / source |
 |---|---|---|---|
 | The client's typed messages a judged answer is given (`CLIENT_MESSAGES_CHARS`) | at most **16,384** characters in all: what the person typed in the design conversation, at Home up to the card that made the agent, and on its cards, up to the run that started the self-test or the tested build's approval, oldest first. When it is more, the first message and the newest ones that fit, each cut at **half** the bound (8,192) between two words; left out first when the judge request is too large; none for a case whose test plants text | **NET-NEW** | the bound of one passage's text (`Text`), so the messages weigh no more than one document passage; an agent built from chat states facts and rules the client typed, and without them the judge could not tell they were the client's; the first message names the business and its contact, and with half the bound at most for each message the first and the newest always fit |
+| The documents one refusal of a self-test names (`test_world_documents.py`: `NAMES_SHOWN`) | **3**, then `…` | **NET-NEW** | one sentence a person can read; the next start names the rest |
 
 ## Self-test text checks (`capabilities/output_rules/measure.py`, `quality/models.py` `TextCheck`)
 
@@ -1790,13 +1791,15 @@ run"); no new retry budget.
 | Longest retry prompt (`answer_schema.RETRY_CHARS`) | **1,000** characters | **NET-NEW** | the prompt is the last message of the next request; a bound keeps a long list of problems from crowding it |
 | Hold of a typed answer on the chat page and `/v1` (`delivery_widget.WHOLE_ANSWER`) | the whole answer: no text leaves before the run ends | **NET-NEW** | the check reads a complete response, so a first attempt that failed it must never be on the screen; the saved answer arrives as the run's result |
 
-## Developer on-ramp: `agentogami dev` and `agentogami run` (`hosts/dev.py`, `hosts/dev_chat.py`)
+## Developer on-ramp: `agentogami dev`, `agentogami run` and `agentogami skill eval` (`hosts/dev.py`, `hosts/dev_chat.py`, `hosts/cli.py`, `hosts/skill_eval.py`)
 
 Dev mode serves one project on a loopback address for its developer. None of these values changes a default of the served
 host (`python -m agentogami.hosts`).
 
 | Parameter | Value | Label | Rationale / source |
 |---|---|---|---|
+| Skill evaluation repeats (`cli.SKILL_EVAL_RUNS`) | **3** per case per condition | **PROPOSED** | `skill eval --runs` defaults to three to show variation with and without the skill (#208) |
+| Estimated cost per repeat of one condition (`skill_eval.CASE_RUN_USD_MICRO`) | **411,928** micro-USD | **PROPOSED**, reusing `self_test_estimate` | One heavy answer plus one grade at list price (`self_test_estimate.CASE_RUN_COST_HEAVY + JUDGE_RUN_COST`, each `× LIST_FACTOR 8`). Multiply by cases × runs × 2 conditions. Actual spend varies. |
 | The client id of a dev host without `AGENTOGAMI_CLIENT_ID` (`dev.DEV_CLIENT_ID`) | **`dev`** | **NET-NEW** | the host has no default client id; one local project per dev host needs no name of its own, and the variable still wins |
 | The dev token (`dev.new_token`) | **32** random bytes, URL-safe (43 characters), new at each start, in `.agentogami/dev-token` with mode **0600** (folder 0700) | **PROPOSED** | the host refuses a token under 16 characters (`auth.MIN_TOKEN_CHARS`); 256 bits is `secrets.token_urlsafe`'s own recommendation; only the file's owner reads it, as an SSH key |
 | The throwaway database's image (`dev.DEV_IMAGE`) | **`pgvector/pgvector:pg16`** | **OBSERVED** | the image `docs/QUICKSTART.md` and the package's Compose file (`hosts/package.py`) run; the migrations need pgvector |
