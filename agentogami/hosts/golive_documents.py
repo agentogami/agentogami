@@ -8,12 +8,15 @@ the file or on "Refresh now", which means exactly this:
 - `POST .../live/start` keeps on its serving record's note (`DOCUMENTS`) the content hash each carried document had at that click, and
   `POST .../deliver` (Go live) does the same. Only these two routes write it, for the signed-in owner; no tool, model or helper can. Every pair (source, content hash)
   so confirmed stays confirmed in this workspace (`confirmed_documents`), so a later start or a return to an earlier version uses it.
+- The owner's approval of a build card confirms what that build names (`_approved_builds`): it is bound to the hash of the spec, and the
+  spec holds the content hash of each document. A build without a card of theirs (a session grant) confirms nothing.
 - The export for a Go live writes the confirmed hash into the package's agent.yaml (`with_confirmed`); the committed build is untouched.
   Changed content nobody confirmed refuses the start, by name (`DocumentRefused`), before anything is sent to the deployer. So does a
   document that became too long to be carried by an agent that cannot search it: it would answer without it."""
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from dataclasses import dataclass
 from typing import Annotated
@@ -21,12 +24,13 @@ from typing import Annotated
 from pydantic import AfterValidator
 from starlette.exceptions import HTTPException
 
-from agentogami.contracts import GuardViolation, NotFound
+from agentogami.contracts import AgentSpec, GuardViolation, NotFound, SpecRef
 from agentogami.hosts.client_export import ExportRefused
 from agentogami.hosts.client_export_knowledge import KnowledgeExport, read_owned_index
-from agentogami.hosts.spec_approval import DELIVER_SUBJECT, SERVING_SUBJECT
+from agentogami.hosts.spec_approval import DELIVER_SUBJECT, SERVING_SUBJECT, spec_approval_state
 from agentogami.hosts.start_refusal import DOCUMENT_CHANGED, DOCUMENT_TOO_LONG
 
+logger = logging.getLogger(__name__)
 DOCUMENTS = 'documents'     # the note's key: {source id: content hash} at the owner's click
 # The replaced documents a page named beside its button (`LiveView.changed_documents`), as {source: sha256}. At most the documents one
 # agent may carry (`retrieval/pinned.PINNED_DOCUMENTS`)
@@ -88,8 +92,9 @@ async def carried_documents(kernel, products, actor, wid) -> tuple[Carried, ...]
     return tuple(Carried(row['source_id'], row['source'], pins[row['source_id']], row['content_sha256']) for row in found.sources)
 
 
-def confirmed_documents(store, wid) -> frozenset[tuple[str, str]]:
-    """Every (source id, content hash) the owner of `wid` confirmed with a Go live or a start. Blocking."""
+def confirmed_documents(store, wid, actor) -> frozenset[tuple[str, str]]:
+    """Every (source id, content hash) `actor`, the owner of `wid`, confirmed: with a Go live or a start that named it, or by approving
+    the build card of a build that carries it. Blocking."""
     found = set()
     with store.writer(wid):
         for event in store._events(wid):
@@ -100,7 +105,30 @@ def confirmed_documents(store, wid) -> frozenset[tuple[str, str]]:
             documents = note.get(DOCUMENTS) if isinstance(note, dict) else None
             if isinstance(documents, dict):
                 found.update((source, sha) for source, sha in documents.items())
+        found |= _approved_builds(store, wid, actor)
     return frozenset(found)
+
+
+def _approved_builds(store, wid, actor) -> set[tuple[str, str]]:
+    """The documents of every build of `wid` whose exact spec `actor` approved (the ledger's own record, which the build writes only after
+    the owner's consumed card, `buildspec_destination._project_card`), read from the immutable record of that build and proven against the
+    approved hash. Nothing when a record cannot be proven: the start then asks. Caller holds the writer."""
+    from agentogami.hosts.committed_build import build_manifests
+    from agentogami.kernel.compose.load import spec_hash
+    found = set()
+    try:
+        receipts = [row for row in (store.status(wid).get('build_keys') or {}).values() if isinstance(row, dict) and row.get('spec_ref')]
+        refs = {SpecRef.model_validate(row['spec_ref']) for row in receipts}
+        approved = {ref for ref in refs if spec_approval_state(store, wid, actor, ref).approved}
+        for manifest in build_manifests(store, wid) if approved else ():
+            pins = pins_of(manifest.get('spec') or {})
+            ref = SpecRef.model_validate(manifest['spec_ref']) if pins and manifest.get('spec_ref') else None
+            if ref in approved and ref.spec_hash == spec_hash(AgentSpec.model_validate(manifest['spec'])):
+                found.update(pins.items())
+    except (GuardViolation, OSError, ValueError, KeyError, TypeError, AttributeError) as error:   # a WorkspaceError is a ValueError
+        logger.warning('golive: the approved builds of %s could not be read: %s', wid, type(error).__name__)
+        return set()
+    return found
 
 
 async def approved_pins(products, principal, wid, pins):
@@ -111,7 +139,7 @@ async def approved_pins(products, principal, wid, pins):
         return pins
     try:
         store = await asyncio.to_thread(products.owned, principal, wid)
-        confirmed = await asyncio.to_thread(confirmed_documents, store, wid)
+        confirmed = await asyncio.to_thread(confirmed_documents, store, wid, principal)
     except (HTTPException, GuardViolation, NotFound, OSError, ValueError):
         return pins
     carried = {source for source, _ in pins}
