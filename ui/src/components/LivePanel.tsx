@@ -292,7 +292,7 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
               {copied ? t('live.copied') : t('live.copy')}</Button></div>
           <p>{t('live.siteFirst')}</p>
           {view.allowed_origins.length > 0 && <p>{t('live.websites')} <span dir="ltr">{view.allowed_origins.join(', ')}</span></p>}
-          {view.audience === 'customer' && view.current && view.refresh !== 'running' && <ReplacedDocuments view={view} />}
+          {view.audience === 'customer' && view.current && view.refresh !== 'running' && !stoppedForFile && <ReplacedDocuments view={view} />}
           {view.audience === 'customer' && view.current && view.refresh !== 'running' && <form className="spec-review-actions" aria-label="Allow a website"
             onSubmit={event => { event.preventDefault(); if (origin.trim()) void act('origin', () => startLive(workspaceId, [...view.allowed_origins, origin.trim()], { documents: view.changed_documents }).then(next => { setOrigin(''); return next; })); }}>
             <Field label={t('live.allow')} hint={t('live.allowHint')}>{(id, hint) =>
@@ -310,6 +310,11 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
           onSave={items => act('starters', () => startLive(workspaceId, view!.allowed_origins, { starters: items, documents: view!.changed_documents }))} />}
         {startersOpen && view?.uploads !== undefined && <UploadsForm saved={view.uploads} signedIdentity={view.signed_identity} busy={busy !== ''}
           onSave={choice => act('uploads', () => startLive(workspaceId, view.allowed_origins, { uploads: choice, documents: view.changed_documents }))} />}
+        {/* the click that stopped may have been one of this card's own forms: said here too, with the button that goes on with it */}
+        {stoppedForFile && startersOpen && view && <>
+          <LiveReason view={view} role="alert" />
+          <ReplacedDocuments view={view} />
+          <div className="spec-review-actions"><Button variant="primary" disabled={busy !== ''} onClick={() => void act('start', () => startAgain(workspaceId, view))}>{t('live.start')}</Button></div></>}
       </Channel>}
     </div>
     {live && advanced && <p className="live-session-note">{before}{header}{after}</p>}
