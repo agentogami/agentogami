@@ -872,6 +872,22 @@ test('a report that graded none of its answers says the questions were answered 
   expect(writes).toEqual([]);
 });
 
+test('a test none of whose questions reached the agent says that it could not run and why, never that they were answered', async ({ page }) => {
+  const none = { passed: 0, failed: 0, indeterminate: 0, invalid: 2, incomplete: 0, of: 2 };
+  const why = 'the platform could not run this case: a document of its test data was replaced or removed after the test started, so the question was not asked; this says nothing about your agent';
+  const row = (name: string, line: string) => failure(name, { result: 'invalid', answer: null, why: [line] });
+  const rows = [row('What do roses cost?', why), row('Are you open?', 'the platform could not run this case: its test data could not be prepared, so the question was not asked; this says nothing about your agent')];
+  await fixture(page, () => ({ status: 200, json: view({ totals: none, current: { ...report().current, totals: none },
+    failures: rows, failures_hidden: 0, regressions: [], fixed: [], untested: rows.map(item => ({ id: item.id, name: item.name, why: item.why[0], passed_before: false })) }) }));
+  await page.goto(`/workspaces/${wid}/agent/quality`);
+  const card = page.getByRole('region', { name: 'Latest report card', exact: true });
+  await expect(card).toContainText('None of the 2 questions could run in the test world');
+  await expect(card).not.toContainText('were answered');
+  await expect(page.getByText('A document of the test data was replaced or removed after the test started, so this question was not asked.')).toBeVisible();
+  await expect(page.getByText('The test data could not be prepared, so this question was not asked.')).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('the platform could not run this case');
+});
+
 test('the reasons a question was not graded are plain sentences, never the engine\'s internal words', async ({ page }) => {
   const row = (name: string, line: string) => failure(name, { result: 'indeterminate', incomplete: true, answer: null, why: [line] });
   await fixture(page, () => ({ status: 200, json: view({ phase: 'incomplete', incomplete: true, incomplete_reason: 'cancelled',

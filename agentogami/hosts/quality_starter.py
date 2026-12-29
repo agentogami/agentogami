@@ -405,6 +405,7 @@ class QualityCaseStarter:
         self.authority = source.composer._authority
         self.target, self.pending, self.record, self.principal = None, None, None, None
         self.target_authority, self.target_spec = None, None
+        self._unprepared = None   # why the test world of this attempt could not be made, so its question was never asked
         self.read_only = False   # P24b: set from the applicability re-derived when the starter opens
         # Review RF-04 finding 4a: the names of the committed build's composed tools, set at open (None on a closing starter,
         # which composes nothing); quality_evidence.grade_attempt checks a case's tool checks against them
@@ -1643,6 +1644,20 @@ class QualityCaseStarter:
             return None  # N1 backstop: an unprovable pause is cancelled and graded invalid, never stuck
         return grade_attempt(self, evidence), evidence.result.usage
 
+    def _never_asked(self, world):
+        """The grade of an attempt whose question never reached the agent, because its test world was never ready: a case that could not
+        run, never one that was answered and not judged. A changed document is so at once (the same at every try); another cause only
+        when the one rerun met it too. None for any other attempt."""
+        from agentogami.capabilities.quality.evaluation import rerun_of
+        from agentogami.hosts.quality_evidence import DOCUMENTS_CHANGED_LINE, NOT_PREPARED_LINE, untested
+        from agentogami.hosts.test_world_documents import changed_after_start
+        if self.closing:
+            return None
+        if changed_after_start(self._unprepared):
+            return untested(self, DOCUMENTS_CHANGED_LINE)
+        never_ready = self._unprepared is not None or world is None or world.phase == 'reserved'
+        return untested(self, NOT_PREPARED_LINE) if never_ready and rerun_of(self.retry) == 1 else None
+
     async def _settled_grade(self, runs, touched, refused, paused=None):
         """(grade, usage) of a case attempt whose runs are all terminal: regraded from durable evidence
         when that evidence is complete, else `invalid` (the driver reruns it once). `paused` is the grade
@@ -1659,6 +1674,10 @@ class QualityCaseStarter:
         lost = ('evaluation was closed before this attempt was recorded' if self.closing else
                 'conversation was interrupted before its last scripted turn; it reruns once in a fresh session'
                 if turned else 'evaluation run was interrupted before its attempt was recorded; it reruns once')
+        world = _world(rows[0], self.scope) if len(rows) == 1 else None
+        never_asked = self._never_asked(world)
+        if never_asked is not None:
+            return never_asked, usage
         if paused is not None:
             touched = False  # the only touch was the cancel of the pause it was graded from
         if touched or not runs:
@@ -1676,7 +1695,6 @@ class QualityCaseStarter:
             # `before` was taken in the dead process: the state checks cannot be proved again.
             return self._invalid('evaluation world snapshots were lost before the attempt was recorded; '
                                  'it reruns once' if not self.closing else lost), usage
-        world = _world(rows[0], self.scope) if len(rows) == 1 else None
         if world is None or world.phase == 'reserved':
             return self._invalid('evaluation test world was never ready; it reruns once'
                                  if not self.closing else lost), usage
@@ -1803,6 +1821,8 @@ class QualityCaseStarter:
         if error and not isinstance(error[0], Exception) and (
                 not (stalled and isinstance(error[0], asyncio.CancelledError)) or _cancelling()):
             raise error[0]  # the process is dying (cancel, kill): the next pass reconciles it
+        if error and self.record is None:
+            self._unprepared = error[0]
         # Review 98-W F1: after a stall the worker's stop cancelled the RUN task, not this one.
         if error or stalled:
             # 98-W windows 1-2: the world failed to prepare, a snapshot or the run raised, or the run

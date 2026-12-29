@@ -29,6 +29,7 @@ REFUSAL_CODES = {
     'no_judge': 'the named test world lets no judge see some of the cases',
     'never_judged_here': 'no test world here lets the judge see some of the cases',
     'world_unpinned': "the test world pins none of the documents the built agent reads",
+    'test_documents_changed': 'a document was replaced or removed, or has no text, since the test was put together',
     'world_unbuildable': 'no test world can be made from the named test world (a row its column can never hold)',
     'autopilot_window': "the spend is over what is left of the autopilot window's one budget",
     'fixing_budget_used': "what is left of the build card's testing budget cannot run the cases: the designer's own fixing is over",

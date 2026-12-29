@@ -17,7 +17,7 @@ tests/hosts/test_world_unpinned_knowledge.py. Here it is replaced by a fixed ans
 import json
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers  # noqa: F401
 from test_api import no_network  # noqa: F401
@@ -26,8 +26,12 @@ from test_quality_evaluation_route import PATH, _jobs, _owner, _post, _prepare, 
 from test_quality_native import approve_card
 from test_quality_starter import _fixture
 from test_selftest_evicted import _script
+from agentogami.capabilities.knowledge.store import KnowledgeChunk, KnowledgeStore, chunk_rows
 from agentogami.capabilities.quality.tables import drafts, versions
+from agentogami.contracts import TenantScope
 from agentogami.hosts import knowledge_scope
+from agentogami.hosts.test_world_knowledge import knowledge_bytes_expression
+from agentogami.kernel.gateway.embeddings import EmbeddingVector
 from agentogami.kernel.state import tables
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
 from agentogami.testing.db import run_async
@@ -168,7 +172,7 @@ def test_the_way_out_is_the_clients_change_card_and_the_host_admits_exactly_that
     settings, client, products, wid, shared, _ = _fixture(brain_api_db, tmp_path, brain_client)
     fixed = demo_fixture(QualityScope(client_id=settings.client_id, tenant_id='t1', subject_id='u1', workspace_id=wid)).model_dump(
         mode='json', by_alias=True)
-    fixed = {**fixed, 'knowledge_refs': [REF], 'provenance': 'synthetic:agentogami-demo-corrected'}
+    fixed = {**fixed, 'knowledge_refs': [dict(REF)], 'provenance': 'synthetic:agentogami-demo-corrected'}
     args = dict(workspace_id=wid, draft_id='recover', payload=fixed)
     replies = [*_script(products, wid, shared, settings)[:-2],
                ToolCall('stage_quality_fixture', {**args, 'expected_revision': None}), Text('Staged'),
@@ -185,7 +189,15 @@ def test_the_way_out_is_the_clients_change_card_and_the_host_admits_exactly_that
             await _prepare(api, kernel, wid, 'r-build')
             for name in ('set-draft', 'set-publish', 'fixture-draft', 'fixture-publish'):
                 await _turn(api, kernel, wid, 'r-' + name)
-            build_reads['refs'] = (REF,)             # the build reads a document from now on
+            # the admission reads the document itself too (hosts/test_world_documents.py), so it is really there
+            scope, knowledge = TenantScope(client_id=settings.client_id, tenant_id='t1'), KnowledgeStore(kernel.host.engine)
+            await knowledge.create_index(REF['index_name'], scope=scope, model_id='offline', dimensions=768)
+            await knowledge.replace_source(REF['index_name'], REF['source_id'], scope=scope, kind='document', source='leave.pdf', workspace_id=wid,
+                content_sha256=REF['content_sha256'], chunks=[KnowledgeChunk('leave-1', 'Leave is 25 days.', EmbeddingVector('offline', 768, (1.,) + (0.,) * 767))])
+            async with kernel.host.engine.connect() as conn:
+                count, size = (await conn.execute(select(func.count(), knowledge_bytes_expression()).select_from(chunk_rows))).one()
+            fixed['knowledge_refs'][0].update(chunk_count=int(count), byte_count=int(size))
+            build_reads['refs'] = tuple(fixed['knowledge_refs'])             # the build reads a document from now on
             await _turn(api, kernel, wid, 'r-stage')
             assert 'pins no documents' not in _shown(source), 'a corrected world with the refs is accepted at the stage'
             assert len([row for row in await _rows(kernel, drafts, wid) if row['payload'].get('knowledge_refs')]) == 1
