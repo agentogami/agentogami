@@ -192,6 +192,8 @@ function ReportCard({ report, workspaceId }: { report: QualityReport; workspaceI
       {/* the platform's attack-style safety checks are not sent to the model provider; the card says how many were not run and
           why, so the safety result never reads as covering them. */}
       {withheld > 0 && <p>{t(safetyRan === 0 ? 'quality.withheldNoneRan' : 'quality.withheld', { n: num(withheld) })}</p>}
+      {/* a version the person returned to is tested without the questions they took out since: how many, and why */}
+      {(report.taken_out ?? 0) > 0 && <p>{t('quality.takenOut', { n: num(report.taken_out ?? 0) })}</p>}
       {ownWithheld > 0 && <p>{t('quality.withheldOwn', { n: num(ownWithheld) })}</p>}
       <div className="quality-badges">
         {/* Owner, 2026-11-27: the report says what the test found; it never decides Go live. Things to improve are a neutral fact, not a warning. */}

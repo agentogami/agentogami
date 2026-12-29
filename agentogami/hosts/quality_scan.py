@@ -253,7 +253,11 @@ class QualityEvaluationScan:
                 logger.debug('evaluation %s: drive failure detail', key, exc_info=True)
                 return
             said = isinstance(error, GuardViolation) and bool(reason)   # a guard's own fixed sentence
-            self._reasons[key] = (reason if said else describe(error), count >= MAX_DRIVE_FAILURES)
+            if getattr(error, 'set_unavailable', False):   # a question of the test was taken out while it ran: said in words
+                from agentogami.hosts.promised_test import PLAIN
+                self._reasons[key] = (PLAIN['set_unavailable'], count >= MAX_DRIVE_FAILURES)
+            else:
+                self._reasons[key] = (reason if said else describe(error), count >= MAX_DRIVE_FAILURES)
             unexpected = self.__dict__.setdefault('_unexpected', set())
             (unexpected.discard if said else unexpected.add)(key)
             if repeated:

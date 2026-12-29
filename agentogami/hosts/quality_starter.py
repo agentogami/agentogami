@@ -599,7 +599,7 @@ class QualityCaseStarter:
                     raise GuardViolation('evaluation target policy changed')
                 _, _, self.pending, _ = await self._slot(uow.session)
                 protected = await _approved_set(uow.session, self.scope,
-                    self.request.set_version, self.request.set_sha256)
+                    self.request.set_version, self.request.set_sha256, self.job.claim.retired_cases)
                 fixture = await _approved_fixture(uow.session, self.scope,
                     self.request.fixture_version, self.request.fixture_sha256)
                 # Again at the starter, from the committed build as it is now (candidates keep its tools).
@@ -933,7 +933,7 @@ class QualityCaseStarter:
         claims = await self.source_starter._all_starts(uow, task['task_id'])
         await evaluation_rows._root(uow.session, self.scope)
         protected = await _approved_set(uow.session, self.scope,
-            self.request.set_version, self.request.set_sha256)
+            self.request.set_version, self.request.set_sha256, self.job.claim.retired_cases)
         await _approved_fixture(uow.session, self.scope,
             self.request.fixture_version, self.request.fixture_sha256)
         claim_cases(protected.manifest, protected.cases, self.job.claim, 'evaluation approved schedule changed')

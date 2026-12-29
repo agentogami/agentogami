@@ -18,6 +18,9 @@ The date records this development entry, not a publication date.
   minutes more so that answers under way can end. When the new version does not start, the old one goes on answering and Studio says
   which version answers. Where the server has no memory for a second copy, or the agent went live on an earlier release, the first
   move still replaces it in place, and the agent does not answer for about half a minute (docs/SELF-HOSTING.md).
+- Fix: "Run the self-test again" works on a version you returned to when a question of its test was taken out since. It was refused with an
+  internal sentence. The questions you took out are left out, and the result says how many and why. A test that cannot run because a
+  question was changed or taken out says so in plain words, with what to do, in every language of Studio.
 - Fix: the self-test of a version you returned to is judged by what you said until you approved that version. Its checker had also read what
   you said for a later version, so the earlier version failed for not knowing it; questions the platform wrote from those words stay with
   the later version too.

@@ -54,6 +54,13 @@ class _InvocationFence(GuardViolation):
     gone, so no result reaches the model, and the dispatch's lookup proves the admission absent."""
 
 
+def guard_refusal(error):
+    """A guard of the admission as the named refusal of the call: its own sentence, and the cause for a client's page to say in words."""
+    if getattr(error,'set_unavailable',False):
+        return QualityRefused(str(error),code='set_unavailable')
+    return QualityRefused(str(error),code='guard_refused')
+
+
 def unjudgeable_text(cases,provider):
     """P34: the refusal that names the sensitive cases the test world lets no judge see. each by id and question (at most
     `test_world.NEVER_JUDGED_NAMED`), with both ways out; the same words as the staging's and the change card's refusals."""
@@ -673,7 +680,7 @@ class _BoundEvaluation:
         except (QualityRefused, _InvocationFence):
             raise
         except GuardViolation as error:
-            raise QualityRefused(str(error),code='guard_refused') from None
+            raise guard_refusal(error) from None
 
     async def named_pins(self,action):
         """The pins an eval_run call left out, named as the Quality tab's start names them (`route`): the committed
@@ -915,7 +922,7 @@ class _BoundEvaluation:
             except QualityRefused:
                 raise
             except GuardViolation as error:
-                raise QualityRefused(str(error),code='guard_refused') from None
+                raise guard_refusal(error) from None
         # 99-E / C5: only a target a starter can run: the committed build, or a current candidate of it.
         from agentogami.hosts.quality_target import evaluable
         proof=await asyncio.to_thread(self.host._build_proof,run.principal,request.workspace_id)
@@ -940,8 +947,17 @@ class _BoundEvaluation:
             window_left=await _window_left(uow,scope,approval.approval_id)
         await named(evaluable(uow.session,scope,request.agent_version,proof,self.host.snapshot))
         await named(evaluation_rows._root(uow.session,scope))   # no quality record yet in this workspace
-        from agentogami.capabilities.quality.store import _approved_fixture, _approved_set
-        protected=await named(_approved_set(uow.session,scope,request.set_version,request.set_sha256))
+        from agentogami.capabilities.quality.store import _approved_fixture, _approved_set, taken_out_cases
+        # A version the person returned to is tested with its own set. A question of it that the client took out since (on a later build's
+        # card or on its own) is left out; the claim says which, so every later step of this test reads the same. The newest version's
+        # set is changed on a card instead, so there a question taken out still makes the set unavailable.
+        from agentogami.hosts.build_approval import returned_builds
+        returned=await asyncio.to_thread(returned_builds,self.host.products,run.principal,request.workspace_id)
+        retired_cases=await taken_out_cases(uow.session,scope,request.set_version) if returned else ()
+        protected=await named(_approved_set(uow.session,scope,request.set_version,request.set_sha256,retired_cases))
+        if len(retired_cases)==len(protected.manifest.cases):
+            raise QualityRefused('evaluation: the workspace has no approved test set that can be named exactly; every question of the set '
+                                 'was taken out of the test since',code='no_test_set')
         fixture=await named(_approved_fixture(uow.session,scope,request.fixture_version,request.fixture_sha256))
         # A set that relaxed the pack for an earlier build is not used for a build that can now write.
         from agentogami.hosts.quality_applicability import require_same_applicability
@@ -957,8 +973,8 @@ class _BoundEvaluation:
         from agentogami.capabilities.quality.safety import withheld_for, withheld_own
         mode=getattr(self.host,'probe_mode','strict')
         withheld=withheld_for(protected.manifest,mode=mode)
-        withheld_cases=withheld_own(protected.cases,mode=mode)
-        _,scheduled=_scheduled(protected.manifest,protected.cases,withheld,withheld_cases)
+        withheld_cases=tuple(case for case in withheld_own(protected.cases,mode=mode) if case not in retired_cases)
+        _,scheduled=_scheduled(protected.manifest,protected.cases,withheld,withheld_cases+retired_cases)
         if not scheduled:
             raise QualityRefused(NOTHING_TO_SEND,code='nothing_to_send')
         # P116 (quality.md §4, T04.98k): the build's own self-test after a knowledge-only rebuild of an eligible build is a re-check,
@@ -1071,7 +1087,7 @@ class _BoundEvaluation:
             idempotency_key=idempotency_key,digest=op_digest,approval_id=approval.approval_id,
             run_id=run.run_id,generation=run.generation,task_revision=task['revision'],
             schedule=tuple(digest(case) for case in scheduled),recheck=recheck,withheld=withheld,withheld_cases=withheld_cases,
-            repeated=repeated,judge=judge if judge!=protected.manifest.settings.judge else None)
+            retired_cases=retired_cases,repeated=repeated,judge=judge if judge!=protected.manifest.settings.judge else None)
         live()
         job=await evaluation_rows.admit(uow.session,claim)
         return job,approval
@@ -1108,7 +1124,7 @@ class _BoundEvaluation:
         except (QualityRefused,_InvocationFence):
             raise
         except GuardViolation as error:
-            raise QualityRefused(str(error),code='guard_refused') from None
+            raise guard_refusal(error) from None
 
     async def admit_weekly(self,deps,workspace_id,*,cap,slot):
         """The weekly check's admission (hosts/quality_weekly_start.py): the Quality tab's, with the weekly source's own
@@ -1118,7 +1134,7 @@ class _BoundEvaluation:
         except (QualityRefused,_InvocationFence):
             raise
         except GuardViolation as error:
-            raise QualityRefused(str(error),code='guard_refused') from None
+            raise guard_refusal(error) from None
 
     async def admit_promised(self,deps,workspace_id,*,session,approval_id):
         """The admission of the self-test a build card promised (hosts/promised_test.py): the Quality tab's, with that source's own
@@ -1129,7 +1145,7 @@ class _BoundEvaluation:
         except (QualityRefused,_InvocationFence):
             raise
         except GuardViolation as error:
-            raise QualityRefused(str(error),code='guard_refused') from None
+            raise guard_refusal(error) from None
 
     async def _admit_route(self,deps,workspace_id,*,weekly=None,promised=None):
         """`eval_run`'s admission for a start nobody dispatched (see quality_route): the host reads what the brain would have named
