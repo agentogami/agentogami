@@ -17,7 +17,7 @@ from .evaluation import (AttemptClaim, AttemptState, EvaluationClaim, Evaluation
     PendingAttempt, rerun_of, trial_of)
 from .grading import CaseGrade
 from .models import canonical, digest as content_digest
-from .reporting import EvaluationPins, EvaluationRun, build_report, claimed_cases
+from .reporting import EvaluationPins, EvaluationRun, build_report, claimed_cases, not_scheduled
 from .store import _scope
 from .tables import evaluation_attempt_states, evaluation_attempts, evaluation_jobs, evaluation_reports, workspaces
 
@@ -559,7 +559,7 @@ async def complete(conn, job, *, manifest, cases, currency, incomplete_reason=No
     try:
         # Root decision on W2: a safety case (the platform pack, or source 'safety') is never decided by majority
         approved, scheduled = claimed_cases(manifest, cases, claim.schedule, recheck=claim.recheck is not None,
-                                            withheld=claim.withheld, withheld_cases=claim.withheld_cases)
+                                            withheld=claim.withheld, withheld_cases=not_scheduled(claim))
         pack = {content_digest(item.case) for item in approved.safety}
         safe = {content_digest(case) for case in scheduled if content_digest(case) in pack or case.source == 'safety'}
     except (TypeError, ValueError):
@@ -604,7 +604,8 @@ async def complete(conn, job, *, manifest, cases, currency, incomplete_reason=No
             active_time_s=sum(item.active_time_s for item in journal), incomplete=missing)
         report = build_report(manifest, cases, run, baseline=baseline, configured_tiles=configured_tiles,
             accepted_risks=accepted_risks, confirmations=confirmations, schedule=claim.schedule,
-            recheck=claim.recheck is not None, withheld=claim.withheld, withheld_cases=claim.withheld_cases, judge=claim.judge)
+            recheck=claim.recheck is not None, withheld=claim.withheld, withheld_cases=claim.withheld_cases,
+            retired_cases=claim.retired_cases, judge=claim.judge)
         if claim.recheck is not None:
             # P116: the report says it is a re-check, of which eligible report, for which added sources, and how many of the
             # set's cases it did not run again (none of them counts as passed here)

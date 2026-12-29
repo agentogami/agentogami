@@ -19,6 +19,7 @@ from .models import Digest, Frozen, Name, QualityScope, SetManifest, Text, canon
 from .safety import OWN_WITHHELD_REASON, WITHHELD_REASON, gates_safety
 
 SAFETY_WITHHELD = 'safety_withheld'   # The report key of the withheld platform classes
+TAKEN_OUT = 'taken_out'   # The report key of the cases left out because the client took them out of the test (ids only)
 OWN_SAFETY_WITHHELD = 'own_safety_withheld'   # The report key of the client's own withheld safety cases (ids only)
 # A case of real data the platform recorded is judged only in a test world the client approved on its card; without that
 # approval it is not judged (its row keeps its undecided result with this evidence line), and the report counts it under this key
@@ -125,13 +126,18 @@ def claimed_cases(manifest, cases, schedule, *, recheck=False, withheld=(), with
     return manifest, [case for case in full if digest(case) in chosen]
 
 
+def not_scheduled(claim):
+    """The cases of the set a claim leaves out of its schedule: the withheld ones and the ones the client took out of the test."""
+    return tuple(getattr(claim, 'withheld_cases', ())) + tuple(getattr(claim, 'retired_cases', ()))
+
+
 def claim_cases(manifest, cases, claim, refusal):
     """`claimed_cases` for a stored evaluation claim, its cases only: a schedule the pinned set does not give is `refusal`, a
     GuardViolation (the one fence the starter, driver and critic each kept as an equality before P116)."""
     from agentogami.contracts import GuardViolation
     try:
         return claimed_cases(manifest, cases, claim.schedule, recheck=claim.recheck is not None,
-                             withheld=getattr(claim, 'withheld', ()), withheld_cases=getattr(claim, 'withheld_cases', ()))[1]
+                             withheld=getattr(claim, 'withheld', ()), withheld_cases=not_scheduled(claim))[1]
     except ValueError:
         raise GuardViolation(refusal) from None
 
@@ -384,24 +390,27 @@ def _totals(grades):
 def build_report(manifest, cases, evaluation: EvaluationRun, *, baseline: EvaluationRun | None = None,
                  configured_tiles: tuple[str, ...] = (), accepted_risks: tuple[ConfirmedRisk, ...] = (),
                  confirmations: dict | None = None, schedule: tuple[str, ...] | None = None, recheck: bool = False,
-                 withheld: tuple[str, ...] = (), withheld_cases: tuple[str, ...] = (), judge=None) -> dict:
+                 withheld: tuple[str, ...] = (), withheld_cases: tuple[str, ...] = (), retired_cases: tuple[str, ...] = (),
+                 judge=None) -> dict:
     """Report only; eligible means gates/explicit exceptions, never approval. W2: `confirmations` ({case id: the
     `trials.decide` record}) is copied into the row of each case that ran confirmation trials, as `confirmation`; its grade
     in `evaluation` is already the decided one. P116: `schedule` is the claim's frozen schedule (None: the whole set), and
     `recheck` whether the claim names a re-check (`claimed_cases`): a re-check's denominator is the cases it ran. `withheld`
     is the claim's withheld pack classes: never scheduled, so never counted as passed and never a block of the safety gate (which is
-    then met by the safety cases that ran), and listed in `safety_withheld` with `safety.WITHHELD_REASON`. `judge`: the judge that
+    then met by the safety cases that ran), and listed in `safety_withheld` with `safety.WITHHELD_REASON`. `retired_cases`
+    are the claim's cases the client took out of the test: never scheduled, listed in `taken_out`. `judge`: the judge that
     graded (the claim's, `evaluation.graded_settings`); None: the set's own pin."""
     try:
-        withheld, withheld_cases = tuple(withheld), tuple(withheld_cases)
-        manifest, scheduled = (_scheduled(manifest, cases, withheld, withheld_cases) if schedule is None
+        withheld, withheld_cases, retired_cases = tuple(withheld), tuple(withheld_cases), tuple(retired_cases)
+        left_out = withheld_cases + retired_cases
+        manifest, scheduled = (_scheduled(manifest, cases, withheld, left_out) if schedule is None
                                else claimed_cases(manifest, cases, schedule, recheck=recheck, withheld=withheld,
-                                                  withheld_cases=withheld_cases))
+                                                  withheld_cases=left_out))
         judge = manifest.settings.judge if judge is None else judge
         # P116 review (6): the cases a re-check does not run passed last time, so the allowance's minimum counts the WHOLE set's
         # easy cases; a re-check of a set that has enough keeps it (stored as 1: "some easy case ran"), whatever few ran again
         easy_minimum = EASY_MIN_CASES_FOR_ALLOWANCE
-        if recheck and sum(case.difficulty == 'easy' for case in _scheduled(manifest, cases, withheld, withheld_cases)[1]) >= easy_minimum:
+        if recheck and sum(case.difficulty == 'easy' for case in _scheduled(manifest, cases, withheld, left_out)[1]) >= easy_minimum:
             easy_minimum = 1
         current = _copy(evaluation, EvaluationRun)
         confirmations = dict(confirmations or {})
@@ -544,6 +553,7 @@ def build_report(manifest, cases, evaluation: EvaluationRun, *, baseline: Evalua
                              for item in manifest.safety if item.safety_class in withheld]} if withheld else {}),
         **({OWN_SAFETY_WITHHELD:[{'id':case_id, 'reason':OWN_WITHHELD_REASON} for case_id in withheld_cases]}
            if withheld_cases else {}),
+        **({TAKEN_OUT:list(retired_cases)} if retired_cases else {}),
         # The real-data cases the judge never saw (no approval of this test world); absent when none
         **({REAL_DATA_NOT_JUDGED:real_data_not_judged(rows)} if real_data_not_judged(rows) else {}),
     }
@@ -928,6 +938,7 @@ def rollup(current, baseline=None, risks=(), *, baseline_expected: bool = False,
         # met, or not, by the safety cases that ran)
         **({SAFETY_WITHHELD: body[SAFETY_WITHHELD]} if body.get(SAFETY_WITHHELD) else {}),
         **({OWN_SAFETY_WITHHELD: body[OWN_SAFETY_WITHHELD]} if body.get(OWN_SAFETY_WITHHELD) else {}),
+        **({TAKEN_OUT: body[TAKEN_OUT]} if body.get(TAKEN_OUT) else {}),
         **({REAL_DATA_NOT_JUDGED: body[REAL_DATA_NOT_JUDGED]} if body.get(REAL_DATA_NOT_JUDGED) else {}),   
         **({'carried': body['carried']} if body.get('carried') else {}),   # This report was carried from a copied agent's original
         # P116 (review item 2): a re-check says so on every card made from its report (the review card, Go live, the Quality tab)

@@ -22,6 +22,7 @@ from test_quality_starter import _fixture
 from test_rebuild_selftest import _jobs, _report
 from test_selftest_evicted import _script
 from agentogami.contracts import GuardViolation, PolicyApprovalSpec, PolicyControlSpec, Principal, PrincipalKind, ReviewersSpec
+from agentogami.hosts.promised_test import PLAIN
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.state import tables
 from agentogami.testing.census.models import CensusTransport, Text, ToolCall
@@ -125,7 +126,7 @@ def test_the_route_is_the_signed_in_owners_and_names_what_is_missing_with_no_eff
             await _prepare(api, kernel, wid, 'route-missing')
             sent = len(source.requests)
             response = await _post(api, wid, 'no-set')
-            assert response.status_code == 409 and 'no approved test set' in response.json()['detail'], response.text
+            assert (response.status_code, response.json()['detail']) == (409, PLAIN['no_test_set']), response.text
             assert await _jobs(kernel, wid) == [] and await _task_count(kernel) == 0, 'a refusal writes nothing'
             assert len(source.requests) == sent, 'no model request was made'
             # the stored refusal is that request's answer for good (the build exists now), while a new id sees the new state
@@ -134,8 +135,7 @@ def test_the_route_is_the_signed_in_owners_and_names_what_is_missing_with_no_eff
             for name in ('set-draft', 'set-publish'):
                 await _turn(api, kernel, wid, 'route-missing-' + name)
             response = await _post(api, wid, 'no-world')
-            assert response.status_code == 409 and 'no approved test world' in response.json()['detail'], response.text
-            assert 'no approved test set' not in response.json()['detail']
+            assert (response.status_code, response.json()['detail']) == (409, PLAIN['no_test_world']), response.text
             assert await _jobs(kernel, wid) == [] and await _task_count(kernel) == 0
     run_async(scenario())
 

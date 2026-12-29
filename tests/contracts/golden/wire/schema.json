@@ -8371,6 +8371,11 @@
           "default": null,
           "title": "Shared"
         },
+        "taken_out": {
+          "default": 0,
+          "title": "Taken Out",
+          "type": "integer"
+        },
         "took_s": {
           "anyOf": [
             {

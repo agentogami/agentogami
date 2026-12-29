@@ -284,7 +284,8 @@ class ImprovementHost:
         async with self.kernel.host.units(scope_of(actor)) as uow:
             job = await evaluation_rows.read_job(uow.session, scope, evaluation_id)
             request = job.claim.request
-            protected = await _approved_set(uow.session, scope, request.set_version, request.set_sha256)
+            protected = await _approved_set(uow.session, scope, request.set_version, request.set_sha256,
+                                            job.claim.retired_cases)
         from agentogami.capabilities.quality.evaluation import graded_settings
         return graded_settings(protected.manifest.settings, job.claim).judge, request.agent_version
 
