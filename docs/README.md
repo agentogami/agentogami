@@ -46,7 +46,7 @@ Describe the job, and Agentogami builds, tests and runs the AI agent for your bu
 - [Changelog](../CHANGELOG.md): what changed.
 - [Security](../SECURITY.md): how to report a vulnerability.
 - [Examples](../examples): five small agents to read and run.
-- [Translations of the README](i18n): Chinese, Japanese, Korean, Spanish, German and Arabic. See the [Chinese](i18n/README.zh-CN.md), [Japanese](i18n/README.ja.md), [Korean](i18n/README.ko.md), [Spanish](i18n/README.es.md), [German](i18n/README.de.md) and [Arabic](i18n/README.ar.md) pages.
+- [Translations of the README](i18n): Chinese, Japanese, Korean, French, Spanish, Arabic, Persian and German. See the [Chinese](i18n/README.zh-CN.md), [Japanese](i18n/README.ja.md), [Korean](i18n/README.ko.md), [French](i18n/README.fr.md), [Spanish](i18n/README.es.md), [Arabic](i18n/README.ar.md), [Persian](i18n/README.fa.md) and [German](i18n/README.de.md) pages.
 
 ## Next
 

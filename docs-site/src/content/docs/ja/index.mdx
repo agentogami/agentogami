@@ -1,0 +1,113 @@
+---
+title: "Agentogami ドキュメント"
+description: "仕事を説明するだけ。Agentogamiが、あなたの業務のAIエージェントを構築し、テストし、動かします。動かし方、最初のエージェントの作り方、使い方を学べます。"
+template: splash
+tableOfContents: false
+editUrl: false
+hero:
+  title: "仕事を説明すれば、動くAIエージェントができます。"
+  tagline: "BrainというAIがあなたに話を聞き、エージェントを構築し、テストして、チャットページ、ウェブサイト用ウィジェット、API、MCPサーバーとして公開します。承認、支出上限、シークレットは、エンジンが強制します。"
+  actions:
+    - text: "クイックスタート"
+      link: /ja/quickstart/
+      icon: right-arrow
+      variant: primary
+    - text: "Agentogami Cloudを試す"
+      link: https://app.agentogami.com
+      icon: external
+      variant: secondary
+    - text: GitHub
+      link: https://github.com/agentogami/agentogami
+      icon: github
+      variant: minimal
+translation:
+  source: "b8467fa5104b"
+  status: "draft, needs a native reader"
+---
+
+import { Image } from 'astro:assets';
+import RouteCard from '../../../components/RouteCard.astro';
+import RouteGrid from '../../../components/RouteGrid.astro';
+import TranslationNote from '../../../components/TranslationNote.astro';
+import designer from '../../../assets/synced/screenshots/studio-designer.png';
+
+<TranslationNote code="ja" />
+
+<RouteGrid title="はじめに" lead="何もない状態から公開中のエージェントまで、3つのステップです。">
+  <RouteCard href="/ja/quickstart/" title="1. 動かす" icon="laptop">
+    Docker Composeで自分のマシンにStudioとBrainを起動し、モデルのキーを1つ追加します。
+  </RouteCard>
+  <RouteCard href="/ja/first-agent/" title="2. 最初のエージェントを作る" icon="pencil" tone="lavender">
+    StudioでBrainに仕事を説明します。コードで作りたい場合は、コマンドラインから5つのステップで構築できます。
+  </RouteCard>
+  <RouteCard href="/ja/use-your-agent/" title="3. エージェントを使う" icon="comment" tone="turquoise">
+    チャットページを共有する、ウェブサイトにウィジェットを置く、APIやMCPで呼び出す、といった使い方ができます。
+  </RouteCard>
+</RouteGrid>
+
+<figure class="home-shot not-content">
+  <Image
+    src={designer}
+    widths={[720, 1080, 1440]}
+    sizes="(min-width: 72rem) 68rem, 100vw"
+    alt="Studio: Brainがフラワーショップのヘルプエージェントを構築し、17問のテストのうち16問に合格。公開の準備ができています"
+    loading="eager"
+  />
+  <figcaption>StudioのBrainです。普段の言葉で仕事を説明すると、<span class="brain">Brain</span>が質問し、エージェントを構築し、セルフテストの結果を見せます。いつ公開するかを決めるのはあなたです。</figcaption>
+</figure>
+
+<RouteGrid title="動かし方を選ぶ" lead="どれを選んでもエンジンは同じです。合うものを選んでください。">
+  <RouteCard href="https://app.agentogami.com" title="Agentogami Cloud" icon="cloud-download" tone="turquoise">
+    app.agentogami.comで提供されるホスト型のサービスです。インストールは要りません。
+  </RouteCard>
+  <RouteCard href="/ja/self-hosting/" title="Docker Composeでセルフホスト" icon="laptop">
+    Studio、Brain、PostgreSQLを自分のサーバーで動かします。本番の設定とチームのサインインも説明します。
+  </RouteCard>
+  <RouteCard href="/ja/self-hosting/#2-構築した1つのエージェントを単一コンテナのアプライアンスとしてまとめる" title="1つのエージェントを1つのコンテナに" icon="seti:docker">
+    構築して承認したエージェントを1つ、チャットページ、API、MCPエンドポイントとともにまとめます。
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="拡張する">
+  <RouteCard href="/ja/mcp-and-tools/" title="ツールとMCP" icon="puzzle">
+    承認付きのツールを書き、公開中のエージェントをClaude、Cursor、VS Codeにつなぎます。
+  </RouteCard>
+  <RouteCard href="/ja/providers/" title="モデルプロバイダー" icon="random">
+    Anthropic、OpenAI、OpenRouter、Gemini、ローカルモデルを、1つのゲートウェイで使えます。
+  </RouteCard>
+  <RouteCard href="/ja/adding-a-connection/" title="接続を追加する" icon="link">
+    小さなYAMLファイル1つで、Brainに新しい外部システムを教えます。
+  </RouteCard>
+  <RouteCard href="/ja/adding-a-skill/" title="スキルを追加する" icon="open-book" tone="lavender">
+    Agent Skills形式のテキストのフォルダーで、エージェントに仕事を教えます。
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="理解する">
+  <RouteCard href="/ja/how-an-agent-works/" title="エージェントの仕組み" icon="information">
+    会話の1ターンを順を追って説明します。モデルに見えるもの、待機中の実行、承認を扱います。
+  </RouteCard>
+  <RouteCard href="/ja/architecture/" title="アーキテクチャ" icon="setting">
+    カーネル、ゲートウェイ、ディスパッチと、設計を支えるルールです。
+  </RouteCard>
+  <RouteCard href="/reference-parameters/" title="リファレンスパラメーター" icon="list-format">
+    すべての既定値、上限、タイムアウトと、その値の根拠です。英語のページです。
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="コミュニティ" lead="目的ごとに場所を用意しています。">
+  <RouteCard href="https://github.com/agentogami/agentogami/discussions" title="GitHub Discussions" icon="comment-alt">
+    質問はQ&A、提案はIdeas、作ったものの紹介はShow and tellへどうぞ。
+  </RouteCard>
+  {/* owner: replace DISCORD_INVITE_URL, then remove these comment marks to show the card
+  <RouteCard href="DISCORD_INVITE_URL" title="Discord" icon="discord">
+    ほかの利用者やメンテナーと話せます。
+  </RouteCard>
+  */}
+  <RouteCard href="https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22" title="はじめてのコントリビュート向けのIssue" icon="star" tone="turquoise">
+    最初の一歩に向いた、説明の行き届いた小さなタスクです。
+  </RouteCard>
+  <RouteCard href="/contributing/" title="コントリビュートする" icon="code-branch">
+    クローンから最初のプルリクエストまで、5つのステップです。英語のページです。
+  </RouteCard>
+</RouteGrid>

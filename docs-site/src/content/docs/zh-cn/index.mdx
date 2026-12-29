@@ -1,0 +1,113 @@
+---
+title: "Agentogami 文档"
+description: "描述你的工作，Agentogami 为你的业务构建、测试并运行 AI 智能体。了解如何运行它、构建第一个智能体并投入使用。"
+template: splash
+tableOfContents: false
+editUrl: false
+hero:
+  title: "描述工作，得到一个能用的 AI 智能体。"
+  tagline: "名为 Brain 的 AI 会向你提问，构建智能体，测试它，并把它上线为聊天页面、网站组件、API 和 MCP 服务器。审批、支出上限和机密由引擎强制执行。"
+  actions:
+    - text: "快速开始"
+      link: /zh-cn/quickstart/
+      icon: right-arrow
+      variant: primary
+    - text: "试用 Agentogami Cloud"
+      link: https://app.agentogami.com
+      icon: external
+      variant: secondary
+    - text: GitHub
+      link: https://github.com/agentogami/agentogami
+      icon: github
+      variant: minimal
+translation:
+  source: "b8467fa5104b"
+  status: "draft, needs a native reader"
+---
+
+import { Image } from 'astro:assets';
+import RouteCard from '../../../components/RouteCard.astro';
+import RouteGrid from '../../../components/RouteGrid.astro';
+import TranslationNote from '../../../components/TranslationNote.astro';
+import designer from '../../../assets/synced/screenshots/studio-designer.png';
+
+<TranslationNote code="zh-cn" />
+
+<RouteGrid title="从这里开始" lead="从零到已上线的智能体，只需三步。">
+  <RouteCard href="/zh-cn/quickstart/" title="1. 运行" icon="laptop">
+    用 Docker Compose 在你的机器上启动 Studio 和 Brain，然后添加一个模型密钥。
+  </RouteCard>
+  <RouteCard href="/zh-cn/first-agent/" title="2. 构建你的第一个智能体" icon="pencil" tone="lavender">
+    在 Studio 中向 Brain 描述工作。更喜欢写代码？也可以在命令行中用五步构建。
+  </RouteCard>
+  <RouteCard href="/zh-cn/use-your-agent/" title="3. 使用你的智能体" icon="comment" tone="turquoise">
+    分享聊天页面，把组件加到你的网站，或通过 API、MCP 调用它。
+  </RouteCard>
+</RouteGrid>
+
+<figure class="home-shot not-content">
+  <Image
+    src={designer}
+    widths={[720, 1080, 1440]}
+    sizes="(min-width: 72rem) 68rem, 100vw"
+    alt="Studio：Brain 为一家花店构建了帮助智能体，17 道测试题通过了 16 道，已准备好上线"
+    loading="eager"
+  />
+  <figcaption>Studio 中的 Brain。你用日常语言描述工作，<span class="brain">Brain</span> 会提问、构建智能体并展示自测结果。何时上线由你决定。</figcaption>
+</figure>
+
+<RouteGrid title="选择运行方式" lead="每种方式都使用同一个引擎，选择适合你的即可。">
+  <RouteCard href="https://app.agentogami.com" title="Agentogami Cloud" icon="cloud-download" tone="turquoise">
+    托管服务，地址为 app.agentogami.com，无需安装。
+  </RouteCard>
+  <RouteCard href="/zh-cn/self-hosting/" title="用 Docker Compose 自托管" icon="laptop">
+    在你的服务器上运行 Studio、Brain 和 PostgreSQL，包含生产环境设置和团队登录。
+  </RouteCard>
+  <RouteCard href="/zh-cn/self-hosting/#2-把已构建的智能体打包为单容器-appliance" title="一个智能体，一个容器" icon="seti:docker">
+    把一个已构建并获批准的智能体，连同它的聊天页面、API 和 MCP 端点一起打包。
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="扩展">
+  <RouteCard href="/zh-cn/mcp-and-tools/" title="工具与 MCP" icon="puzzle">
+    编写带审批的受控工具，并把已上线的智能体连接到 Claude、Cursor 或 VS Code。
+  </RouteCard>
+  <RouteCard href="/zh-cn/providers/" title="模型提供方" icon="random">
+    通过同一个网关使用 Anthropic、OpenAI、OpenRouter、Gemini 和本地模型。
+  </RouteCard>
+  <RouteCard href="/zh-cn/adding-a-connection/" title="添加连接" icon="link">
+    用一个小的 YAML 文件，向 Brain 介绍一个新的外部系统。
+  </RouteCard>
+  <RouteCard href="/zh-cn/adding-a-skill/" title="添加技能" icon="open-book" tone="lavender">
+    用一个 Agent Skills 格式的文本文件夹，教智能体完成一项工作。
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="深入理解">
+  <RouteCard href="/zh-cn/how-an-agent-works/" title="智能体如何工作" icon="information">
+    逐步讲解一轮对话：模型看到什么、等待中的运行以及审批。
+  </RouteCard>
+  <RouteCard href="/zh-cn/architecture/" title="架构" icon="setting">
+    内核、网关、调度，以及支撑整个设计的规则。
+  </RouteCard>
+  <RouteCard href="/reference-parameters/" title="参考参数" icon="list-format">
+    所有默认值、上限和超时，以及每个值的来源。英文页面。
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="社区" lead="每种需求都有对应的地方。">
+  <RouteCard href="https://github.com/agentogami/agentogami/discussions" title="GitHub Discussions" icon="comment-alt">
+    在 Q&A 中提问，在 Ideas 中提建议，在 Show and tell 中分享你构建的成果。
+  </RouteCard>
+  {/* owner: replace DISCORD_INVITE_URL, then remove these comment marks to show the card
+  <RouteCard href="DISCORD_INVITE_URL" title="Discord" icon="discord">
+    与其他构建者和维护者交流。
+  </RouteCard>
+  */}
+  <RouteCard href="https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22" title="适合新手的 issue" icon="star" tone="turquoise">
+    说明清楚的小任务，适合开始参与贡献。
+  </RouteCard>
+  <RouteCard href="/contributing/" title="参与贡献" icon="code-branch">
+    从克隆仓库到第一个 pull request，共五步。英文页面。
+  </RouteCard>
+</RouteGrid>
