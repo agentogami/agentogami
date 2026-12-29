@@ -17,7 +17,7 @@ import { StartersForm } from './StartersForm';
 import { UploadsForm } from './UploadsForm';
 import { PublicLinkSwitch, TeamChatAccess } from './LiveAccess';
 import { LiveReason } from './LiveReason';
-import { ReplacedDocuments } from './ReplacedDocuments';
+import { ReplacedDocuments, replacedLine } from './ReplacedDocuments';
 import { SwitchNote } from './SwitchNote';
 import { StopAgentButton } from './StopAgentButton';
 import { liveErrorLine } from './liveErrorLine';
@@ -272,7 +272,7 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
           {answering && !(advanced && (view.identity_secret_file || view.staff_token_file)) && <p className="live-advanced-note">{t('live.advancedNote')}</p>}
           {!cardShows && !live && view.status === 'not_live' && <p>{build.number !== null ? t('agent.where.chatNotVersion', { n: num(build.number) }) : t('agent.where.chatNot')}</p>}
           {!cardShows && !live && view.status === 'not_live' && <p><Link to={`/workspaces/${encodeURIComponent(workspaceId)}/agent/design`}>{t('agent.where.review')}</Link></p>}
-          {((view.can_start && !cardShows) || stoppedForFile) && <ReplacedDocuments view={view} />}
+          {((view.can_start && !cardShows) || stoppedForFile || offersRefresh) && <ReplacedDocuments view={view} />}
           <div className="spec-review-actions">
             {stoppedForFile && <Button variant="primary" disabled={busy !== ''} onClick={() => void act('start', () => startAgain(workspaceId, view))}>{t('live.start')}</Button>}
             {!cardShows && view.can_stop && <StopAgentButton disabled={busy !== ''} onStop={() => act('stop', () => stopLive(workspaceId))} />}
@@ -314,7 +314,7 @@ export function LivePanel({ workspaceId, onAsk, part }: { workspaceId: string; o
     </div>
     {live && advanced && <p className="live-session-note">{before}{header}{after}</p>}
     {error && <p role="alert" dir="auto" className="bidi-auto">{host.phrase(error)}</p>}
-    <ConfirmDialog open={askRefresh} title={t('live.refresh.title')} description={`${t('live.refresh.body')}${reading ? ` ${t('live.refresh.reading')}` : ''}`} confirmLabel={t('live.refresh.confirm')}
+    <ConfirmDialog open={askRefresh} title={t('live.refresh.title')} description={[replacedLine(view, t), t('live.refresh.body'), reading ? t('live.refresh.reading') : ''].filter(Boolean).join(' ')} confirmLabel={t('live.refresh.confirm')}
       onClose={() => setAskRefresh(false)} onConfirm={refreshKnowledge} />
   </section>;
 }

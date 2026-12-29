@@ -745,6 +745,26 @@ for (const language of ['en', 'fa'] as const) {
   });
 }
 
+for (const language of ['en', 'fa'] as const) {
+  test(`Refresh knowledge names the new file on its card and in the question it asks (${language})`, async ({ page }, info) => {
+    const fa = language === 'fa';
+    const line = fa ? 'دستیار از همین راه‌اندازی از آن استفاده می‌کند.' : 'The agent uses it from this start on.';
+    const server = await host(page, live({ ...FRESH, changed_documents: NEW_FILE }));
+    await page.goto(`/e2e/designer-cards.html?card=live${fa ? '&lang=fa' : ''}`);
+    const chat = page.getByRole('article').first();     // the Chat page card, which has the Refresh button
+    await expect(chat.locator('[data-documents="new"]')).toContainText('Prices.pdf');
+    await expect(chat.locator('[data-documents="new"]')).toContainText(line);
+    await chat.getByRole('button', { name: fa ? 'تازه‌سازی دانش' : 'Refresh knowledge', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Prices.pdf');
+    await expect(dialog).toContainText(line);
+    await page.screenshot({ path: info.outputPath(`refresh-new-file-${language}.png`), fullPage: true });
+    await dialog.getByRole('button', { name: fa ? 'همین حالا تازه‌سازی شود' : 'Refresh now' }).click();
+    await expect.poll(() => server.posts.length).toBe(1);
+    expect(server.posts[0].body.refresh).toBe(true);
+  });
+}
+
 test('nothing is said and nothing is sent about documents when none has a new file', async ({ page }) => {
   const server = await host(page, live({ status: 'stopped', can_stop: false, can_start: true, changed_documents: [] }));
   await page.goto('/e2e/designer-cards.html?card=live');
