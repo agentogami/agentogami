@@ -5,7 +5,7 @@ interface Props {
   lead?: string;
 }
 const { title, lead } = Astro.props;
-const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const id = title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 ---
 
 <section class="route-group not-content">

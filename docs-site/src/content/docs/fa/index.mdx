@@ -1,0 +1,113 @@
+---
+title: "مستندات Agentogami"
+description: "کار را شرح بدهید. Agentogami دستیار هوش مصنوعی کسب‌وکارتان را می‌سازد، می‌آزماید و اجرا می‌کند. یاد بگیرید چطور آن را اجرا کنید، نخستین دستیارتان را بسازید و از آن استفاده کنید."
+template: splash
+tableOfContents: false
+editUrl: false
+hero:
+  title: "کار را شرح بدهید و یک دستیار هوش مصنوعی آمادهٔ کار بگیرید."
+  tagline: "یک هوش مصنوعی به نام مغز از شما می‌پرسد، دستیار را می‌سازد، می‌آزماید و آن را به‌صورت صفحهٔ گفتگو، ابزارک وب‌سایت، API و سرور MCP فعال می‌کند. تأییدها، سقف هزینه و رازها را موتور اجرا می‌کند."
+  actions:
+    - text: "شروع سریع"
+      link: /fa/quickstart/
+      icon: left-arrow
+      variant: primary
+    - text: "Agentogami Cloud را امتحان کنید"
+      link: https://app.agentogami.com
+      icon: external
+      variant: secondary
+    - text: GitHub
+      link: https://github.com/agentogami/agentogami
+      icon: github
+      variant: minimal
+translation:
+  source: "b8467fa5104b"
+  status: "draft, needs a native reader"
+---
+
+import { Image } from 'astro:assets';
+import RouteCard from '../../../components/RouteCard.astro';
+import RouteGrid from '../../../components/RouteGrid.astro';
+import TranslationNote from '../../../components/TranslationNote.astro';
+import designer from '../../../assets/synced/screenshots/studio-designer.png';
+
+<TranslationNote code="fa" />
+
+<RouteGrid title="از اینجا شروع کنید" lead="سه گام از هیچ تا یک دستیار فعال.">
+  <RouteCard href="/fa/quickstart/" title="۱. اجرایش کنید" icon="laptop">
+    با Docker Compose، Studio و مغز را روی رایانهٔ خودتان راه بیندازید و یک کلید مدل اضافه کنید.
+  </RouteCard>
+  <RouteCard href="/fa/first-agent/" title="۲. نخستین دستیارتان را بسازید" icon="pencil" tone="lavender">
+    در Studio کار را برای مغز شرح بدهید. کد را ترجیح می‌دهید؟ در پنج گام از خط فرمان بسازید.
+  </RouteCard>
+  <RouteCard href="/fa/use-your-agent/" title="۳. از دستیارتان استفاده کنید" icon="comment" tone="turquoise">
+    صفحهٔ گفتگو را به اشتراک بگذارید، ابزارک را به وب‌سایتتان اضافه کنید، یا از راه API یا MCP صدایش بزنید.
+  </RouteCard>
+</RouteGrid>
+
+<figure class="home-shot not-content">
+  <Image
+    src={designer}
+    widths={[720, 1080, 1440]}
+    sizes="(min-width: 72rem) 68rem, 100vw"
+    alt="Studio: مغز دستیار پشتیبانی یک گل‌فروشی را ساخته است، ۱۶ پرسش از ۱۷ پرسش آزمایشی را درست پاسخ داده و دستیار آمادهٔ فعال شدن است"
+    loading="eager"
+  />
+  <figcaption>مغز در Studio. شما کار را با زبان ساده شرح می‌دهید؛ <span class="brain">مغز</span> می‌پرسد، دستیار را می‌سازد و نتیجهٔ خودآزمایی را نشان می‌دهد. شما تصمیم می‌گیرید کی فعال شود.</figcaption>
+</figure>
+
+<RouteGrid title="شیوهٔ اجرا را انتخاب کنید" lead="موتور در همهٔ حالت‌ها یکی است. آن را که به کارتان می‌آید انتخاب کنید.">
+  <RouteCard href="https://app.agentogami.com" title="Agentogami Cloud" icon="cloud-download" tone="turquoise">
+    سرویس میزبانی‌شده در app.agentogami.com. چیزی برای نصب نیست.
+  </RouteCard>
+  <RouteCard href="/fa/self-hosting/" title="میزبانی روی سرور خودتان با Docker Compose" icon="laptop">
+    Studio، مغز و PostgreSQL روی سرور خودتان، همراه با تنظیم‌های محیط تولید و ورود تیمی.
+  </RouteCard>
+  <RouteCard href="/fa/self-hosting/#۲-بستهبندی-یک-دستیار-ساختهشده-بهعنوان-دستگاه-تککانتینری" title="یک دستیار در یک کانتینر" icon="seti:docker">
+    یک دستیار ساخته‌شده و تأییدشده را با صفحهٔ گفتگو، API و نقطهٔ دسترسی MCP آن بسته‌بندی کنید.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="گسترش آن">
+  <RouteCard href="/fa/mcp-and-tools/" title="ابزارها و MCP" icon="puzzle">
+    ابزاری بنویسید که با تأیید شما کار کند، و یک دستیار فعال را به Claude، Cursor یا VS Code وصل کنید.
+  </RouteCard>
+  <RouteCard href="/fa/providers/" title="ارائه‌دهندگان مدل" icon="random">
+    Anthropic، OpenAI، OpenRouter، Gemini و مدل‌های محلی از راه یک درگاه.
+  </RouteCard>
+  <RouteCard href="/fa/adding-a-connection/" title="افزودن یک اتصال" icon="link">
+    با یک فایل کوچک YAML یک سامانهٔ بیرونی تازه را به مغز یاد بدهید.
+  </RouteCard>
+  <RouteCard href="/fa/adding-a-skill/" title="افزودن یک مهارت" icon="open-book" tone="lavender">
+    با یک پوشهٔ متن در قالب Agent Skills کاری را به دستیار یاد بدهید.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="فهمیدن آن">
+  <RouteCard href="/fa/how-an-agent-works/" title="دستیار چگونه کار می‌کند" icon="information">
+    یک نوبت گفتگو، گام به گام: آنچه مدل می‌بیند، اجراهای در انتظار و تأییدها.
+  </RouteCard>
+  <RouteCard href="/fa/architecture/" title="معماری" icon="setting">
+    هسته، درگاه، توزیع‌کننده و قاعده‌هایی که طراحی را نگه می‌دارند.
+  </RouteCard>
+  <RouteCard href="/reference-parameters/" title="پارامترهای مرجع" icon="list-format">
+    هر مقدار پیش‌فرض، سقف و مهلت زمانی، همراه با منشأ مقدارش. این صفحه به انگلیسی است.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="جامعه" lead="برای هر نیاز یک جا.">
+  <RouteCard href="https://github.com/agentogami/agentogami/discussions" title="GitHub Discussions" icon="comment-alt">
+    پرسش‌ها در Q&A، پیشنهادها در Ideas، و آنچه ساخته‌اید در Show and tell.
+  </RouteCard>
+  {/* owner: replace DISCORD_INVITE_URL, then remove these comment marks to show the card
+  <RouteCard href="DISCORD_INVITE_URL" title="Discord" icon="discord">
+    با سازندگان دیگر و نگه‌دارندگان پروژه گفتگو کنید.
+  </RouteCard>
+  */}
+  <RouteCard href="https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22" title="کارهای مناسب برای شروع" icon="star" tone="turquoise">
+    کارهای کوچک با شرح روشن، برای آغاز مشارکت.
+  </RouteCard>
+  <RouteCard href="/contributing/" title="مشارکت" icon="code-branch">
+    از کلون تا نخستین pull request در پنج گام. این صفحه به انگلیسی است.
+  </RouteCard>
+</RouteGrid>

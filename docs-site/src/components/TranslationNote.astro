@@ -1,0 +1,19 @@
+---
+// The line on a translated home page: what the page is, and that no native speaker has read it yet. The sentence is the
+// one every translated page shows (locales.mjs). When a native reader has checked the home page, pass their name.
+import { LOCALES } from '../../locales.mjs';
+
+interface Props {
+  code: keyof typeof LOCALES;
+  checkedBy?: string;
+}
+const { code, checkedBy } = Astro.props;
+const { notice } = LOCALES[code];
+const english = `<a href="${import.meta.env.BASE_URL.replace(/\/?$/, '/')}">${notice.english}</a>`;
+---
+
+<p class="translation-note not-content" set:html={checkedBy ? notice.checked(english, checkedBy) : notice.draft(english)} />
+
+<style>
+  .translation-note { margin: 0; text-align: center; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+</style>

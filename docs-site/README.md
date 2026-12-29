@@ -37,9 +37,9 @@ The site is served in English (the root, with no prefix in its addresses) and in
 
 Translations are Markdown files in `docs/i18n/<code>/<SAME-FILE-NAME>.md`; the sync script copies them into `src/content/docs/<code>/`, rewrites their links the same way, and adds a notice that the page is a translation and whether a native speaker has checked it. A page without a translation is shown in English with Starlight's "not translated yet" notice. `scripts/check-translations.mjs` runs at the end of `npm run build` and lists the pages that are not translated and the translations that are older than their English page. It only warns. How to translate a page is in [CONTRIBUTING.md](../CONTRIBUTING.md#translating-the-docs).
 
-A language's own home page is optional: a hand-written `src/content/docs/<code>/index.mdx` is kept by the sync script, and without it the English home is shown.
+Each language has its own home page, `src/content/docs/<code>/index.mdx`, written by hand. `check-translations.mjs` warns when the English home has changed since; without the file, the English home is shown.
 
-The home page, `src/content/docs/index.mdx`, is the one page written here. Its hero picture (paper cranes rising from an open book, played once when the page opens) is built by `src/cranes.ts`, added to the page in `src/routeData.ts` and styled in `src/styles/custom.css`.
+The home page, `src/content/docs/index.mdx`, is written here, with its translations. Its hero picture (paper cranes rising from an open book, played once when the page opens) is built by `src/cranes.ts`, added to the page in `src/routeData.ts` and styled in `src/styles/custom.css`.
 
 ## Publishing
 

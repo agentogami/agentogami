@@ -1,0 +1,113 @@
+---
+title: "توثيق Agentogami"
+description: "صِف المهمة. تبني Agentogami وكيل الذكاء الاصطناعي لعملك وتختبره وتشغّله. تعلّم كيف تشغّلها وتبني وكيلك الأول وتستخدمه."
+template: splash
+tableOfContents: false
+editUrl: false
+hero:
+  title: "صِف المهمة، واحصل على وكيل ذكاء اصطناعي يعمل."
+  tagline: "يحاورك ذكاء اصطناعي اسمه Brain، ثم يبني الوكيل ويختبره ويطلقه على شكل صفحة محادثة وودجت لموقعك وواجهة API وخادم MCP. الموافقات وحدود الإنفاق والأسرار يفرضها المحرّك."
+  actions:
+    - text: "البدء السريع"
+      link: /ar/quickstart/
+      icon: left-arrow
+      variant: primary
+    - text: "جرّب Agentogami Cloud"
+      link: https://app.agentogami.com
+      icon: external
+      variant: secondary
+    - text: GitHub
+      link: https://github.com/agentogami/agentogami
+      icon: github
+      variant: minimal
+translation:
+  source: "b8467fa5104b"
+  status: "draft, needs a native reader"
+---
+
+import { Image } from 'astro:assets';
+import RouteCard from '../../../components/RouteCard.astro';
+import RouteGrid from '../../../components/RouteGrid.astro';
+import TranslationNote from '../../../components/TranslationNote.astro';
+import designer from '../../../assets/synced/screenshots/studio-designer.png';
+
+<TranslationNote code="ar" />
+
+<RouteGrid title="ابدأ من هنا" lead="ثلاث خطوات من الصفر إلى وكيل يعمل.">
+  <RouteCard href="/ar/quickstart/" title="1. شغّله" icon="laptop">
+    شغّل Studio وBrain على جهازك باستخدام Docker Compose، ثم أضف مفتاح نموذج واحدًا.
+  </RouteCard>
+  <RouteCard href="/ar/first-agent/" title="2. ابنِ وكيلك الأول" icon="pencil" tone="lavender">
+    في Studio، صِف المهمة لـ Brain. تفضّل الشيفرة؟ ابنِ وكيلًا من سطر الأوامر في خمس خطوات.
+  </RouteCard>
+  <RouteCard href="/ar/use-your-agent/" title="3. استخدم وكيلك" icon="comment" tone="turquoise">
+    شارك صفحة المحادثة، أو أضف الودجت إلى موقعك، أو استدعِ الوكيل عبر واجهة API أو MCP.
+  </RouteCard>
+</RouteGrid>
+
+<figure class="home-shot not-content">
+  <Image
+    src={designer}
+    widths={[720, 1080, 1440]}
+    sizes="(min-width: 72rem) 68rem, 100vw"
+    alt="Studio: بنى Brain وكيل مساعدة لمتجر زهور، واجتاز 16 من 17 سؤال اختبار، وهو جاهز للإطلاق"
+    loading="eager"
+  />
+  <figcaption>هذا Brain في Studio. تصف المهمة بكلمات بسيطة، فيطرح <span class="brain">Brain</span> الأسئلة ويبني الوكيل ويعرض نتيجة اختباره الذاتي. وأنت من يقرر متى يُطلَق.</figcaption>
+</figure>
+
+<RouteGrid title="اختر طريقة التشغيل" lead="المحرّك نفسه في كل الحالات. اختر ما يناسبك.">
+  <RouteCard href="https://app.agentogami.com" title="Agentogami Cloud" icon="cloud-download" tone="turquoise">
+    الخدمة المستضافة على app.agentogami.com. لا شيء لتثبّته.
+  </RouteCard>
+  <RouteCard href="/ar/self-hosting/" title="الاستضافة الذاتية بـ Docker Compose" icon="laptop">
+    Studio وBrain وPostgreSQL على خادمك، مع إعدادات الإنتاج وتسجيل دخول الفريق.
+  </RouteCard>
+  <RouteCard href="/ar/self-hosting/#2-تعبئة-وكيل-مبني-في-جهاز-بحاوية-واحدة" title="وكيل واحد في حاوية واحدة" icon="seti:docker">
+    احزم وكيلًا مبنيًا ومعتمدًا مع صفحة محادثته وواجهة API ونقطة وصول MCP.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="وسّعه">
+  <RouteCard href="/ar/mcp-and-tools/" title="الأدوات وMCP" icon="puzzle">
+    اكتب أداة محكومة بالموافقات، وصِل وكيلًا قيد التشغيل بـ Claude أو Cursor أو VS Code.
+  </RouteCard>
+  <RouteCard href="/ar/providers/" title="مزوّدو النماذج" icon="random">
+    Anthropic وOpenAI وOpenRouter وGemini والنماذج المحلية عبر بوابة واحدة.
+  </RouteCard>
+  <RouteCard href="/ar/adding-a-connection/" title="إضافة اتصال" icon="link">
+    علّم Brain نظامًا خارجيًا جديدًا بملف YAML صغير واحد.
+  </RouteCard>
+  <RouteCard href="/ar/adding-a-skill/" title="إضافة مهارة" icon="open-book" tone="lavender">
+    علّم وكيلًا مهمةً بمجلد نصوص بصيغة Agent Skills.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="افهمه">
+  <RouteCard href="/ar/how-an-agent-works/" title="كيف يعمل الوكيل" icon="information">
+    دور واحد من المحادثة خطوة بخطوة: ما يراه النموذج، والتشغيلات المنتظرة، والموافقات.
+  </RouteCard>
+  <RouteCard href="/ar/architecture/" title="البنية المعمارية" icon="setting">
+    النواة والبوابة والإرسال، والقواعد التي يقوم عليها التصميم.
+  </RouteCard>
+  <RouteCard href="/reference-parameters/" title="المعاملات المرجعية" icon="list-format">
+    كل قيمة افتراضية وحدّ ومهلة، مع مصدر قيمتها. الصفحة بالإنجليزية.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="المجتمع" lead="مكان واحد لكل حاجة.">
+  <RouteCard href="https://github.com/agentogami/agentogami/discussions" title="GitHub Discussions" icon="comment-alt">
+    الأسئلة في Q&A، والاقتراحات في Ideas، وما بنيته في Show and tell.
+  </RouteCard>
+  {/* owner: replace DISCORD_INVITE_URL, then remove these comment marks to show the card
+  <RouteCard href="DISCORD_INVITE_URL" title="Discord" icon="discord">
+    تحدّث مع المستخدمين الآخرين والمشرفين.
+  </RouteCard>
+  */}
+  <RouteCard href="https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22" title="مهام مناسبة للبداية" icon="star" tone="turquoise">
+    مهام صغيرة موصوفة جيدًا لتبدأ المساهمة.
+  </RouteCard>
+  <RouteCard href="/contributing/" title="المساهمة" icon="code-branch">
+    من نسخ المستودع إلى أول طلب سحب في خمس خطوات. الصفحة بالإنجليزية.
+  </RouteCard>
+</RouteGrid>

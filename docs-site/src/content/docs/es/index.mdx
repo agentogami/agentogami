@@ -1,0 +1,113 @@
+---
+title: "Documentación de Agentogami"
+description: "Describe el trabajo. Agentogami construye, prueba y ejecuta el agente de IA para tu negocio. Aprende a ponerlo en marcha, crear tu primer agente y usarlo."
+template: splash
+tableOfContents: false
+editUrl: false
+hero:
+  title: "Describe el trabajo. Obtén un agente de IA que funciona."
+  tagline: "Una IA llamada Brain te entrevista, crea el agente, lo prueba y lo publica como una página de chat, un widget para tu sitio web, una API y un servidor MCP. Las aprobaciones, los límites de gasto y los secretos los hace cumplir el motor."
+  actions:
+    - text: "Inicio rápido"
+      link: /es/quickstart/
+      icon: right-arrow
+      variant: primary
+    - text: "Prueba Agentogami Cloud"
+      link: https://app.agentogami.com
+      icon: external
+      variant: secondary
+    - text: GitHub
+      link: https://github.com/agentogami/agentogami
+      icon: github
+      variant: minimal
+translation:
+  source: "b8467fa5104b"
+  status: "draft, needs a native reader"
+---
+
+import { Image } from 'astro:assets';
+import RouteCard from '../../../components/RouteCard.astro';
+import RouteGrid from '../../../components/RouteGrid.astro';
+import TranslationNote from '../../../components/TranslationNote.astro';
+import designer from '../../../assets/synced/screenshots/studio-designer.png';
+
+<TranslationNote code="es" />
+
+<RouteGrid title="Empieza aquí" lead="Tres pasos para pasar de cero a un agente activo.">
+  <RouteCard href="/es/quickstart/" title="1. Ponlo en marcha" icon="laptop">
+    Arranca Studio y Brain en tu equipo con Docker Compose y añade una clave de modelo.
+  </RouteCard>
+  <RouteCard href="/es/first-agent/" title="2. Crea tu primer agente" icon="pencil" tone="lavender">
+    En Studio, describe el trabajo a Brain. ¿Prefieres el código? Crea uno desde la línea de comandos en cinco pasos.
+  </RouteCard>
+  <RouteCard href="/es/use-your-agent/" title="3. Usa tu agente" icon="comment" tone="turquoise">
+    Comparte la página de chat, añade el widget a tu sitio web o llámalo mediante la API o MCP.
+  </RouteCard>
+</RouteGrid>
+
+<figure class="home-shot not-content">
+  <Image
+    src={designer}
+    widths={[720, 1080, 1440]}
+    sizes="(min-width: 72rem) 68rem, 100vw"
+    alt="Studio: Brain ha creado un agente de ayuda para una floristería, 16 de 17 preguntas de prueba superadas, y está listo para publicarse"
+    loading="eager"
+  />
+  <figcaption>Brain en Studio. Describes el trabajo con tus palabras; <span class="brain">Brain</span> hace preguntas, crea el agente y muestra su autoprueba. Tú decides cuándo se publica.</figcaption>
+</figure>
+
+<RouteGrid title="Elige cómo ejecutarlo" lead="El motor es el mismo en todos los casos. Elige el que te convenga.">
+  <RouteCard href="https://app.agentogami.com" title="Agentogami Cloud" icon="cloud-download" tone="turquoise">
+    El servicio alojado en app.agentogami.com. No hay nada que instalar.
+  </RouteCard>
+  <RouteCard href="/es/self-hosting/" title="Autoalojamiento con Docker Compose" icon="laptop">
+    Studio, Brain y PostgreSQL en tu servidor, con ajustes de producción e inicio de sesión de equipo.
+  </RouteCard>
+  <RouteCard href="/es/self-hosting/#2-empaquetar-un-agente-creado-como-appliance-de-un-solo-contenedor" title="Un agente en un solo contenedor" icon="seti:docker">
+    Empaqueta un agente creado y aprobado con su página de chat, su API y su punto de acceso MCP.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="Amplíalo">
+  <RouteCard href="/es/mcp-and-tools/" title="Herramientas y MCP" icon="puzzle">
+    Escribe una herramienta controlada con aprobaciones y conecta un agente activo a Claude, Cursor o VS Code.
+  </RouteCard>
+  <RouteCard href="/es/providers/" title="Proveedores de modelos" icon="random">
+    Anthropic, OpenAI, OpenRouter, Gemini y modelos locales a través de una sola pasarela.
+  </RouteCard>
+  <RouteCard href="/es/adding-a-connection/" title="Añadir una conexión" icon="link">
+    Enseña a Brain un nuevo sistema externo con un pequeño archivo YAML.
+  </RouteCard>
+  <RouteCard href="/es/adding-a-skill/" title="Añadir una habilidad" icon="open-book" tone="lavender">
+    Enseña un trabajo a un agente con una carpeta de texto en el formato Agent Skills.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="Entiéndelo">
+  <RouteCard href="/es/how-an-agent-works/" title="Cómo funciona un agente" icon="information">
+    Un turno de conversación paso a paso: lo que ve el modelo, las ejecuciones en espera y las aprobaciones.
+  </RouteCard>
+  <RouteCard href="/es/architecture/" title="Arquitectura" icon="setting">
+    El núcleo, la pasarela, el dispatch y las reglas que sostienen el diseño.
+  </RouteCard>
+  <RouteCard href="/reference-parameters/" title="Parámetros de referencia" icon="list-format">
+    Cada valor predeterminado, límite y tiempo de espera, con el origen de su valor. Página en inglés.
+  </RouteCard>
+</RouteGrid>
+
+<RouteGrid title="Comunidad" lead="Un lugar para cada necesidad.">
+  <RouteCard href="https://github.com/agentogami/agentogami/discussions" title="GitHub Discussions" icon="comment-alt">
+    Preguntas en Q&A, sugerencias en Ideas y lo que has creado en Show and tell.
+  </RouteCard>
+  {/* owner: replace DISCORD_INVITE_URL, then remove these comment marks to show the card
+  <RouteCard href="DISCORD_INVITE_URL" title="Discord" icon="discord">
+    Habla con otros usuarios y con los mantenedores.
+  </RouteCard>
+  */}
+  <RouteCard href="https://github.com/agentogami/agentogami/issues?q=is%3Aopen+label%3A%22good+first+issue%22" title="Issues para empezar" icon="star" tone="turquoise">
+    Tareas pequeñas y bien descritas para empezar a contribuir.
+  </RouteCard>
+  <RouteCard href="/contributing/" title="Contribuir" icon="code-branch">
+    Del clon a tu primera pull request en cinco pasos. Página en inglés.
+  </RouteCard>
+</RouteGrid>
