@@ -9,7 +9,8 @@ runtime act on:
   runtime (02.33) ends the run `failed` with the class and the kind;
 - `Fatal(kind)`, kind `auth`, `billing`, `policy`, `not_found` or `bad_request`: never retried and never
   failed over (P8), except `billing`, which goes on to the next model of the chain on another provider account (
-  `retry.other_account`); runtime ends the run `failed`. One `bad_request` is marked: a provider that rejected a
+  `retry.other_account`), and a `bad_request` on a fallback model, which goes on to the next model of the chain
+  (`model.py`, step 6); runtime ends the run `failed`. One `bad_request` is marked: a provider that rejected a
   replayed thinking block's signature (`Fatal.thinking_signature`, 02.57), which the gateway sends once
   more without the signed thinking, a new attempt on the same model (`model.py`). An `auth` one names the reason
   `provider_auth` (`run_failure_reason`), which the run's `run.failed` event carries for Studio's words;
@@ -133,7 +134,8 @@ class Transient(GatewayError):
 
 class Fatal(GatewayError):
     """A provider error the same request cannot get past: never retried, never failed over (P8), except `billing`, which moves
-    to the next model of the chain on another provider account (`retry.other_account`).
+    to the next model of the chain on another provider account (`retry.other_account`), and a `bad_request` on a fallback
+    model, which moves to the next model of the chain (`model.py`, step 6).
 
     `thinking_signature` is True on a `bad_request` that rejected a replayed thinking block's signature
     (Hermes `FailoverReason.thinking_signature`): the gateway sends the request once more, a new attempt on
