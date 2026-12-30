@@ -2183,6 +2183,148 @@ def test_a_later_request_of_a_run_already_on_its_fallback_that_is_refused_there_
     assert _refused_after_switch(caplog) == []
 
 
+# --------------------------------------------------------------------------------------------
+# A fallback model that rejects the request itself (HTTP 400, `Fatal(bad_request)`), or that its provider does not have (404,
+# `Fatal(not_found)`), does not end a request that a later model of the chain can answer: the request goes on to the next model.
+# The same answer on the model the chain starts on, and a bad key or a policy refusal anywhere, end the request as before (P8).
+# --------------------------------------------------------------------------------------------
+
+REJECTED = Error(400, "The model rejected the request.", code="INVALID_REQUEST")
+"""A provider that answers HTTP 400 to every request for one of its models, a well-formed one included: `Fatal(bad_request)`."""
+GONE = Error(404, "The model does not exist or you do not have access to it.", code="model_not_found")
+"""A provider that no longer has one of its models: `Fatal(not_found)`."""
+ONE_ACCOUNT_EACH = _accounts(**{MAIN: "account_a", FALLBACK: "account_b", THIRD: "account_a"})
+"""The chain [first choice, the same model family at a second provider, another model at the first provider]."""
+
+
+def test_a_provider_that_rejects_the_request_is_a_bad_request() -> None:
+    """The unit: the rejection is typed `Fatal(bad_request)` with its status, from the status and the body's code alone."""
+    typed = classify(ModelHTTPError(400, FALLBACK, body={"message": REJECTED.message, "type": "invalid_request_error",
+                                                         "code": REJECTED.code}), FALLBACK)
+    assert (type(typed), typed.kind, typed.status, typed.thinking_signature) == (Fatal, "bad_request", 400, False)
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize(("reply", "kind"), [pytest.param(REJECTED, "bad_request", id="rejected"),
+                                             pytest.param(GONE, "not_found", id="model-gone")])
+@pytest.mark.parametrize("stream", [False, True], ids=["request", "stream"])
+@pytest.mark.parametrize("wire", WIRES)
+def test_a_fallback_that_rejects_the_request_goes_on_to_the_next_model(
+    gateway_db: BudgetDb, wire: Wire, stream: bool, reply: Error, kind: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The regression: the first model is rate limited, the request switches to the second, and the second answers 400 to
+    it (or 404: it has no such model). The request goes on, at once, to the third model, which answers; before, it ended there
+    with `Fatal(bad_request)` or `Fatal(not_found)` and the third model was never asked. Each model has an attempt of its own on record (the rejected one too, admitted
+    `fallback`), nothing waits, and one WARNING names the rejecting model's place in the chain, never the provider's words."""
+    run = gateway_db.seed_run()
+    caplog.set_level("WARNING", logger="agentogami.kernel.gateway.model")
+
+    async def go(engine: AsyncEngine) -> Any:
+        gw = gateway(wire, [Error(429, "rate limit exceeded"), reply, Text(FOX)], SqlUnitOfWorkFactory(engine),
+                     fallbacks=[FALLBACK, THIRD], provider_changes=ONE_ACCOUNT_EACH)
+        if stream:
+            return gw, await _streamed(gw, run_deps(run))
+        return gw, (await gw.agent.run("hi", deps=run_deps(run))).output
+
+    gw, output = gateway_db.run(go)
+    assert output == FOX
+    assert _models(gw) == [MAIN, FALLBACK, THIRD]
+    attempts = _attempts(gateway_db, gw, run)
+    assert _seen(attempts) == [("main", MAIN), ("fallback", FALLBACK), ("fallback", THIRD)]
+    assert len({attempt["attempt_id"] for attempt in attempts}) == 3
+    assert gw.waits == []
+    rejected = [record.getMessage() for record in caplog.records
+                if record.name == "agentogami.kernel.gateway.model" and "rejected the request" in record.getMessage()]
+    assert rejected == [f"a fallback rejected the request: position=2 of 3 model={FALLBACK} error=Fatal({kind}) "
+                        f"status={reply.status}; the request goes on to position=3 model={THIRD}"]
+    assert not any(reply.message in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize("wire", WIRES)
+def test_a_run_already_on_a_fallback_that_rejects_a_later_request_goes_on_to_the_next_model(
+    gateway_db: BudgetDb, wire: Wire
+) -> None:
+    """A run switched to its fallback on a 429 and stays there; its next request (the SDK's re-ask) starts on the fallback,
+    which now answers 400. The request goes on to the third model, and the run stays there."""
+    run = gateway_db.seed_run()
+
+    async def go(engine: AsyncEngine) -> Any:
+        gw = gateway(wire, [Error(429, "rate limit exceeded"), Text("one"), REJECTED, Text("two")],
+                     SqlUnitOfWorkFactory(engine), fallbacks=[FALLBACK, THIRD], provider_changes=ONE_ACCOUNT_EACH)
+        asked: list[str] = []
+
+        @gw.agent.output_validator
+        def again(output: str) -> str:
+            asked.append(output)
+            if len(asked) == 1:
+                raise ModelRetry("say that again")
+            return output
+
+        return gw, (await gw.agent.run("hi", deps=run_deps(run))).output
+
+    gw, output = gateway_db.run(go)
+    assert output == "two"
+    assert _models(gw) == [MAIN, FALLBACK, FALLBACK, THIRD]
+    assert _seen(_attempts(gateway_db, gw, run)) == [("main", MAIN), ("fallback", FALLBACK), ("output_retry", FALLBACK),
+                                                     ("fallback", THIRD)]
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize("wire", WIRES)
+def test_the_last_model_of_the_chain_that_rejects_the_request_ends_it_with_the_rejection(
+    gateway_db: BudgetDb, wire: Wire
+) -> None:
+    """No model is left after the one that rejects: the request ends with `Fatal(bad_request)` as before, and nothing more
+    is sent. A chain is walked once, forward only."""
+    run = gateway_db.seed_run()
+
+    async def go(engine: AsyncEngine) -> Any:
+        gw = gateway(wire, [Error(429, "rate limit exceeded"), REJECTED, REJECTED, Text("never sent")],
+                     SqlUnitOfWorkFactory(engine), fallbacks=[FALLBACK, THIRD], provider_changes=ONE_ACCOUNT_EACH)
+        with pytest.raises(Fatal) as caught:
+            await gw.agent.run("hi", deps=run_deps(run))
+        return gw, caught.value
+
+    gw, error = gateway_db.run(go)
+    assert (error.kind, error.status, error.model_name) == ("bad_request", 400, THIRD)
+    assert _models(gw) == [MAIN, FALLBACK, THIRD]
+    assert _seen(_attempts(gateway_db, gw, run)) == [("main", MAIN), ("fallback", FALLBACK), ("fallback", THIRD)]
+    assert gw.waits == []
+
+
+STILL_THE_END = [
+    pytest.param([REJECTED], ("bad_request", 400, MAIN), [MAIN], id="the-first-model-rejects"),
+    pytest.param([GONE], ("not_found", 404, MAIN), [MAIN], id="the-first-model-is-gone"),
+    pytest.param([Error(429, "rate limit exceeded"), FLAGGED], ("policy", 400, FALLBACK), [MAIN, FALLBACK],
+                 id="a-fallback-refuses-by-policy"),
+]
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize(("replies", "raised", "models"), STILL_THE_END)
+@pytest.mark.parametrize("wire", WIRES)
+def test_attack_a_rejection_on_the_first_model_or_a_policy_refusal_on_a_fallback_never_reaches_the_next_model(
+    gateway_db: BudgetDb, wire: Wire, replies: list[Reply], raised: tuple[str, int, str], models: list[str]
+) -> None:
+    """The other side (P8): a 400 or a 404 on the model the chain starts on is the request's or the setup's own fault as far
+    as anyone can tell, so it is raised at once with two fallbacks left; and a provider's policy refusal on a fallback is never
+    sent on to the next model, so a refused prompt does not reach a second provider. Nothing is sent after any of them."""
+    run = gateway_db.seed_run()
+
+    async def go(engine: AsyncEngine) -> Any:
+        gw = gateway(wire, [*replies, Text("never sent")], SqlUnitOfWorkFactory(engine), fallbacks=[FALLBACK, THIRD],
+                     provider_changes=ONE_ACCOUNT_EACH)
+        with pytest.raises(Fatal) as caught:
+            await gw.agent.run("hi", deps=run_deps(run))
+        return gw, caught.value
+
+    gw, error = gateway_db.run(go)
+    assert (error.kind, error.status, error.model_name) == raised
+    assert _models(gw) == models
+    assert THIRD not in _models(gw)
+
+
 CONTEXT = [
     pytest.param(413, "request_too_large: request exceeds the maximum size", id="413"),
     pytest.param(400, "prompt is too long: 250000 tokens > 200000 maximum", id="400-context-length"),
