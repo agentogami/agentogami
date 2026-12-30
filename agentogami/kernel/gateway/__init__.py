@@ -12,7 +12,8 @@ section 4.3 L313, section 4.5 L351, section 7.2 L589-603, I2 L523).
   usage, even if the task is cancelled before its context ends); a cut, dropped, abandoned,
   cancelled-before-the-end or no-usage stream keeps its whole hold (02.51). A provider's error is typed
   (`classify`): `Fatal` and a context overflow (`LimitReached(CONTEXT)`) are raised at once, never retried
-  or failed over (P8); a `Transient` is retried, or the role's chain switches to its next model, each a
+  or failed over (P8; out of credit and a fallback's rejected request go on down the chain, `model.py`
+  step 6); a `Transient` is retried, or the role's chain switches to its next model, each a
   new attempt (`retry.py`); a response cut at its output limit inside a tool call is settled and
   dropped, and sent again on the same model with Hermes's boosted output limit, up to the model's
   `max_output` and the window's room, at most 4 times, each a new attempt admitted `retry`; then refused

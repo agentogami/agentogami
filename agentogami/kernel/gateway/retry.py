@@ -31,6 +31,9 @@ left it is retried as any server error. Every other kind keeps 's rule (an HTML 
 `Fatal` and a context overflow never reach here: they are raised at once (P8), with one exception (decided 2026-11-29;
 amends (2)): out of credit (`Fatal(billing)`) moves to the next model of the chain on another provider account
 (`other_account`), at once; a bad key, a policy refusal and the rest stay fatal, and so does billing with no other account left.
+A second exception: a fallback model that rejects the request itself (`Fatal(bad_request)`), or that its provider does not have
+(`Fatal(not_found)`), moves to the next model of the chain, at once; on the chain's first and last model it stays fatal, and a
+policy refusal stays fatal everywhere (`model.py`, step 6).
 A bad key on a model the request switched to after a `Transient` switches nowhere either, but the request then ends with that
 `Transient`, not with the refusal (`model.py`, step 6).
 
