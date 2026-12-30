@@ -95,9 +95,10 @@ follows the list):
    context overflow (`LimitReached(CONTEXT)`) is raised at once: never retried, never failed over (P8), except
    out of credit (`Fatal(billing)`), which goes on at once to the next model of the chain on another provider account
    (`retry.other_account`), admitted `fallback`, and is raised when no such model is left. A fallback that rejects the
-   request itself (`Fatal(bad_request)`, HTTP 400) goes on at once to the next model of the chain, admitted `fallback`, with
-   one WARNING: a provider can reject every request for one model while the next model answers. On the model the chain
-   starts on, and on its last model, a 400 is raised as before. A refused account
+   request itself (`Fatal(bad_request)`, HTTP 400), or that its provider does not have (`Fatal(not_found)`), goes on at once
+   to the next model of the chain, admitted `fallback`, with one WARNING: a provider can reject every request for one model
+   while the next model answers. On the model the chain starts on, and on its last model, it is raised as before; a policy
+   refusal is raised everywhere, so a refused prompt never reaches a second provider. A refused account
    (`Fatal(auth)`) on a model this request switched to after a `Transient` is not raised: the request ends with that
    `Transient` (`_Attempt.switched_after`), so a fallback that cannot be used does not make a passing failure look permanent;
    nothing more is sent, the refused attempt is recorded as any, and one WARNING names it. The workspace's own key refused
@@ -869,11 +870,12 @@ class GovernedModel(WrapperModel):
             if index is not None:
                 self._positions[deps] = index
                 return failed._replace(index=index, purpose=ReservationPurpose.FALLBACK, failed_here=0, max_tokens=None)
-        if isinstance(typed, Fatal) and typed.kind == "bad_request" and 0 < failed.index < len(self._chain) - 1:
-            # A fallback that rejects the request itself (HTTP 400) says nothing about the next model: a provider can reject
-            # every request for one model while another model, there or elsewhere, answers. The request goes on, at once, to the
-            # next model of the chain (a new attempt admitted `fallback`, as any switch). The model the chain starts on keeps P8:
-            # its 400 is raised. The last model's 400 is raised too. The operator sees the rejection here.
+        if isinstance(typed, Fatal) and typed.kind in ("bad_request", "not_found") and 0 < failed.index < len(self._chain) - 1:
+            # A fallback that rejects the request itself (HTTP 400), or that its provider no longer has (404), says nothing
+            # about the next model: a provider can reject every request for one model while another model, there or elsewhere,
+            # answers. The request goes on, at once, to the next model of the chain (a new attempt admitted `fallback`, as any
+            # switch). The model the chain starts on keeps P8: its 400 or 404 is raised. The last model's is raised too. A
+            # policy refusal is never one of these: a refused prompt is not sent to a second provider. The operator sees it here.
             index = failed.index + 1
             logger.warning(
                 "a fallback rejected the request: position=%d of %d model=%s error=Fatal(%s) status=%s; "
@@ -896,7 +898,7 @@ class GovernedModel(WrapperModel):
             )
             raise cause
         if not isinstance(typed, Transient):
-            raise typed  # `Fatal` and the context overflow: never retried, never failed over (P8; billing, a fallback's 400 and auth: above)
+            raise typed  # `Fatal` and the context overflow: never retried, never failed over (P8; billing, a fallback's 400 or 404 and auth: above)
         failed_here = failed.failed_here + 1
         wait = wait_before_retry(typed.retry_after, failed_here)
         long = wait > LONGEST_WAIT_S and await self._another_ready(failed.index)

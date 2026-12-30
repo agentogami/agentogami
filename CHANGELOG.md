@@ -6,11 +6,12 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
-- Fix: a fallback model that rejects the request itself (HTTP 400) no longer ends a request the next model of the chain can answer.
+- Fix: a fallback model that rejects the request itself (HTTP 400), or that its provider no longer has (404), no longer ends a request the next model of the chain can answer.
   A provider can reject every request for one of its models for a while, a well-formed one included. When that model was the second
   of a chain of three, a run that had left its first model stopped there and the third was never asked. The request now goes on to the
-  next model at once, each model with its own recorded attempt, and one warning names the rejecting model's place in the chain. A 400
-  on the model a chain starts on, a 400 on its last model, a refused key and a policy refusal end the request as before.
+  next model at once, each model with its own recorded attempt, and one warning names the rejecting model's place in the chain. The
+  same answer on the model a chain starts on or on its last model, a refused key and a policy refusal end the request as before; a
+  prompt a provider refused for its content is never sent on to another provider.
 - Fix: after you replace a document that is always in front of a live agent and press "Refresh now", the agent answers from the new file.
   Until now it had neither the old text nor the new one, and Studio said "Knowledge refreshed." An agent in that state is repaired by its
   next Refresh. Go live, Start again and the other buttons that start an agent name a document with a new file, and the same click puts it in

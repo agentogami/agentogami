@@ -2184,13 +2184,15 @@ def test_a_later_request_of_a_run_already_on_its_fallback_that_is_refused_there_
 
 
 # --------------------------------------------------------------------------------------------
-# A fallback model that rejects the request itself (HTTP 400, `Fatal(bad_request)`) does not end a request that a later model
-# of the chain can answer: the request goes on to the next model. A rejection on the model the chain starts on, and a bad key or
-# a policy refusal anywhere, end the request as before (P8).
+# A fallback model that rejects the request itself (HTTP 400, `Fatal(bad_request)`), or that its provider does not have (404,
+# `Fatal(not_found)`), does not end a request that a later model of the chain can answer: the request goes on to the next model.
+# The same answer on the model the chain starts on, and a bad key or a policy refusal anywhere, end the request as before (P8).
 # --------------------------------------------------------------------------------------------
 
 REJECTED = Error(400, "The model rejected the request.", code="INVALID_REQUEST")
 """A provider that answers HTTP 400 to every request for one of its models, a well-formed one included: `Fatal(bad_request)`."""
+GONE = Error(404, "The model does not exist or you do not have access to it.", code="model_not_found")
+"""A provider that no longer has one of its models: `Fatal(not_found)`."""
 ONE_ACCOUNT_EACH = _accounts(**{MAIN: "account_a", FALLBACK: "account_b", THIRD: "account_a"})
 """The chain [first choice, the same model family at a second provider, another model at the first provider]."""
 
@@ -2203,20 +2205,22 @@ def test_a_provider_that_rejects_the_request_is_a_bad_request() -> None:
 
 
 @pytest.mark.postgres
+@pytest.mark.parametrize(("reply", "kind"), [pytest.param(REJECTED, "bad_request", id="rejected"),
+                                             pytest.param(GONE, "not_found", id="model-gone")])
 @pytest.mark.parametrize("stream", [False, True], ids=["request", "stream"])
 @pytest.mark.parametrize("wire", WIRES)
 def test_a_fallback_that_rejects_the_request_goes_on_to_the_next_model(
-    gateway_db: BudgetDb, wire: Wire, stream: bool, caplog: pytest.LogCaptureFixture
+    gateway_db: BudgetDb, wire: Wire, stream: bool, reply: Error, kind: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     """The regression: the first model is rate limited, the request switches to the second, and the second answers 400 to
-    it. The request goes on, at once, to the third model, which answers; before, it ended there with `Fatal(bad_request)` and
-    the third model was never asked. Each model has an attempt of its own on record (the rejected one too, admitted
+    it (or 404: it has no such model). The request goes on, at once, to the third model, which answers; before, it ended there
+    with `Fatal(bad_request)` or `Fatal(not_found)` and the third model was never asked. Each model has an attempt of its own on record (the rejected one too, admitted
     `fallback`), nothing waits, and one WARNING names the rejecting model's place in the chain, never the provider's words."""
     run = gateway_db.seed_run()
     caplog.set_level("WARNING", logger="agentogami.kernel.gateway.model")
 
     async def go(engine: AsyncEngine) -> Any:
-        gw = gateway(wire, [Error(429, "rate limit exceeded"), REJECTED, Text(FOX)], SqlUnitOfWorkFactory(engine),
+        gw = gateway(wire, [Error(429, "rate limit exceeded"), reply, Text(FOX)], SqlUnitOfWorkFactory(engine),
                      fallbacks=[FALLBACK, THIRD], provider_changes=ONE_ACCOUNT_EACH)
         if stream:
             return gw, await _streamed(gw, run_deps(run))
@@ -2231,9 +2235,9 @@ def test_a_fallback_that_rejects_the_request_goes_on_to_the_next_model(
     assert gw.waits == []
     rejected = [record.getMessage() for record in caplog.records
                 if record.name == "agentogami.kernel.gateway.model" and "rejected the request" in record.getMessage()]
-    assert rejected == [f"a fallback rejected the request: position=2 of 3 model={FALLBACK} error=Fatal(bad_request) status=400; "
-                        f"the request goes on to position=3 model={THIRD}"]
-    assert not any(REJECTED.message in record.getMessage() for record in caplog.records)
+    assert rejected == [f"a fallback rejected the request: position=2 of 3 model={FALLBACK} error=Fatal({kind}) "
+                        f"status={reply.status}; the request goes on to position=3 model={THIRD}"]
+    assert not any(reply.message in record.getMessage() for record in caplog.records)
 
 
 @pytest.mark.postgres
@@ -2291,6 +2295,7 @@ def test_the_last_model_of_the_chain_that_rejects_the_request_ends_it_with_the_r
 
 STILL_THE_END = [
     pytest.param([REJECTED], ("bad_request", 400, MAIN), [MAIN], id="the-first-model-rejects"),
+    pytest.param([GONE], ("not_found", 404, MAIN), [MAIN], id="the-first-model-is-gone"),
     pytest.param([Error(429, "rate limit exceeded"), FLAGGED], ("policy", 400, FALLBACK), [MAIN, FALLBACK],
                  id="a-fallback-refuses-by-policy"),
 ]
@@ -2302,9 +2307,9 @@ STILL_THE_END = [
 def test_attack_a_rejection_on_the_first_model_or_a_policy_refusal_on_a_fallback_never_reaches_the_next_model(
     gateway_db: BudgetDb, wire: Wire, replies: list[Reply], raised: tuple[str, int, str], models: list[str]
 ) -> None:
-    """The other side (P8): a 400 on the model the chain starts on is our request's own fault as far as anyone can tell, so
-    it is raised at once with two fallbacks left; and a provider's policy refusal on a fallback is never shopped around to the
-    next model. Nothing is sent after either."""
+    """The other side (P8): a 400 or a 404 on the model the chain starts on is the request's or the setup's own fault as far
+    as anyone can tell, so it is raised at once with two fallbacks left; and a provider's policy refusal on a fallback is never
+    sent on to the next model, so a refused prompt does not reach a second provider. Nothing is sent after any of them."""
     run = gateway_db.seed_run()
 
     async def go(engine: AsyncEngine) -> Any:
