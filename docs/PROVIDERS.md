@@ -147,7 +147,7 @@ What was tried on one 24 GB card, with the server started outside Docker and con
 
 | Model | Server | Result |
 |---|---|---|
-| `RedHatAI/Qwen3.8-27B-INT4` (the default) | vLLM 0.36.0 | The Brain designed, built and tested a question-and-answer agent and put it live. 11 of 11 self-test questions passed. Adding a handbook on twelve products to that agent was slow: the turn stopped at the 15-minute limit, and after "Please go on" the second turn saved the change but was not finished at 16 minutes |
+| `RedHatAI/Qwen3.8-27B-INT4` (the default) | vLLM 0.36.0 | The Brain designed, built and tested a question-and-answer agent and put it live. 11 of 11 self-test questions passed. Adding a handbook on twelve products to that agent was slow: the turn stopped at the 15-minute limit, and after "Please go on" the second one saved the change and stopped there too, before the new version was built |
 | `RedHatAI/Qwen3.8-27B-INT4` | SGLang 1.0.1 | Agents answered visitors correctly. The Brain is slow with it: 25 tokens a second, one request at a time, and one of its two turns stopped at the 15-minute limit for a turn. For building agents take vLLM |
 | `openai/gpt-oss-20b` | vLLM 0.36.0 | Fast (169 tokens a second) and good for agents. As the Brain it wrote broken tool calls and did not finish an agent |
 
