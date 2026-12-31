@@ -43,7 +43,7 @@ dependencies = [
     # compose reads agent.yaml and deploy/<env>.yaml (02.90).
     "pyyaml==6.0.3",
     # 04.39: pinned PDF reader dependency.
-    "pypdf==6.21.4",
+    "pypdf==7.2.0",
     "h11==0.16.0",
     # 04.48 gitignore matching; hermes-agent@0a374d167 pyproject.toml:136.
     "pathspec==1.1.1",

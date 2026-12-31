@@ -41,7 +41,7 @@ def _pdf(texts, *, password=None, outline=()):
             stream.set_data(f"BT /F1 12 Tf 20 100 Td ({page_text}) Tj ET".encode())
             page[NameObject("/Contents")] = writer._add_object(stream)
     for title, number in outline:
-        writer.add_outline_item(title, number)
+        writer.add_outline_item(title=title, page_number=number)
     if password is not None:
         writer.encrypt(password, owner_password="owner")
     output = io.BytesIO()
