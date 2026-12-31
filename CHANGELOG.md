@@ -2,6 +2,33 @@
 
 ## [0.2.0] - 2026-12-31
 
+- The whole stack runs on local models with no API key: `cp .env.ollama.example .env`, then `docker compose up -d --wait` starts Ollama,
+  downloads a chat model and the embedding model, and Studio, the Brain, the self-test, live agents and the knowledge search use them.
+  One more line connects an Ollama you already run, or your NVIDIA card. A mixed setup keeps the Brain on one OpenRouter key and answers
+  visitors on your machine. docs/QUICKSTART.md says what each kind of machine can do.
+- Studio connects a local model server in one step. "Connect" on the Ollama, vLLM or SGLang, or Infinity card finds the models and
+  saves the server, no key asked; the model lists show only models the server has, and "Test connection" asks one of them. Until now nothing
+  could save a local server, and the lists named models nobody had installed. In Docker each card starts with `host.docker.internal`, the
+  address that works there; `localhost` asked Studio itself and read "No models found at this address".
+- A live agent can use a model server that runs in a container of this machine (`AGENTOGAMI_GOLIVE_NETWORK`, docs/SELF-HOSTING.md), and a
+  deploy file for `prod` may give a declared local server (`server: ollama` or `vllm`) the price 0.
+- Fix: a document can be read with a local embedding model. A request was given up after 5 seconds, which a model server needs to load the
+  model, so the upload was refused each time.
+- The whole stack also runs on vLLM, on SGLang, or on any OpenAI-compatible model server you already have: `cp .env.vllm.example .env`,
+  then `docker compose up -d --wait`. The embedding model runs beside it on the processor (docs/PROVIDERS.md, section 5). `MODEL_GPU` and `RERANKER_GPU`
+  pick the graphics card.
+- A knowledge search can use a reranker on this machine: add `deploy/compose.local-reranker.yml` to `COMPOSE_FILE`, or name a server you
+  run in `AGENTOGAMI_RERANKER_URL`. Every search then lets it pick from four times as many passages; when it does not answer, the search
+  keeps its own order.
+- Fix: an agent answers on a local model whose chat template takes one system message. Such a model (Qwen on vLLM, for one) refused every
+  request of a live agent, and the visitor read "That did not work. Please try again."
+- Fix: the Brain's conversation no longer shows a "Brain" with nothing under it. A local model can write an empty line before each tool
+  call, and each one became a message.
+- Fix: "Test connection" gives a local model server 60 seconds. It failed a healthy server at 15, while the server loaded its model or
+  finished another question.
+- Fix: a model on vLLM can call a tool that takes no arguments. One tool marked strict made vLLM check every call by a grammar that
+  refuses a call without arguments from Qwen, so the model invented one, was refused each time, and the Brain could not finish its turn.
+- Fix: the budget lets a reranker's call through. It refused each one, so a configured reranker was never used.
 - Security updates of Studio's npm packages: markdown-it 15.0.3, react-router-dom 6.30.6, postcss 8.5.35, browserslist 4.30.0, source-map-js 1.3.0 and baseline-browser-mapping 2.11.46.
 - Security update of Studio's build tool: Vite 6.4.6 with esbuild 0.25.12. No page changes, and the built files keep their names.
 - Security updates of dependencies: PydanticAI 1.107.7, fastmcp 3.4.10, and certifi 2026.10.18 in the inputs of the sandbox image. A sandbox

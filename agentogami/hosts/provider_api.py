@@ -16,6 +16,7 @@ Works seamlessly across both deployment modes:
 
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -55,12 +56,13 @@ from agentogami.kernel.gateway.catalog import (
     discover_ollama,
     discover_openai_compat,
     discover_openrouter,
+    discovered_models,
     list_catalog,
     refresh_models_dev,
     resolve_model,
 )
 from agentogami.kernel.gateway.extra_params import ExtraParamsRefused, validate_extra_params
-from agentogami.kernel.gateway.probe import probe_provider
+from agentogami.kernel.gateway.probe import NO_KEY, probe_provider
 from agentogami.kernel.gateway.provider_types import THINKING_LEVELS, ThinkingLevel, ThinkingRefused, provider_type, thinking_settings
 
 __all__ = [
@@ -79,7 +81,7 @@ _AsciiKey = Annotated[str, StringConstraints(strip_whitespace=True, min_length=8
 
 class ProviderKeyBody(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
-    key: _AsciiKey
+    key: _AsciiKey | None = None   # None: a local server started without one (`needs_key` false); any other provider needs its key
     base_url: Annotated[str, StringConstraints(max_length=512)] | None = None
 
 
@@ -226,12 +228,24 @@ _SUPPORTED_PROVIDERS: tuple[dict[str, Any], ...] = (
         "needs_key": False,
     },
     {
+        "id": "vllm",
+        "name": "vLLM or SGLang (Local)",
+        "wire": "openai",
+        "slots": ["llm"],
+        "badge": "Local GPU server",
+        "default_url": "http://localhost:8000/v1",
+        "env_vars": [],
+        "cloud": False,
+        "local_only": True,
+        "needs_key": False,
+    },
+    {
         "id": "infinity",
-        "name": "Infinity / vLLM Local",
+        "name": "Infinity (Local)",
         "wire": "openai",
         "slots": ["embedding", "rerank"],
         "badge": "Local Sidecar",
-        "default_url": "http://127.0.0.1:7997/v1",
+        "default_url": "http://localhost:7997/v1",
         "env_vars": [],
         "cloud": False,
         "local_only": True,
@@ -240,8 +254,28 @@ _SUPPORTED_PROVIDERS: tuple[dict[str, Any], ...] = (
 )
 
 
+# Docker puts this file in every container it starts.
+_IN_DOCKER = Path("/.dockerenv")
+
+
+def _first_address(url: str) -> str:
+    """The address a card starts with. In a container `localhost` is the container itself, where port 8000 is Studio, so a server on this
+    machine is reached by the name Docker gives the machine (docker-compose.yml adds it on Linux)."""
+    return url.replace("//localhost:", "//host.docker.internal:") if _IN_DOCKER.exists() else url
+
+
 # The address a provider's models are reached at when the owner saved none (a reasoning-content endpoint is told by its host).
 _DEFAULT_URLS: dict[str, str] = {spec["id"]: spec["default_url"] for spec in _SUPPORTED_PROVIDERS}
+_KEYLESS = frozenset(spec["id"] for spec in _SUPPORTED_PROVIDERS if not spec["needs_key"])
+
+
+async def _local_models(provider_id: str, address: str, http_client: httpx.AsyncClient | None) -> list[ModelCatalogEntry]:
+    """The models of the local server at `address`; an `httpx.HTTPError` or `ValueError` when no model server answers there."""
+    if provider_id in ("ollama", "local"):
+        return await discover_ollama(address, http_client=http_client)
+    return await discover_openai_compat(provider_id, address, http_client=http_client)
+
+
 # The probe's model when the Test names none: OpenRouter lists and serves OpenAI's models under the `openai/` prefix.
 _PROBE_MODELS: dict[str, str] = {"openrouter": "openai/gpt-4.1-mini"}
 
@@ -468,7 +502,7 @@ def provider_api_router(
                 "wire": spec["wire"],
                 "slots": spec["slots"],
                 "badge": spec["badge"],
-                "base_url": (saved or {}).get("base_url") or spec["default_url"],
+                "base_url": (saved or {}).get("base_url") or _first_address(spec["default_url"]),
                 "fixed_url": mode == "cloud" and pid != "bedrock",
                 "needs_key": spec["needs_key"],
                 "status": "connected" if connected else "unconfigured",
@@ -508,6 +542,18 @@ def provider_api_router(
             headers={"Cache-Control": "no-store"},
         )
 
+    async def _connected_local_models(tenant_id: str) -> list[ModelCatalogEntry]:
+        """The models each local server found (`discovered_models`), never a list of models it may not have. They are kept in this
+        process only, so after a restart a connected server is asked again; one that does not answer adds none."""
+        async with kernel.host.units(Scope.system(client_id)) as uow:
+            saved = {row["provider_id"]: row["base_url"] for row in
+                     await store.list_keys(uow.session, client_id=client_id, tenant_id=tenant_id)}
+        for pid in sorted(_KEYLESS & saved.keys()):
+            if not discovered_models(pid):
+                with contextlib.suppress(httpx.HTTPError, ValueError):
+                    await _local_models(pid, saved[pid], probe_http_client)
+        return [entry for pid in sorted(_KEYLESS) for entry in discovered_models(pid)]
+
     @router.get("/providers/catalog")
     async def get_catalog(principal: actor, refresh: bool = False) -> JSONResponse:
         _require_owner_person(principal)
@@ -517,9 +563,10 @@ def provider_api_router(
         allowed_providers = (
             ("managed", "anthropic", "openai", "google", "openrouter", "cohere", "jina")
             if mode == "cloud"
-            else ("managed", "anthropic", "openai", "google", "openrouter", "cohere", "jina", "ollama", "infinity")
+            else ("managed", "anthropic", "openai", "google", "openrouter", "cohere", "jina")
         )
-        entries = [_entry_to_json(e) for e in list_catalog(providers=allowed_providers)]
+        entries = [_entry_to_json(e) for e in (*list_catalog(providers=allowed_providers),
+                                               *(await _connected_local_models(principal.tenant_id) if mode != "cloud" else ()))]
         return JSONResponse(
             {
                 "deployment_mode": mode,
@@ -538,13 +585,15 @@ def provider_api_router(
         allowance = await _byok_gate(principal.tenant_id, request, mode)
         try:
             store.check_plan_entitlement(allowance)
+            if body.key is None and provider_id.strip().lower() not in _KEYLESS:
+                raise HTTPException(422, f"Paste an API key for {provider_id} first.")
             async with kernel.host.units(Scope.system(client_id)) as uow:
                 saved = await store.set_key(
                     uow.session,
                     client_id=client_id,
                     tenant_id=principal.tenant_id,
                     provider_id=provider_id,
-                    raw_key=body.key,
+                    raw_key=body.key or NO_KEY,
                     base_url=body.base_url,
                     updated_by=principal.subject_id,
                     deployment_mode=mode,
@@ -626,9 +675,15 @@ def provider_api_router(
         else:
             probe_wire = wire
             server_kind = "ollama" if pid in ("ollama", "local") else ("vllm" if pid == "vllm" else "gateway")
-            default_probe_model = body.model or _PROBE_MODELS.get(pid) or (
-                "claude-haiku-4-5" if probe_wire == "anthropic" else ("gemini-2.5-flash" if probe_wire == "gemini" else "gpt-4.1-mini")
-            )
+            default_probe_model = body.model or _PROBE_MODELS.get(pid)
+            if default_probe_model is None and pid in _LOCAL_PROVIDER_IDS:
+                # A local server is asked for a chat model it has; with none, or no server, the Test stops at the model list
+                with contextlib.suppress(httpx.HTTPError, ValueError):
+                    default_probe_model = next((entry.wire_model_id for entry in await _local_models(pid, address, probe_http_client)
+                                                if entry.kind == "llm"), None)
+            elif default_probe_model is None:
+                default_probe_model = "claude-haiku-4-5" if probe_wire == "anthropic" else (
+                    "gemini-2.5-flash" if probe_wire == "gemini" else "gpt-4.1-mini")
             steps = await probe_provider(
                 probe_wire,
                 address,
@@ -780,10 +835,10 @@ def provider_api_router(
         _require_owner_person(principal)
         mode = _deployment_mode(request)
         if body.default_reranker:
-            # No retrieval path re-ranks today, so a saved reranker would change nothing: refused, never stored as a no-op.
+            # The reranker is the server's own (`AGENTOGAMI_RERANKER_URL`), so one saved here would change nothing: refused, never a no-op.
             raise HTTPException(status_code=422, detail={
                 "code": "reranker_not_supported", "field": "default_reranker",
-                "message": "Re-ranking is not available yet; leave the reranker unset."})
+                "message": "Re-ranking is a setting of this server (AGENTOGAMI_RERANKER_URL), not of a workspace; leave the reranker unset."})
         # Each saved default takes effect (hosts/byok_runtime.py), so each must be one this deployment can run. The brain and
         # embedding models are this deployment's own rows, stored by their row (`managed:<model>`); an empty id is "not chosen".
         sent = body.model_dump(exclude_none=True, exclude={"billing_mode", "default_reranker"})
@@ -849,10 +904,7 @@ def provider_api_router(
             raise HTTPException(422, str(err)) from None
 
         try:
-            if body.provider_id == "ollama":
-                entries = await discover_ollama(checked_url, http_client=probe_http_client)
-            else:
-                entries = await discover_openai_compat(body.provider_id, checked_url, http_client=probe_http_client)
+            entries = await _local_models(body.provider_id, checked_url, probe_http_client)
         except (httpx.HTTPError, ValueError):
             # Nothing answered at the address, or what answered is not a model server: said by name, never a bare 500
             raise HTTPException(

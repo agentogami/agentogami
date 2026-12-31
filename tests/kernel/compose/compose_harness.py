@@ -180,6 +180,7 @@ def composer(
     client_root: Path | None = None,
     act_services: Any = None,
     text_only_sessions: tuple[str, ...] = (),
+    reranker: Any = None,
 ) -> Composer:
     """A composer for client `c1` with the test's ports, on the dev deploy file unless `deploy` is given. It is
     given no capability catalog (04.01) unless `catalog` is."""
@@ -197,6 +198,7 @@ def composer(
         client_root=client_root,
         act_requirements=act_requirements() if act_services is None else act_services,
         _text_only_sessions=text_only_sessions,   # The client host's public prefixes; none for a bare composer
+        _reranker=reranker,
     )
 
 

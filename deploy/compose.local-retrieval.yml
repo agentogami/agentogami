@@ -1,29 +1,39 @@
-# Optional Self-Hosted Local Retrieval Sidecar (WP2 F7)
+# The embedding model of the knowledge search on this machine: `baai/bge-m3` (1,024 dimensions, over 100 languages) on Infinity, on the
+# processor. Part of the vLLM and SGLang stacks (.env.vllm.example); deploy/compose.ollama.yml brings its own and does not need it.
 #
-# Usage (100% opt-in; default retrieval uses Agentic Hybrid SQL BM25 + pgvector RRF with Reranker = None):
-#   docker compose -f docker-compose.yml -f deploy/compose.local-retrieval.yml --profile local-retrieval up -d
-#
-# Exposes OpenAI-compatible `/embeddings` (`BAAI/bge-m3`, 1024 dimensions, multilingual English + Persian/Farsi + 100+
-# languages) bound strictly to loopback `127.0.0.1:7997`. For GPU servers that also want local cross-encoder reranking,
-# add `--model-id BAAI/bge-reranker-v2-m3` (CPU cross-encoder reranking is NOT recommended — keep Reranker = None on CPU).
-
+# The preset `vllm` reads it at http://infinity:7997/v1, and so does Studio (Models, the card Infinity). From this machine it is
+# http://127.0.0.1:7997/v1.
 services:
   infinity:
-    image: michaelf34/infinity:0.0.76
-    profiles: ["local-retrieval"]
-    command: ["v2", "--model-id", "BAAI/bge-m3", "--port", "7997"]
+    image: michaelf34/infinity:0.0.76-cpu
+    command: ["v2", "--engine", "torch", "--device", "cpu", "--url-prefix", "/v1", "--port", "7997",
+              "--model-id", "BAAI/bge-m3", "--served-model-name", "baai/bge-m3"]
     ports:
-      - "127.0.0.1:7997:7997"
+      - "127.0.0.1:${INFINITY_PORT:-7997}:7997"
+    environment:
+      DO_NOT_TRACK: "1"
     volumes:
       - infinity_model_cache:/app/.cache
     restart: unless-stopped
+    networks: [default, models]
     security_opt:
       - "no-new-privileges:true"
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7997/health')"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7997/v1/models', timeout=4)"]
       interval: 10s
       timeout: 5s
-      retries: 12
+      retries: 6
+      # The first start downloads the model (2.3 GB).
+      start_period: 20m
+
+  golive:
+    environment:
+      # A live agent runs outside this stack's network; it joins the one the model servers are on, and nothing else of the stack.
+      AGENTOGAMI_GOLIVE_NETWORK: ${COMPOSE_PROJECT_NAME}_models
+
+networks:
+  models:
+    name: ${COMPOSE_PROJECT_NAME}_models
 
 volumes:
   infinity_model_cache: {}

@@ -915,6 +915,7 @@ async def open_kernel(
 
             async def route_for(ref):
                 return active_route.chains() if any(ref == own for own in own_refs) else None
+        from agentogami.hosts.knowledge_wiring import reranker_at
         from agentogami.kernel.compose.composer import model_chains
         composer = Composer(
             client_id=settings.client_id, deploy=deploy, units=host.units, budget=budget, secrets=host.secrets,
@@ -960,6 +961,7 @@ async def open_kernel(
             _sql_tools=sql_tools,
             _woocommerce=_woocommerce,
             _retrieval=local_retrieval if _test_world is None else _test_world.retrieval,
+            _reranker=reranker_at(os.environ),   # the same in a self-test, so a test searches as the live agent does
             _knowledge=knowledge,
             # Current trusted deployment membership, identical to auth's
             # resolved view, without reading token secrets a second time.

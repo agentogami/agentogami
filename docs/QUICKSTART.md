@@ -6,6 +6,41 @@ Get **Agentogami Studio**, the resident **Brain**, **PostgreSQL (`pgvector`)**, 
 
 ---
 
+## No API key: local models with Ollama
+
+Everything runs on your machine: Studio, the Brain, your agents and the knowledge search. No account, no key, no model call leaves the machine.
+
+```bash
+git clone https://github.com/agentogami/agentogami.git && cd agentogami
+cp .env.ollama.example .env
+docker compose up -d --wait
+```
+
+The first start downloads the images and two models (about 15 GB with the small chat model) and returns when Studio answers. Open **http://127.0.0.1:8080** and sign in with `agm-local-dev-token`.
+
+**Which chat model.** `.env.ollama.example` starts with a small one that runs on any machine with 16 GB of memory. The Brain, which designs and builds agents, needs a stronger one:
+
+| Your machine | Set in `.env` | What to expect |
+|---|---|---|
+| No graphics card, or less than 24 GB on it | `OLLAMA_CHAT_MODEL=qwen3.5:4b` (as shipped) | Good for a look around. The first answer of the Brain takes one to two minutes on a processor. For real work use the mixed setup below |
+| NVIDIA card with 24 GB | the two lines at the end of `.env` for a graphics card (`muse-glimmer-1.5:30b`) | The Brain designs, builds, tests and puts a simple agent live. An answer takes 20 to 100 seconds, the first self-test about 20 minutes |
+| Mac, or an Ollama you already run | add `deploy/compose.ollama-host.yml` to `COMPOSE_FILE` | Docker on a Mac has no access to the graphics chip, so run the Ollama app and connect it: [an Ollama you already run](PROVIDERS.md#an-ollama-you-already-run) |
+
+We tried the large model with Ollama running outside Docker. The compose file for a graphics card is written from the vendor's documentation and has not been run by us yet; with several cards, `MODEL_GPU` picks one ([Which graphics card](PROVIDERS.md#which-graphics-card)).
+
+One graphics card answers one question after the other: while the Brain builds or tests an agent, visitors of a live agent wait longer.
+
+**Mixed setup: one key for the Brain, local models for your agents.** The Brain runs on [OpenRouter](https://openrouter.ai); the agents you build, and the knowledge search, stay on your machine. In `.env`:
+
+```dotenv
+AGENTOGAMI_DEPLOY_DIR=./clients/brain/deploy/presets/ollama-mixed
+OPENROUTER_API_KEY=sk-or-v1-...
+```
+
+vLLM, SGLang and a model server on another machine: [Model providers, section 5](PROVIDERS.md#5-local-models-ollama-vllm-and-sglang).
+
+---
+
 ## Option 1: One key through OpenRouter (fastest)
 
 If you have an [OpenRouter](https://openrouter.ai) API key, you can run the entire platform (Claude Opus / Sonnet for the Brain, GPT-5.4 fallback, and `baai/bge-m3` 1024-dim knowledge embeddings) with **one key**:

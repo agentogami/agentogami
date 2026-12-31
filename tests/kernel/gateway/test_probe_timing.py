@@ -105,6 +105,18 @@ def test_a_provider_that_does_not_answer_in_time_is_a_timed_out_check(wire: Wire
     assert step["total_ms"] == int(PROBE_TIMEOUT_S * 1000) and len(bodies) == 1
 
 
+@pytest.mark.parametrize(("server", "outcome"), [("gateway", "timed_out"), ("ollama", "ok"), ("vllm", "ok")])
+def test_a_local_server_that_loads_its_model_or_reads_a_long_prompt_first_gets_the_time_for_it(server: str, outcome: str) -> None:
+    """A server on the owner's machine answered every chat, and "Test connection" said "Took too long" at 15 seconds: it was loading
+    the model, or reading the Brain's own long prompt first."""
+    clock = VirtualClock()
+    frames = [*_opening("openai"), _delta("openai", "text", "1 2 3"), *_closing("openai")]
+    late = Paced(((40.0, frames[0]), *[(0.0, frame) for frame in frames[1:]]), clock)
+    step, _ = probe("openai", [late], model="local-chat", clock=clock, server=server)
+    assert step["outcome"] == outcome
+
+
+
 @pytest.mark.postgres
 @pytest.mark.parametrize("wire", WIRES)
 def test_the_probe_sends_the_body_a_run_sends_for_the_same_role(gateway_db: BudgetDb, wire: Wire) -> None:

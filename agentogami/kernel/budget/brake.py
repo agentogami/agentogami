@@ -351,7 +351,7 @@ class Budget:
 
         `counts_request=False` (W5 F3) holds the money, and meters and settles it, as for any model purpose, but neither
         checks nor increments the run's model-request count: an embedding is paid for, but it is not a model request, so
-        an ingest of 80 pages no longer stops at the brain's cap of 50. The role decides: an `embedding` is uncounted and any other role is
+        an ingest of 80 pages no longer stops at the brain's cap of 50. The role decides: an `embedding` and a `rerank` (a search's two calls) are uncounted and any other role is
         counted, and a `counts_request` that says otherwise is `ValueError`, before anything is written; the
         purpose stays what it is, so task occupancy (`task_controls`) and the census read it as before."""
         return await self._admit(uow, attempt_id, scopes, bound, purpose, fence=fence,
@@ -413,12 +413,12 @@ class Budget:
         """
         if purpose is ReservationPurpose.CHILD:
             raise ValueError("a child's allowance is spec 04's (design section 9.4), not an attempt admitted here")
-        derived = role != "embedding"   # the role decides whether the attempt counts as a model request (W5 F3)
+        derived = role not in ("embedding", "rerank")   # the role decides whether the attempt counts as a model request (W5 F3)
         if counts_request is None:
             counts_request = derived
         elif counts_request != derived:
-            raise ValueError("only an embedding is admitted without counting a model request, and an embedding never counts "
-                             "as one (W5 F3)")
+            raise ValueError("only an embedding or a rerank is admitted without counting a model request, and neither ever "
+                             "counts as one (W5 F3)")
         keys = self._checked_keys(scopes)  # in lock order: deployment, principal, root run (lock_order.py)
 
         # 1. The fence (design section 7.2 step 2; I9, I12): generation and lease for every purpose.

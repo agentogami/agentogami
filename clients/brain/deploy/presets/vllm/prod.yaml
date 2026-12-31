@@ -1,0 +1,75 @@
+# clients/brain/deploy/presets/vllm/prod.yaml: the whole platform on a chat model behind an OpenAI-compatible server (vLLM, SGLang, or
+# one you already run), with no API key. Used with deploy/compose.model-server.yml: `cp .env.vllm.example .env` (docs/PROVIDERS.md
+# section 5, "vLLM and SGLang"). The server must serve the model under the name `local-chat`, with the window declared here.
+environment: prod
+state:
+  postgres_dsn: { secret: postgres_dsn }
+cache_ttl: 1h
+providers:
+  local:
+    wire: openai
+    server: vllm   # also right for SGLang: both speak the same OpenAI format
+    base_url: http://model-server:8000/v1
+    api_key: { secret: local_models_key }   # MODEL_SERVER_KEY in .env, else the placeholder the compose file sets
+    models:
+      # The chat model of every role: the Brain, built agents, the self-test's checker and summaries.
+      local-chat:
+        window: 100000   # what a strong 27B model leaves room for on a 24 GB card
+        max_output: 16384
+        cache: "off"
+        prices: { currency: USD, input: 0, output: 0, cache_read: 0, cache_write: 0 }
+        price_source: "Self-hosted model server: no price per token"
+        price_date: 2026-12-30
+  retrieval:
+    wire: openai
+    server: vllm
+    base_url: http://infinity:7997/v1
+    api_key: { secret: local_models_key }
+    models:
+      # The knowledge index's own model (1,024 dimensions), under the name the index is pinned to.
+      baai/bge-m3:
+        window: 8192
+        max_output: 1
+        prices: { currency: USD, input: 0, output: 0, cache_read: 0, cache_write: 0 }
+        price_source: "Self-hosted Infinity: no price per token"
+        price_date: 2026-12-30
+budget:
+  principal_day: { currency: USD, amount: 2000000 }
+identity:
+  tokens:
+    # The Studio access token is also the deployment's operator, as in ../../prod.yaml: the person who holds it runs this server,
+    # opens Studio's Operator area and sees a live agent's chat page on
+    # this server (Go live without a developer gateway).
+    - token: { secret: brain/prod/client_token }
+      account: brain
+      user: client
+      scopes: [tools.read, workspace.propose, workspace.build, tasks.read, tasks.write, tools.execute, workspace.notes,
+               credentials.write, workspace.evaluate, woocommerce.read, woocommerce.write, visitor.read, schedules.read,
+               schedules.write, connectors.write, handoff.ask, operator]
+      roles: [client, operator]
+      client_staff: true
+  google:
+    client_id: { secret: google_client_id }
+    client_secret: { secret: google_client_secret }
+    public_origin: https://app.agentogami.com
+    allow:
+      - email: owner@example.com
+        account: owner
+        user: owner
+        scopes: [tools.read, workspace.propose, workspace.build, tasks.read, tasks.write, tools.execute, workspace.notes,
+                 credentials.write, workspace.evaluate, woocommerce.read, woocommerce.write, visitor.read, schedules.read,
+                 schedules.write, connectors.write, handoff.ask]
+        roles: [client]
+        client_staff: true
+        admin: true
+    # What a person who signed up or was invited may do. `credentials.write` lets them connect their own systems to their agents:
+    # an API, a remote MCP server or a database, each with a key only they can use. Leave it out to keep connections closed; the
+    # Brain then says so and builds from documents, websites and what the person says. Running code (`tools.execute`) is not given.
+    invite_grant:
+      scopes: [tools.read, workspace.propose, workspace.build, credentials.write]
+      roles: [client]
+      client_staff: false
+roles:
+  judge: local:local-chat
+capabilities:
+  delegation: { max_depth: 1 }

@@ -1,0 +1,110 @@
+# clients/brain/deploy/presets/ollama-mixed/prod.yaml: the Brain and the self-test's checker on OpenRouter with one key; the agents
+# you build and the knowledge search on local models. Used with deploy/compose.ollama.yml, like ../ollama: in .env set
+# AGENTOGAMI_DEPLOY_DIR=./clients/brain/deploy/presets/ollama-mixed and OPENROUTER_API_KEY (docs/QUICKSTART.md, "Mixed setup").
+# A live agent answers its visitors on this machine. What you tell the Brain, what it reads for you, and the answers of a self-test
+# go to OpenRouter.
+environment: prod
+state:
+  postgres_dsn: { secret: postgres_dsn }
+cache_ttl: 1h
+providers:
+  openrouter:
+    wire: openai
+    base_url: https://openrouter.ai/api/v1
+    api_key: { secret: openrouter_api_key }
+    unbilled_errors_source: >-
+      OpenRouter OpenAI-compatible HTTP error responses (status >= 400) return without token completion and are unbilled;
+      stream interruptions or timeouts retain their budget hold.
+    models:
+      anthropic/claude-opus-4.6:
+        window: 200000
+        max_output: 64000
+        prices: { currency: USD, input: 5000000, output: 25000000, cache_read: 500000, cache_write: 10000000 }
+        price_source: >-
+          OpenRouter list pricing for anthropic/claude-opus-4.6, https://openrouter.ai/anthropic/claude-opus-4.6 (checked against
+          https://openrouter.ai/api/v1/models on 2026-12-21)
+        price_date: 2026-12-21
+      anthropic/claude-sonnet-4.6:
+        window: 1000000
+        max_output: 4096
+        prices: { currency: USD, input: 3000000, output: 15000000, cache_read: 300000, cache_write: 6000000 }
+        price_source: >-
+          OpenRouter list pricing for anthropic/claude-sonnet-4.6, https://openrouter.ai/anthropic/claude-sonnet-4.6 (checked against
+          https://openrouter.ai/api/v1/models on 2026-12-21)
+        price_date: 2026-12-21
+      openai/gpt-5.4:
+        window: 200000
+        max_output: 128000
+        prices: { currency: USD, input: 2500000, output: 15000000, cache_read: 250000, cache_write: 2500000 }
+        price_source: >-
+          OpenRouter list pricing for openai/gpt-5.4, https://openrouter.ai/openai/gpt-5.4
+        price_date: 2026-11-18
+      openai/gpt-5.4-mini:
+        window: 200000
+        max_output: 128000
+        prices: { currency: USD, input: 750000, output: 4500000, cache_read: 75000, cache_write: 750000 }
+        price_source: >-
+          OpenRouter list pricing for openai/gpt-5.4-mini, https://openrouter.ai/openai/gpt-5.4-mini
+        price_date: 2026-11-18
+  local:
+    wire: openai
+    server: ollama
+    base_url: http://ollama:11434/v1
+    api_key: { secret: local_models_key }   # Ollama asks for no key; the compose file sets a placeholder
+    models:
+      # The chat model of the agents you build: an alias the compose file makes from OLLAMA_CHAT_MODEL with exactly this window,
+      # because Ollama takes no window from a request.
+      local-chat:
+        window: 131072
+        max_output: 16384
+        cache: "off"
+        prices: { currency: USD, input: 0, output: 0, cache_read: 0, cache_write: 0 }
+        price_source: "Self-hosted Ollama: no price per token"
+        price_date: 2026-12-30
+      # The knowledge index's own model (1,024 dimensions), under the name the index is pinned to.
+      baai/bge-m3:
+        window: 8192
+        max_output: 1
+        prices: { currency: USD, input: 0, output: 0, cache_read: 0, cache_write: 0 }
+        price_source: "Self-hosted Ollama: no price per token"
+        price_date: 2026-12-30
+budget:
+  principal_day: { currency: USD, amount: 2000000 }
+identity:
+  tokens:
+    # The Studio access token is also the deployment's operator, as in ../../prod.yaml: the person who holds it runs this server,
+    # opens Studio's Operator area and sees a live agent's chat page on
+    # this server (Go live without a developer gateway).
+    - token: { secret: brain/prod/client_token }
+      account: brain
+      user: client
+      scopes: [tools.read, workspace.propose, workspace.build, tasks.read, tasks.write, tools.execute, workspace.notes,
+               credentials.write, workspace.evaluate, woocommerce.read, woocommerce.write, visitor.read, schedules.read,
+               schedules.write, connectors.write, handoff.ask, operator]
+      roles: [client, operator]
+      client_staff: true
+  google:
+    client_id: { secret: google_client_id }
+    client_secret: { secret: google_client_secret }
+    public_origin: https://app.agentogami.com
+    allow:
+      - email: owner@example.com
+        account: owner
+        user: owner
+        scopes: [tools.read, workspace.propose, workspace.build, tasks.read, tasks.write, tools.execute, workspace.notes,
+                 credentials.write, workspace.evaluate, woocommerce.read, woocommerce.write, visitor.read, schedules.read,
+                 schedules.write, connectors.write, handoff.ask]
+        roles: [client]
+        client_staff: true
+        admin: true
+    # What a person who signed up or was invited may do. `credentials.write` lets them connect their own systems to their agents:
+    # an API, a remote MCP server or a database, each with a key only they can use. Leave it out to keep connections closed; the
+    # Brain then says so and builds from documents, websites and what the person says. Running code (`tools.execute`) is not given.
+    invite_grant:
+      scopes: [tools.read, workspace.propose, workspace.build, credentials.write]
+      roles: [client]
+      client_staff: false
+roles:
+  judge: openrouter:openai/gpt-5.4-mini
+capabilities:
+  delegation: { max_depth: 1 }
