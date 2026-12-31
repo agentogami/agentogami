@@ -148,7 +148,7 @@ What was tried on one 24 GB card:
 | Model | Server | Result |
 |---|---|---|
 | `RedHatAI/Qwen3.8-27B-INT4` (the default) | vLLM 0.36.0 | The Brain designed, built and tested a question-and-answer agent and put it live. 11 of 11 self-test questions passed |
-| `RedHatAI/Qwen3.8-27B-INT4` | SGLang 1.0.1 | SGLANG_RESULT |
+| `RedHatAI/Qwen3.8-27B-INT4` | SGLang 1.0.1 | Agents answered visitors correctly. The Brain is slow with it: 25 tokens a second, one request at a time, and one of its two turns stopped at the 15-minute limit for a turn. For building agents take vLLM |
 | `openai/gpt-oss-20b` | vLLM 0.36.0 | Fast (169 tokens a second) and good for agents. As the Brain it wrote broken tool calls and did not finish an agent |
 
 ### A reranker for the knowledge search
@@ -159,7 +159,7 @@ A reranker reads the passages a search found and puts the best first. It helps w
 COMPOSE_FILE=docker-compose.yml:deploy/compose.local-reranker.yml
 ```
 
-The default chat models fill a 24 GB card, so with them the reranker needs a second card. A reranker you already run (Infinity, or another server with `POST /rerank`) goes in `AGENTOGAMI_RERANKER_URL` instead ([Self-hosting](SELF-HOSTING.md)). When it does not answer within 8 seconds, the search keeps its own order.
+The chat models above fill a 24 GB card, so with them the reranker needs a second card. A reranker you already run (Infinity, or another server with `POST /rerank`) goes in `AGENTOGAMI_RERANKER_URL` instead ([Self-hosting](SELF-HOSTING.md)). When it does not answer within 8 seconds, the search keeps its own order.
 
 ### Connect a local server in Studio
 
