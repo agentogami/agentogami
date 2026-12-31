@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+- A live agent can answer a voice platform. With the request header `X-Agentogami-Voice: on` on `/v1/chat/completions`, the answer leaves
+  sentence by sentence as the model writes it, a note such as "Let me check." is spoken before a tool runs, and nothing asks to take spoken
+  words back. Without the header nothing changes.
+- A ready connection can say that each account has an address of its own (`https://{shop}.shops.example.com`): the Brain asks for that one
+  part first, and it can only name another account at the same vendor, never another server. And it can use a client ID and a client
+  secret: two cards ask for the two values, the platform exchanges them for a token that ends after some hours, renews it by itself, and
+  can send it in a header of the vendor's own (docs/ADDING-A-CONNECTION.md).
+- An answer starts sooner in every channel. The worker looked for new messages once a second, so a message waited up to a second before
+  the model was asked; a message saved in the same process now starts at once.
+- Fix: "Send the same message again" in Studio sends the files of the failed message again. It sent the text alone, so the Brain
+  answered that no file had arrived. Thanks to @jay23606 (#429).
+
 ## [0.2.0] - 2026-12-31
 
 - The whole stack runs on local models with no API key: `cp .env.ollama.example .env`, then `docker compose up -d --wait` starts Ollama,

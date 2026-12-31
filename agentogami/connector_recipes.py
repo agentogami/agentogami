@@ -80,6 +80,7 @@ _FIELDS = frozenset({'v', 'name', 'title', 'owner', 'base_url', 'auth', 'headers
 _AUTH = {'header': {'kind', 'header', 'scheme', 'ref'}, 'query': {'kind', 'parameter', 'ref'},
          'basic': {'kind', 'username', 'password'},
          'oauth2_client_credentials': {'kind', 'token_url', 'client_id', 'client_secret', 'scope'}}
+_AUTH_OPTIONAL = {'oauth2_client_credentials': {'header'}}   # the header an API reads its token from, when it is not Authorization
 
 
 def canonical(declaration: dict) -> str:
@@ -340,7 +341,7 @@ def check(declaration: dict) -> None:
     _url(declaration['base_url'])
     auth = declaration['auth']
     if auth is not None:
-        if not isinstance(auth, dict) or set(auth) != _AUTH.get(auth.get('kind'), ()):
+        if (not isinstance(auth, dict) or set(auth) - _AUTH_OPTIONAL.get(auth.get('kind'), set()) != _AUTH.get(auth.get('kind'), ())):
             raise ValueError('auth')
         if not all(isinstance(auth[key], str) and _REF.fullmatch(auth[key])
                    for key in ('ref', 'username', 'password', 'client_id', 'client_secret') if key in auth):
@@ -354,6 +355,8 @@ def check(declaration: dict) -> None:
             _url(auth['token_url'])
             if auth['scope'] is not None and not isinstance(auth['scope'], str):
                 raise ValueError('auth scope')
+            if 'header' in auth and (not isinstance(auth['header'], str) or not HEADER.fullmatch(auth['header'])):
+                raise ValueError('auth header')
     headers = declaration['headers']
     if not isinstance(headers, dict) or not all(isinstance(key, str) and HEADER.fullmatch(key) and isinstance(value, str)
                                                 for key, value in headers.items()):

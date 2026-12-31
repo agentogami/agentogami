@@ -3,6 +3,7 @@
  * storage, keyed by the run that took it, so it is never shared, never sent anywhere and gone when the tab closes. Storage
  * may be blocked: then the message simply shows only until the next reload. */
 import { sendingPrefix } from './client';
+import { keptRefs } from '../components/sentFiles';
 import type { TryOutBody } from './generated';
 
 const key = (runId: string) => `agentogami:sent:${runId}`;
@@ -13,6 +14,18 @@ export function rememberSent(runId: string, text: string): void {
 
 export function recallSent(runId: string): string {
   try { return sessionStorage.getItem(key(runId)) ?? ''; } catch { return ''; }
+}
+
+/** The attachment refs a message carried, kept the same way, so "send the same message again" sends the same files (a reload keeps them too). */
+const filesKey = (runId: string) => `agentogami:sent-files:${runId}`;
+
+export function rememberSentFiles(runId: string, refs: readonly string[]): void {
+  if (refs.length === 0) return;
+  try { sessionStorage.setItem(filesKey(runId), JSON.stringify(refs)); } catch { /* optional */ }
+}
+
+export function recallSentFiles(runId: string): string[] {
+  try { return keptRefs(JSON.parse(sessionStorage.getItem(filesKey(runId)) ?? 'null')); } catch { return []; }
 }
 
 /** The Brain's turn this tab just started, said to the browser's other open tabs of the same agent, with the message: the host tells no page of

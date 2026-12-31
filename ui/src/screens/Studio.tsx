@@ -7,7 +7,7 @@ import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
 import { readAgain } from '../api/readAgain';
 import { designerClient, reportedTest, returnedAt, type DesignerMessage } from '../api/designerClient';
-import { recallSending, recallSent, onTurnElsewhere, rememberSent, tellOtherTabs } from '../api/sentMemory';
+import { recallSending, recallSent, onTurnElsewhere, recallSentFiles, rememberSent, rememberSentFiles, tellOtherTabs } from '../api/sentMemory';
 import { briefInCards, isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
 import { homeConversationClient } from '../api/homeConversationClient';
 import type { RunResult, StartBody } from '../api/generated';
@@ -363,6 +363,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       attempt.current = null;
       admittedRun.current = admitted.run_id;
       rememberSent(admitted.run_id, request.body.input);
+      rememberSentFiles(admitted.run_id, request.body.attachment_refs ?? []);
       tellOtherTabs({ workspaceId, runId: admitted.run_id, text: request.body.input });
       attachments.consume(request.attachmentIds ?? []);
       setSubmitted({ runId: admitted.run_id, text: request.body.input });
@@ -477,7 +478,10 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     if (inFlight.current || attempt.current || switchingRef.current || workStartingRef.current || !historyReady || !modeReady || (queued.length > 0 && !waiting)) return false;
     const said = [...(history.data?.messages ?? [])].reverse().find(message => message.who === 'you' && message.id.startsWith(`${runId}:`))?.text ?? sentText;
     if (!said.trim()) return false;
-    void transmit({ sessionId, attachmentIds: [], body: { input: said, request_key: crypto.randomUUID(), ...(waiting ? { supersede: true } : {}) } });
+    // The files the failed message carried go again (their refs were kept when it was sent): the same message, with the same files.
+    const files = recallSentFiles(runId);
+    void transmit({ sessionId, attachmentIds: [], body: { input: said, request_key: crypto.randomUUID(), ...(files.length ? { attachment_refs: files } : {}),
+      ...(waiting ? { supersede: true } : {}) } });
     return true;
   }
   // "Ask again" on the strip is this same button, for the turn it speaks of: another conversation's last message is never sent for it

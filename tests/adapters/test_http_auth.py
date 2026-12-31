@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+from functools import partial
 from urllib.parse import quote, quote_plus
 
 import httpx
@@ -218,6 +219,38 @@ def test_http_auth_header_unencodable_and_legacy_reserved_slots_refuse():
     for header in ["Host", "Idempotency-Key"]:
         with pytest.raises(ValueError, match="reserved"):
             kit.DestinationContract(scheme="https", host="api.test", credential=ref, credential_header=header)
+
+
+def test_an_oauth2_token_goes_bare_into_the_header_the_api_reads_it_from_and_a_caller_cannot_set_that_header(caplog):
+    """Some APIs read the exchanged token from a header of their own: it holds the token alone, and nothing goes out as
+    Authorization. The header is the kit's, like Authorization is: a request that brings one is refused."""
+    values, sent = {"cid": "client-id-value", "csecret": "client-secret-value"}, []
+
+    async def secret(ref):
+        return Secret(values[ref.secret])
+
+    def wire(request):
+        if request.url.host == "login.test":
+            return httpx.Response(200, json={"access_token": "token-1", "scope": "read", "expires_in": 86399})
+        sent.append(request.headers)
+        return httpx.Response(200, json={"echo": request.headers["X-Shop-Access-Token"]})
+    auth = partial(kit.OAuth2ClientCredentials, token_url="https://login.test/token", client_id=SecretRef(secret="cid"),
+                   client_secret=SecretRef(secret="csecret"))
+
+    async def exercise():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(wire)) as client:
+            conn = kit.HttpConnector(client, kit.DestinationContract(scheme="https", host="api.test", idempotency_header=None,
+                                     auth=auth(header="X-Shop-Access-Token")), secret=secret, env="prod")
+            with pytest.raises(ValueError, match="reserved"):
+                await conn.send("GET", "/shop", timeout_s=1, headers={"x-shop-access-token": "another"})
+            return await conn.send("GET", "/shop", timeout_s=1)
+
+    result = run_async(exercise())
+    assert [headers["X-Shop-Access-Token"] for headers in sent] == ["token-1"] and "authorization" not in sent[0]
+    assert result.kind is OutcomeKind.SUCCESS and "token-1" not in json.dumps([result.body, result.request]) + caplog.text
+    for header in ("Host", "X Shop", "X-Shop\r\nEvil", ""):
+        with pytest.raises(ValueError):
+            kit.DestinationContract(scheme="https", host="api.test", idempotency_header=None, auth=auth(header=header))
 
 
 def test_oauth2_client_credentials_fetches_one_token_host_side_and_caches_it_until_expiry(caplog):

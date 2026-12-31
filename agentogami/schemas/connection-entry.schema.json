@@ -17,12 +17,41 @@
           "description": "For type key only: the header the key goes in. Leave it out to send the key as a bearer token.",
           "title": "Header"
         },
+        "token_header": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For type client_credentials: the header the API reads the token from. Leave it out to send it as a bearer token.",
+          "title": "Token Header"
+        },
+        "token_url": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For type client_credentials: the vendor's token address (https, public), with the same {name} as reach.url or none.",
+          "title": "Token Url"
+        },
         "type": {
-          "description": "oauth: the person signs in on the card (the server registers clients itself); oauth_registered: needs an app the operator registers (not available yet); key: the person pastes one key on the card.",
+          "description": "oauth: the person signs in on the card (the server registers clients itself); oauth_registered: needs an app the operator registers (not available yet); key: the person pastes one key on the card; client_credentials (kind http): the person pastes a client ID and a client secret, each on its own card, and the platform exchanges them for a short-lived token.",
           "enum": [
             "oauth",
             "oauth_registered",
-            "key"
+            "key",
+            "client_credentials"
           ],
           "title": "Type",
           "type": "string"
@@ -69,8 +98,23 @@
     "Reach": {
       "additionalProperties": false,
       "properties": {
+        "asks": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For an address with {name} in it: what to ask the person for, in plain words, with an example. They give only that part.",
+          "title": "Asks"
+        },
         "url": {
-          "description": "The vendor's own server address (https, public; for kind mcp the remote MCP endpoint).",
+          "description": "The vendor's own server address (https, public; for kind mcp the remote MCP endpoint). For kind http, when each account has a host of its own, its first label is {name}: https://{shop}.vendor.example/api.",
           "maxLength": 2048,
           "title": "Url",
           "type": "string"

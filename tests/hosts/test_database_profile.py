@@ -7,6 +7,7 @@ saw values is marked as having read client data, so nothing goes out of it after
 """
 import asyncio
 import json
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -39,13 +40,15 @@ def test_values_show_only_once_the_client_marked_the_login_as_theirs(api_db, sql
             tool = host_introspector(service)
             shapes = await tool.introspect(actor, 'meta', profile=listed)
             assert shapes.ok, shapes.error
-            payload = json.dumps(shapes.profile)
-            assert shapes.profile['values'] is False and 'tenant-a' not in payload and '900' not in payload, payload
+            payload = json.dumps(shapes.profile, ensure_ascii=False)
+            # The highest total as a whole number: the payload also names the schema, whose random hex id can hold the three digits
+            highest = r'(?<![0-9a-f])900(?![0-9a-f])'
+            assert shapes.profile['values'] is False and 'tenant-a' not in payload and not re.search(highest, payload), payload
             assert (await client.post('/api/credentials/meta/dedicated', headers=ALICE,
                                       json={'dedicated': True, 'expected_revision': 0, 'expected_mark': 0})).status_code == 204
             marked = await tool.introspect(actor, 'meta', profile=listed)
             rows = {row[0]: row for row in marked.profile['tables'][f'{schema}.orders']['columns']}
-            assert marked.profile['values'] is True
+            assert marked.profile['values'] is True and re.search(highest, json.dumps(marked.profile, ensure_ascii=False))
             assert rows['tenant_id'][7] == [['tenant-a', 5], ['tenant-b', 5]] and rows['total'][4:6] == [10, 900]
             assert 'label' not in rows, 'a column off the list is never profiled'
             plain = await tool.introspect(actor, 'meta')

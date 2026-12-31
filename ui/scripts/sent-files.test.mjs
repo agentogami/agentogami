@@ -13,7 +13,7 @@ writeFileSync(compiled, ts.transpileModule(readFileSync(resolve(import.meta.dirn
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText);
 after(() => rmSync(directory, { recursive: true }));
-const { sentFileNames, MAX_SHOWN } = await import(pathToFileURL(compiled).href);
+const { sentFileNames, MAX_SHOWN, keptRefs } = await import(pathToFileURL(compiled).href);
 
 const taken = (id, name) => ({ id, name, catalog: { name, artifact_ref: id.padEnd(32, '0') } });
 
@@ -32,4 +32,13 @@ test('the name the host kept is shown, and at most as many names as the chat pag
   assert.deepEqual(sentFileNames([{ id: 'a', name: 'chosen.txt', catalog: { name: 'kept.txt' } }], ['a']), ['kept.txt']);
   const many = Array.from({ length: MAX_SHOWN + 2 }, (_, at) => taken(`f${at}`, `file-${at}.txt`));
   assert.equal(sentFileNames(many, many.map(entry => entry.id)).length, MAX_SHOWN);
+});
+
+test('send the same message again sends the files of the failed message again', () => {
+  // Studio's retry reads the refs the message was sent with (kept per run), never an empty list.
+  const studio = readFileSync(resolve(import.meta.dirname, '../src/screens/Studio.tsx'), 'utf8');
+  const retry = studio.slice(studio.indexOf('function retryFailed'), studio.indexOf('const retryRef'));
+  assert.match(retry, /recallSentFiles\(runId\)/, 'retryFailed must read the files of the failed message');
+  assert.match(retry, /attachment_refs: files/, 'retryFailed must send those files as attachment_refs');
+  assert.deepEqual(keptRefs(['a'.repeat(32), 'nope', 7, 'b'.repeat(32)]), ['a'.repeat(32), 'b'.repeat(32)]);
 });

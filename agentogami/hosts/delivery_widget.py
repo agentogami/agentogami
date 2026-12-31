@@ -82,7 +82,7 @@ from agentogami.kernel.policy import principal_for, scope_of
 from agentogami.kernel.policy.authority import CurrentIdentity
 
 __all__ = [
-    "ANSWER_HOLD_CHARS", "AnswerFilter", "EVALUATION_WORLD_CUSTOMER", "WHOLE_ANSWER", "answer_hold", "answer_text", "question_text", "MAX_INPUT_CHARS", "OPENAI_HOLD_CHARS", "SESSION_PREFIX", "VISITOR_PREFIX", "USER_PREFIX", "WidgetGate", "sign_identity",
+    "ANSWER_HOLD_CHARS", "AnswerFilter", "EVALUATION_WORLD_CUSTOMER", "WHOLE_ANSWER", "answer_hold", "answer_text", "question_text", "MAX_INPUT_CHARS", "OPENAI_HOLD_CHARS", "SPOKEN_PIECE_CHARS", "spoken_end", "SESSION_PREFIX", "VISITOR_PREFIX", "USER_PREFIX", "WidgetGate", "sign_identity",
     "MEMBER_HEADER", "PERSON_SCOPES", "SIGN_IN_NEEDED_MESSAGE", "TEAM_MEMBER_PREFIX", "member_subject", "asked_by_team", "bind_visitor", "website_visitor", "granted_scopes", "segment_binding", "verified_customer_id", "verify_identity", "widget_cors", "widget_identity", "widget_router",
 ]
 
@@ -545,6 +545,25 @@ OPENAI_HOLD_CHARS = 600
 WHOLE_ANSWER = sys.maxsize
 
 
+# An answer that is spoken (`X-Agentogami-Voice: on` on `/v1`) leaves by the sentence, which is how voice stacks feed their speech
+# engine. OBSERVED: a piece has at least 20 characters, so "Yes." or "1." is not spoken alone (LiveKit Agents 6bc60ba29,
+# livekit-agents/livekit/agents/tokenize/basic.py:SentenceTokenizer, `min_sentence_len`).
+SPOKEN_PIECE_CHARS = 20
+# Where a sentence ends: a mark with the closing quotes or emphasis after it, then white space ("7.50" and "example.com" go on); a
+# mark no number or address uses, with or without white space; a line break. The pieces are one text, so an end found too early
+# ("Dr. ") changes no word. The marks: Pipecat efd3772d3, src/pipecat/utils/string.py, `SENTENCE_ENDING_PUNCTUATION`.
+_SENTENCE_END = re.compile(r"""[.!?…]["'”’»)\]*_]*\s+|[。！？｡؟۔।॥]["'”’»」』）)\]*_]*\s*|\n\s*""")
+_THINK_CUT = re.compile(r"<(?:t(?:h(?:i(?:nk?)?)?)?)?$", re.IGNORECASE)   # the start of `<think` at the end of a text
+
+
+def spoken_end(text: str) -> int:
+    """How much of `text` can be spoken now: up to its last complete sentence, 0 when that is under `SPOKEN_PIECE_CHARS`."""
+    end = 0
+    for match in _SENTENCE_END.finditer(text):
+        end = match.end()
+    return end if end >= SPOKEN_PIECE_CHARS else 0
+
+
 def answer_hold(spec: Any, hold: int) -> int:
     """The hold of a channel whose own hold is `hold`, for the agent `spec`: the whole answer for a typed agent."""
     return WHOLE_ANSWER if getattr(spec, "output", None) is not None else hold
@@ -648,10 +667,19 @@ class AnswerFilter:
     and the chunk range comes off) for a document only: the title, never the id or a passage, once per title, at most
     `MAX_CITATIONS` per connection. A web page is no source here: its title is its address, which for `web_fetch` is the tool's
     argument (the owner's limit: no arguments, no results); the saved result lists it. Only `kind` and `text` of a delta are
-    read. One filter per connection; not thread-safe."""
+    read.
 
-    def __init__(self, hold: int) -> None:
+    `spoken`: the text is read aloud, so what has left cannot be taken back. Complete sentences leave at once (`spoken_end`; a
+    text of `hold` characters without one leaves up to its last white space), and what a sentence still lacks stays held, so a
+    split `<think` or half a claim never leaves. A tool call ends a working note, which is spoken whole. `retract` then only
+    says that the next text is a new piece, and a gap or reasoning takes nothing back: it ends the text that leaves. A typed
+    answer (`WHOLE_ANSWER`) is held whole here too.
+
+    One filter per connection; not thread-safe."""
+
+    def __init__(self, hold: int, *, spoken: bool = False) -> None:
         self._hold = hold
+        self._spoken = spoken and hold < WHOLE_ANSWER
         self._held = ""
         self._released = False   # this response's hold has been passed: its text flows
         self._sent = False       # text of this response has left
@@ -660,12 +688,17 @@ class AnswerFilter:
         self._said = ""          # the last `_SAID_TAIL` characters of this response's text, for the identity check
         self._titles: set[str] = set()
 
-    def _boundary(self) -> list[tuple[str, Any]]:
-        retract = [("retract", None)] if self._sent else []
+    def _boundary(self, *, tool: bool = False) -> list[tuple[str, Any]]:
+        note = _THINK_CUT.sub("", self._held) if self._spoken and tool else ""
+        said = [("answer", note)] if note.strip() else []
+        retract = [*said, ("retract", None)] if self._sent or said else []
         self._held, self._tail, self._said, self._released, self._sent, self._muted = "", "", "", False, False, False
         return retract
 
     def _mute(self) -> list[tuple[str, Any]]:
+        if self._spoken:   # what was said stays said: the saved answer goes on from it, or follows it
+            self._held, self._tail, self._said, self._muted = "", "", "", True
+            return []
         retract = [("retract", None)] if self._sent else []
         self._held, self._tail, self._said, self._sent, self._muted = "", "", "", False, True
         return retract
@@ -680,7 +713,9 @@ class AnswerFilter:
             return self._source(data)
         item = customer_item(chunk)
         shown = [] if item is None else [item]
-        if event == "tool.started" or (event in _REFRESH and event not in _TERMINAL_EVENTS and event != "segment.ended"):
+        if event == "tool.started":
+            return [*self._boundary(tool=True), *shown]
+        if event in _REFRESH and event not in _TERMINAL_EVENTS and event != "segment.ended":
             return [*self._boundary(), *shown]   # a boundary even when the frame itself shows nothing
         return shown
 
@@ -691,7 +726,7 @@ class AnswerFilter:
         except (ValueError, AttributeError):
             return []
         if kind == "tool_args":
-            return self._boundary()
+            return self._boundary(tool=True)
         if kind != "text" or not isinstance(text, str) or not text or self._muted:
             return []
         window = self._tail + text
@@ -708,6 +743,14 @@ class AnswerFilter:
             self._sent = True
             return [("answer", text)]
         self._held += text
+        if self._spoken:
+            cut = spoken_end(self._held)
+            if not cut and len(self._held) >= self._hold:
+                cut = len(self._held) - len(re.split(r"\s", self._held)[-1])
+            if not cut:
+                return []
+            piece, self._held, self._sent = self._held[:cut], self._held[cut:], True
+            return [("answer", piece)]
         if len(self._held) < self._hold:
             return []
         piece, self._held, self._released, self._sent = self._held, "", True, True
