@@ -126,7 +126,7 @@ CLAIM_LIMIT = 8
 # NET-NEW (docs/REFERENCE-PARAMETERS.md has no row for it): the largest claim limit, a typo guard as
 # `MAX_SECONDS` is; far above the 8 runs a host holds by default.
 MAX_CLAIM_LIMIT = 256
-# PROPOSED: how often the worker looks for runs to claim. One second is the event stream's and the outbox
+# PROPOSED: how often the worker looks for runs to claim (a run saved in its own process wakes it at once). One second is the event stream's and the outbox
 # relay's poll (spec 02.21 `POLL_S`; `agentogami/kernel/events/relay.py:IDLE_S`) and Hermes's floor for its
 # dispatcher's interval (hermes-agent@0a374d167 gateway/kanban_watchers_dispatcher.py L54, "sanity floor").
 CLAIM_EVERY_S = 1.0

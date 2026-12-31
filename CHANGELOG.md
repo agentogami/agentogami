@@ -10,6 +10,8 @@
   part first, and it can only name another account at the same vendor, never another server. And it can use a client ID and a client
   secret: two cards ask for the two values, the platform exchanges them for a token that ends after some hours, renews it by itself, and
   can send it in a header of the vendor's own (docs/ADDING-A-CONNECTION.md).
+- An answer starts sooner in every channel. The worker looked for new messages once a second, so a message waited up to a second before
+  the model was asked; a message saved in the same process now starts at once.
 
 ## [0.2.0] - 2026-12-31
 

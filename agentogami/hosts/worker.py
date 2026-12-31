@@ -7,6 +7,9 @@ A `Worker` runs the runs of one deployment on the host's one event loop (rule 1:
   only (`n` = `claim_limit` minus the occupied slot tokens: a live cap, not a per-pass batch), and starts
   one task per lease, which runs `Runtime.execute`. A claim that fails (the store went away) is one WARNING, and
   the loop tries again at its next pass.
+- **Wake-up.** A run saved in this process, or asked to go on, wakes the claim loop once its commit has landed
+  (`kernel/events/wake.py`), so it does not wait for the next look. That only shortens the wait: the run is still taken
+  by the claim, and the next look finds what another process committed.
 - **Joined children.** A private sequential delegate serializes its entire SDK mixed-tool batch and lends
   its existing slot only to the targeted child. Waiting parent leases remain tracked and renewed; retained
   chains are bounded by admitted depth and concurrency. The token returns before any following parent tool
@@ -32,13 +35,13 @@ import logging
 import os
 import re
 import socket
-from contextlib import suppress
 from contextvars import Context
 
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 
 from agentogami.hosts.settings import CLAIM_EVERY_S, CLAIM_LIMIT, HostSettings
 from agentogami.kernel.compose.engine import OUTPUT_TOOL_NAMES
+from agentogami.kernel.events import wake
 from agentogami.kernel.events.redact import redact_text, sanitize_untrusted_text
 from agentogami.kernel.runtime import LeaseKeeper, Runtime, RunLease
 from agentogami.kernel.runtime.lease import RENEW_EVERY_S
@@ -232,6 +235,7 @@ class Worker:
         the fence (the lease has run out). A lease that cannot be given back (the store went away) is logged: it
         runs out on its own, as a crashed worker's does."""
         self._stopping.set()
+        wake.notify([wake.CLAIMABLE])  # the claim loop waits for this, not for its next look
         if self._claiming is not None:
             await self._claiming
         runs = {task for task in self._runs if not task.done()}
@@ -264,19 +268,23 @@ class Worker:
             logger.info("run %s: its lease at generation %s was already lost", lease.run_id, lease.generation)
 
     async def _claim_loop(self) -> None:
-        while not self._stopping.is_set():
-            async with self._scheduling:
-                free = self._claim_limit - len(self._slot_owners)
-                if free > 0:
-                    try:
-                        leases = await self._runtime._claim_for_worker(self.worker_id, free)
-                    except Exception as error:  # noqa: BLE001 - don't let any single claim kill the worker
-                        logger.warning("worker %s: claim failed: %s", self.worker_id, type(error).__name__)
-                    else:
-                        for lease in leases:
-                            self._launch(lease)
-            with suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(self._stopping.wait(), timeout=self._claim_every_s)
+        saved = wake.subscribe(wake.CLAIMABLE)
+        try:
+            while not self._stopping.is_set():
+                saved.clear()  # before the look: a run committed after it wakes the wait below
+                async with self._scheduling:
+                    free = self._claim_limit - len(self._slot_owners)
+                    if free > 0:
+                        try:
+                            leases = await self._runtime._claim_for_worker(self.worker_id, free)
+                        except Exception as error:  # noqa: BLE001 - don't let any single claim kill the worker
+                            logger.warning("worker %s: claim failed: %s", self.worker_id, type(error).__name__)
+                        else:
+                            for lease in leases:
+                                self._launch(lease)
+                await saved.wait(self._claim_every_s)
+        finally:
+            wake.unsubscribe(saved)
 
     def _launch(self, lease: RunLease, *, slot=None) -> None:
         slot = object() if slot is None else slot
