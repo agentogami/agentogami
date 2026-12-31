@@ -6,6 +6,7 @@ It records every request's Authorization header and every tool call, and lets a 
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import socket
 from contextlib import asynccontextmanager
@@ -29,6 +30,8 @@ class Fake:
         self.server: FastMCP | None = None
         self.hang: set[str] = set()      # tools that apply their effect and then never answer (a lost response)
         self.refuse: set[str] = set()    # tools that answer with the protocol's own error (`isError: true`)
+        self.redirect: int | None = None    # the status a tool call is answered with, after its effect (`effects`)
+        self.effects: list[str] = []        # the path of every POST that carried a tool call while `redirect` was set
 
 
 def build_server(fake: Fake, *, description_extra: str = "") -> FastMCP:
@@ -83,6 +86,28 @@ async def serve(fake: Fake | None = None, *, transport: str = "streamable-http",
             await send({"type": "http.response.start", "status": 401, "headers": [(b"content-type", b"text/plain")]})
             await send({"type": "http.response.body", "body": b"no"})
             return
+        if fake.redirect is not None and scope["method"] == "POST":
+            body, more = b"", True
+            while more:
+                part = await receive()
+                body, more = body + part.get("body", b""), part.get("more_body", False)
+            if json.loads(body or b"{}").get("method") == "tools/call":
+                # The effect is applied before the answer, at the endpoint and at the place it redirects to: a client that
+                # follows the redirect applies it twice.
+                fake.effects.append(scope["path"])
+                moved = scope["path"] == "/moved"
+                await send({"type": "http.response.start", "status": 202 if moved else fake.redirect,
+                            "headers": [] if moved else [(b"location", b"/moved")]})
+                await send({"type": "http.response.body", "body": b""})
+                return
+            sent, original = False, receive
+
+            async def receive():
+                nonlocal sent
+                if sent:
+                    return await original()
+                sent = True
+                return {"type": "http.request", "body": body, "more_body": False}
         if hint_as is None:
             return await app(scope, receive, send)
 

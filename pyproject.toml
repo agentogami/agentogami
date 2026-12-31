@@ -36,7 +36,7 @@ dependencies = [
     "openai==2.45.0",
     "google-genai==2.33.0",
     "fastmcp==3.4.10",
-    "mcp==1.28.1",
+    "mcp==1.30.0",
     "sqlalchemy[asyncio]==2.0.55",
     "alembic==1.20.1",
     "psycopg[binary]==3.3.7",
@@ -85,7 +85,7 @@ mysql = ["PyMySQL==1.2.3"]
 # uvicorn, exact pins. `python -m agentogami.hosts` needs it; nothing below `agentogami/hosts/api.py` imports either.
 #     pip install -e '.[kernel,service]'
 # Versions: fastapi moved on from the version reference locks by Dependabot #72; uvicorn is the version mcp's
-# own requirement already installs with the kernel extra (reference locks 0.42.0, older than mcp 1.28.1's resolve).
+# own requirement already installs with the kernel extra (reference locks 0.42.0, older than mcp's resolve).
 # Starlette comes with fastapi, at the version fastmcp and mcp already resolve.
 service = [
     "fastapi==0.162.0",
