@@ -10,9 +10,10 @@ The date records this development entry, not a publication date.
   downloads a chat model and the embedding model, and Studio, the Brain, the self-test, live agents and the knowledge search use them.
   One more line connects an Ollama you already run, or your NVIDIA card. A mixed setup keeps the Brain on one OpenRouter key and answers
   visitors on your machine. docs/QUICKSTART.md says what each kind of machine can do.
-- Studio connects a local model server in one step. "Connect" on the Ollama, LM Studio, vLLM or SGLang, or Infinity card finds the models and
+- Studio connects a local model server in one step. "Connect" on the Ollama, vLLM or SGLang, or Infinity card finds the models and
   saves the server, no key asked; the model lists show only models the server has, and "Test connection" asks one of them. Until now nothing
-  could save a local server, and the lists named models nobody had installed.
+  could save a local server, and the lists named models nobody had installed. In Docker each card starts with `host.docker.internal`, the
+  address that works there; `localhost` asked Studio itself and read "No models found at this address".
 - A live agent can use a model server that runs in a container of this machine (`AGENTOGAMI_GOLIVE_NETWORK`, docs/SELF-HOSTING.md), and a
   deploy file for `prod` may give a declared local server (`server: ollama` or `vllm`) the price 0.
 - Fix: a document can be read with a local embedding model. A request was given up after 5 seconds, which a model server needs to load the

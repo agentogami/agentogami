@@ -245,13 +245,23 @@ _SUPPORTED_PROVIDERS: tuple[dict[str, Any], ...] = (
         "wire": "openai",
         "slots": ["embedding", "rerank"],
         "badge": "Local Sidecar",
-        "default_url": "http://127.0.0.1:7997/v1",
+        "default_url": "http://localhost:7997/v1",
         "env_vars": [],
         "cloud": False,
         "local_only": True,
         "needs_key": False,
     },
 )
+
+
+# Docker puts this file in every container it starts.
+_IN_DOCKER = Path("/.dockerenv")
+
+
+def _first_address(url: str) -> str:
+    """The address a card starts with. In a container `localhost` is the container itself, where port 8000 is Studio, so a server on this
+    machine is reached by the name Docker gives the machine (docker-compose.yml adds it on Linux)."""
+    return url.replace("//localhost:", "//host.docker.internal:") if _IN_DOCKER.exists() else url
 
 
 # The address a provider's models are reached at when the owner saved none (a reasoning-content endpoint is told by its host).
@@ -492,7 +502,7 @@ def provider_api_router(
                 "wire": spec["wire"],
                 "slots": spec["slots"],
                 "badge": spec["badge"],
-                "base_url": (saved or {}).get("base_url") or spec["default_url"],
+                "base_url": (saved or {}).get("base_url") or _first_address(spec["default_url"]),
                 "fixed_url": mode == "cloud" and pid != "bedrock",
                 "needs_key": spec["needs_key"],
                 "status": "connected" if connected else "unconfigured",

@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from types import SimpleNamespace
 from typing import Any
@@ -27,6 +28,7 @@ from agentogami.kernel.gateway.catalog import (
     ModelCatalogEntry,
     ReasoningCapability,
     clear_runtime_discovered,
+    discover_openai_compat,
     register_runtime_entries,
     resolve_model,
 )
@@ -406,3 +408,28 @@ def test_a_chat_server_that_speaks_openai_has_its_own_card() -> None:
     cards = {card["id"]: card for card in provider_api._SUPPORTED_PROVIDERS if card["local_only"]}
     assert cards["vllm"]["slots"] == ["llm"] and cards["vllm"]["needs_key"] is False
     assert "vLLM" in cards["vllm"]["name"] and "SGLang" in cards["vllm"]["name"] and "vLLM" not in cards["infinity"]["name"]
+
+
+def test_a_local_card_starts_with_the_address_of_this_machine_as_studio_sees_it(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    """In a container `localhost` is the container: "Connect" on the vLLM card asked Studio itself on its own port 8000, and the
+    owner read "No models found at this address" with the server running beside it."""
+    client = _sealed_app()
+
+    def shown() -> dict[str, str]:
+        return {card["id"]: card["base_url"] for card in client.get("/api/providers").json()["providers"]
+                if card["id"] in ("ollama", "vllm", "infinity")}
+
+    monkeypatch.setattr(provider_api, "_IN_DOCKER", tmp_path / "absent")
+    assert shown() == {"ollama": "http://localhost:11434/v1", "vllm": "http://localhost:8000/v1", "infinity": "http://localhost:7997/v1"}
+    monkeypatch.setattr(provider_api, "_IN_DOCKER", tmp_path)
+    assert shown() == {"ollama": "http://host.docker.internal:11434/v1", "vllm": "http://host.docker.internal:8000/v1",
+                       "infinity": "http://host.docker.internal:7997/v1"}
+
+
+def test_a_found_model_keeps_the_name_its_server_gives_it() -> None:
+    models = httpx.MockTransport(lambda request: httpx.Response(200, json={"data": [{"id": "local-chat", "max_model_len": 100_000}]}))
+    try:
+        [found] = asyncio.run(discover_openai_compat("vllm", "http://127.0.0.1:8000/v1", http_client=httpx.AsyncClient(transport=models)))
+    finally:
+        clear_runtime_discovered()
+    assert (found.display_name, found.wire_model_id, found.context_window) == ("local-chat", "local-chat", 100_000)

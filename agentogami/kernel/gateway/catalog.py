@@ -719,7 +719,7 @@ async def discover_openai_compat(
             wire_id = str(row["id"]).strip()
             ctx = row.get("max_model_len") or row.get("context_length") or DEFAULT_CUSTOM_WINDOW
             discovered.append(_build_entry(provider_id, wire_id, {
-                "name": f"{wire_id} ({provider_id})",
+                "name": wire_id,
                 "limit": {"context": int(ctx) if isinstance(ctx, int) and ctx > 0 else DEFAULT_CUSTOM_WINDOW, "output": 8192},
                 "cost": {"input": 0.0, "output": 0.0},
             }))
