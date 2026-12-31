@@ -21,7 +21,7 @@ from agentogami.adapters.secrets import variable_for
 from agentogami.hosts.client import DeployModelsRefused, load_client
 from agentogami.hosts.golive_deployer import DeployerConfig
 from agentogami.hosts.golive_service import config_doc, provider_refs
-from agentogami.hosts.knowledge_wiring import new_index_size
+from agentogami.hosts.knowledge_wiring import RERANKER_MODEL, RERANKER_URL_VAR, new_index_size
 from agentogami.kernel.compose.validation import MINIMUM_CONTEXT_LENGTH, validate
 
 REPO = Path(__file__).resolve().parents[2]
@@ -255,3 +255,11 @@ def test_only_the_model_servers_are_on_the_network_live_agents_join():
         name = variable_for(SecretRef(secret=secret))
         assert read(SERVER)["services"]["app"]["environment"][name] == read(SERVER)["services"]["golive"]["environment"][name]
 
+
+
+def test_a_reranker_named_in_the_env_file_reaches_studio_and_the_live_agents():
+    base, shipped = read(REPO / "docker-compose.yml")["services"], read(REPO / "deploy" / "compose.local-reranker.yml")["services"]
+    for service in ("app", "golive"):
+        assert base[service]["environment"][RERANKER_URL_VAR] == "${" + RERANKER_URL_VAR + ":-}"
+        assert shipped[service]["environment"][RERANKER_URL_VAR] == "http://reranker:7997/v1"
+    assert _argument(shipped["reranker"]["command"], "--served-model-name") == RERANKER_MODEL

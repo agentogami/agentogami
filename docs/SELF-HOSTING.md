@@ -176,6 +176,7 @@ after it prepares its folders as root. It uses the host's network, because it re
 | `AGENTOGAMI_GOLIVE_PORTS` | `8100-8199` | The chat pages' ports, on `127.0.0.1` |
 | `AGENTOGAMI_GOLIVE_SUBNETS` | empty: `10.231.0.0/16` | The private range the agents' networks are taken from. Set another when that one is in use on this host (two stacks on one host need two ranges) |
 | `AGENTOGAMI_GOLIVE_NETWORK` | empty | A Docker network each live agent joins as well, for a model server that runs in a container of this machine. The local-models files set it ([Quickstart](QUICKSTART.md#no-api-key-local-models-with-ollama)) |
+| `AGENTOGAMI_RERANKER_URL` | empty | The address of a reranker for the knowledge search, for example `http://reranker:7997/v1`. The server must answer `POST <address>/rerank` with the model `baai/bge-reranker-v2-m3`. `deploy/compose.local-reranker.yml` runs one and sets this ([Model providers](PROVIDERS.md#a-reranker-for-the-knowledge-search)) |
 | `DOCKER_SOCKET` | `/var/run/docker.sock` | Your Docker socket, for example `$XDG_RUNTIME_DIR/docker.sock` with rootless Docker |
 
 Run `docker compose` from the same folder each time, or set `AGENTOGAMI_GOLIVE_HOME` to an absolute path: the deployer finds its
