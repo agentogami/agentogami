@@ -11,6 +11,8 @@
   can send it in a header of the vendor's own (docs/ADDING-A-CONNECTION.md).
 - An answer starts sooner in every channel. The worker looked for new messages once a second, so a message waited up to a second before
   the model was asked; a message saved in the same process now starts at once.
+- Fix: "Send the same message again" in Studio sends the files of the failed message again. It sent the text alone, so the Brain
+  answered that no file had arrived. Thanks to @jay23606 (#429).
 
 ## [0.2.0] - 2026-12-31
 
