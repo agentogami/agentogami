@@ -7,6 +7,11 @@ name: Image
 # installs an x86_64 wheel, and an emulated arm64 build of the app would take several times as long. On another platform
 # `docker compose up` cannot pull the image and builds it from source instead.
 # The images hold no secret: the build context has no .env (.dockerignore), and keys reach a container only at run time.
+# Docker Hub is a second home for the same images (docker.io/<namespace>/agentogami and agentogami-ocr, same tags). It is
+# on only when the repository variable DOCKERHUB_USERNAME is set, with the secret DOCKERHUB_TOKEN (an access token that may
+# read and write); DOCKERHUB_NAMESPACE names the organization when it differs from `agentogami`. Without the variable this
+# workflow publishes to ghcr.io alone, as before. Docker Hub is used only on a push (to main, or a release tag), never on a
+# run started by hand, and this workflow never runs for a pull request, so outside code never runs next to that token.
 
 on:
   push:
@@ -52,10 +57,17 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: ${{ vars.DOCKERHUB_USERNAME != '' && github.event_name == 'push' }}
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/agentogami/${{ matrix.image }}
+          images: |
+            name=ghcr.io/agentogami/${{ matrix.image }}
+            name=docker.io/${{ vars.DOCKERHUB_NAMESPACE || 'agentogami' }}/${{ matrix.image }},enable=${{ vars.DOCKERHUB_USERNAME != '' && github.event_name == 'push' }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
