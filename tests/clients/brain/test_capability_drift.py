@@ -137,7 +137,7 @@ def _named_queries_are_read_only():
 def _dry_runs_read_and_never_write():
     """RF-18 (owner decision 2026-11-14): try_named_query reads real rows only through the SQL kit's named read (a READ ONLY
     transaction whose login is proved unable to write, the tenant predicate, a row cap of at most 1,000); try_connector_read
-    refuses an operation that is not a GET before anything is sent. Both are READs with no card
+    refuses an operation that is not a read (`connector_recipes.is_read`) before anything is sent. Both are READs with no card
     (tests/hosts/test_brain_trials.py, test_brain_trials_dispatch.py)."""
     from agentogami.hosts import brain_trials
     from brain.trial_tools import TryQueryArgs, try_connector_read, try_named_query
@@ -151,7 +151,7 @@ def _dry_runs_read_and_never_write():
         pass
     else:
         raise AssertionError("a try may ask for more than 1,000 rows")
-    assert "if tool['method'] != 'GET':" in source
+    assert "if not recipe.is_read(tool):" in source
     # review finding 1: rows only on a login the client marked as theirs alone; finding 2: a read marks the run, nothing goes out
     assert "if dedicated is not True:" in source and source.count("mark_client_data_read(") >= 2
     from agentogami.capabilities.web import adapter as web

@@ -192,7 +192,7 @@ def test_the_upload_place_the_brain_names_is_studios_own_label():
 def test_the_p11_core_reads_a_large_mixed_language_document_set_mindfully():
     """Owner's real case: 8 long Persian and English reports (about 2 MB of text). The p11 core: (i) ingest every selection before
     searching, (ii) a few targeted searches per document, not a fixed small number in total, (iii) the agent's instructions
-    grounded in what the documents cover, with a citation rule and a "say so" rule, (iv) the user's language, and searches in
+    grounded in what the documents cover, with a "say so" rule, (iv) the user's language, and searches in
     both languages."""
     core = _flat(prompt.render_static_prompt(prompt_version="p11", tools=kernel.prompt_tool_names()))
     assert "never whole: ingest every selection first, each once, then start from the site overview and each ingest outline" in core  # (i)
@@ -201,8 +201,8 @@ def test_the_p11_core_reads_a_large_mixed_language_document_set_mindfully():
     # (iii) lives in the playbook the brain opens to write the instructions (context budget: the core is in every request)
     playbook = _flat((REPO / "clients" / "brain" / "skills" / "designing-agent-instructions" / "SKILL.md").read_text(encoding="utf-8"))
     assert ("An agent that answers from documents has instructions that name what they cover (topics, languages, document "
-            "names), answer in the user's language, cite the document each answer comes from, and say so when the documents do "
-            "not say.") in playbook
+            "names), answer in the user's language, and say so when the documents do not say.") in playbook
+    assert "cite the document" not in playbook   # the platform lists the documents under the answer itself (hosts/run_citations.py)
     assert "at most one search per language per document (mixed Persian and English: both)" in core                       # (iv)
 
 

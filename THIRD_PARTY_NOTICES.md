@@ -650,6 +650,43 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## GraphQL-core (reading a GraphQL request's text)
+
+Dependency: `graphql-core==3.3.3`, MIT, Python >=3.10, no required transitive
+dependencies. Official distribution:
+https://pypi.org/project/graphql-core/3.3.3/ . Wheel
+`graphql_core-3.3.3-py3-none-any.whl` SHA256:
+`767a890a979db62c32c75663893a027a6be166c47fb8f74abbe8b9a5b798f69f`.
+No GraphQL-core source is copied into agentogami. Licence reproduced verbatim from
+`graphql_core-3.3.3.dist-info/licenses/LICENSE` (SHA256
+`c8d669d56efbd9b9229555c35ad619f6bea49742591442d2e36c79088115cd74`).
+
+```
+MIT License
+
+Copyright (c) GraphQL Contributors (GraphQL.js)
+Copyright (c) Syrus Akbary (GraphQL-core 2)
+Copyright (c) Christoph Zwerschke (GraphQL-core 3)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## opencode
 
 Source: https://github.com/anomalyco/opencode (read at commit `aec0b9a`; licence from the root `LICENSE`).

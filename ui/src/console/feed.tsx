@@ -8,6 +8,8 @@ import { channelKey, useFormat } from './parts';
 const SHOWN = new Set(['run.admitted', 'run.completed', 'run.failed', 'run.limit_reached', 'run.cancelled', 'attempt.settled',
   'tool.audited', 'tool.denied', 'approval.requested', 'approval.decided', 'operation.outcome', 'citation.emitted']);
 const KEEP = 40;
+/** A document the agent always has in front of it is recorded with every turn: no step of the work, so no line of its own. */
+const isShown = (event: ConsoleEvent) => SHOWN.has(event.type) && event.facts.in_view !== true;
 
 /** The newest events, then each new one as the host exports it (`/api/owner/console/events`, server-sent events). The
  * browser's EventSource reconnects by itself and resumes after the last id it saw. */
@@ -18,7 +20,7 @@ export function useLiveEvents(initial: ConsoleEvent[] | undefined, cursor: strin
   useEffect(() => {
     if (!initial || seeded.current) return;
     seeded.current = true;
-    setEvents(initial.filter(event => SHOWN.has(event.type)).slice(0, KEEP));
+    setEvents(initial.filter(isShown).slice(0, KEEP));
   }, [initial]);
   // The stream opens once, at the first cursor this page saw. A later overview's cursor is the newest event at its own
   // read, which is usually behind what the open stream has already pushed: reopening there would replay those events.
@@ -29,7 +31,7 @@ export function useLiveEvents(initial: ConsoleEvent[] | undefined, cursor: strin
     source.addEventListener('event', message => {
       try {
         const event = JSON.parse((message as MessageEvent<string>).data) as ConsoleEvent;
-        if (!SHOWN.has(event.type)) return;
+        if (!isShown(event)) return;
         // The browser reconnects by itself after a drop and resumes from the last id, which can repeat the last frames.
         setEvents(current => current.some(seen => seen.run_id === event.run_id && seen.seq === event.seq)
           ? current : [event, ...current].slice(0, KEEP));

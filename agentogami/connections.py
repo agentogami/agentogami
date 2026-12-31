@@ -16,7 +16,8 @@ This module is pure data handling (no network, no import of the brain):
   that classifies a call: the classes are recorded in the allowlist when the tools are listed (`hosts/client_mcp.discover`);
 - `connector(entry)` is an http entry's requests (`tools.requests`) as the draft that `propose_connector` makes of an API's document:
   the same fields, checked by the same grammar (`connector_recipes.check`) and run by the same code, so a tool's class comes from
-  the method that is sent, whatever the file says; the file says the same or it does not ship;
+  what is sent, whatever the file says (`connector_recipes.is_read`: a GET, or a GraphQL text proven to be one query); the file says the
+  same or it does not ship;
 - `filled(entry, address)` puts the one part of the address that differs per account (`https://{shop}.vendor.example`, `reach.asks`) in
   its place: a single host label, so nothing the model or a person gives can lead a request or a key to another vendor's host;
 - `find(query)` is what the designer's `find_connection` returns, and `staging(slug)` what `record_connection_need` with
@@ -42,6 +43,9 @@ from urllib.parse import urlsplit
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
+
+from agentogami.connector_recipes import is_read
+from agentogami.graphql_reads import MAX_GRAPHQL_CHARS, operation
 
 __all__ = ["CATALOG_VERSION", "Entry", "MAX_FOUND", "MAX_STEPS", "address_of", "catalog", "connector", "entry_for_url", "filled", "find", "load_entry", "problems",
            "reviewed_digest", "reviewed_reads", "schema_text", "served_pin", "staging"]
@@ -114,7 +118,8 @@ class Param(_Strict):
 class Request(_Strict):
     """What one tool of a web API sends: the fields a connector made in conversation has (agentogami/connector_recipes.py)."""
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] = Field(description=(
-        "GET is a read and is listed in tools.read; every other method is a write and is listed in tools.write."))
+        "GET is a read and is listed in tools.read; so is a POST whose graphql is one query. Every other request is a write and is listed "
+        "in tools.write."))
     path: Annotated[str, StringConstraints(min_length=1, max_length=MAX_PATH_CHARS)] = Field(description=(
         "The path after reach.url, with {param} where an input goes."))
     query: dict[str, str | int | float | bool] = Field(default_factory=dict, description=(
@@ -123,6 +128,11 @@ class Request(_Strict):
     params: list[Param] = Field(default_factory=list, max_length=MAX_TOOLS)
     body: dict[str, Any] | None = Field(default=None, description=(
         "For a write: the JSON object it sends; a value that is exactly {param} is that input."))
+    graphql: Annotated[str, StringConstraints(min_length=1, max_length=MAX_GRAPHQL_CHARS)] | None = Field(default=None, description=(
+        "For a GraphQL API, instead of body, with method POST: the whole text of one query or one mutation, fixed. A query without a "
+        "directive is a read; a text the platform cannot read is refused."))
+    variables: dict[str, Any] = Field(default_factory=dict, description=(
+        "With graphql: its variables by name; a value that is exactly {param} is that input. An input goes nowhere else."))
     description: Annotated[str, StringConstraints(min_length=1, max_length=MAX_ABOUT_CHARS)] = Field(description=(
         "What the agent reads about the tool: what it gives or changes, and what each input means. Your own words."))
 
@@ -217,17 +227,36 @@ class Entry(_Strict):
             raise ValueError("tools.requests holds one request for each tool in read and write, and no other")
         held = _KEY_HEADERS | {name.casefold() for name in (self.auth.header, self.auth.token_header) if name}
         for name, request in self.tools.requests.items():
-            if name in read and request.method != "GET":
-                raise ValueError(f"{name} is listed as a read but is sent as {request.method}: only a GET is a read, so list it in write")
-            if name in write and request.method == "GET":
-                raise ValueError(f"{name} is listed as a write but is sent as GET, which runs without asking: a GET that changes something "
-                                 "cannot be a tool")
+            if request.graphql is not None:
+                try:
+                    operation(request.graphql)
+                except ValueError as error:
+                    raise ValueError(f"{name}: {error}") from None
+            reads = is_read(_sent(request))
+            if name in read and not reads:
+                raise ValueError(f"{name} is listed as a read but is sent as {request.method}: only a GET, or a POST whose graphql is one query "
+                                 "without a directive, is a read, so list it in write")
+            if name in write and reads:
+                raise ValueError(f"{name} is listed as a write but is sent as {'GET' if request.graphql is None else 'a GraphQL query'}, which "
+                                 "runs without asking: a read that changes something cannot be a tool")
             sent = [header for header in request.headers if header.casefold() in held]
             if sent:
                 raise ValueError(f"{name} sends the header {sent[0]}: the platform adds the person's key, the file never does")
             loose = [param.name for param in request.params if not param.required and "{" + param.name + "}" in request.path]
             if loose:
                 raise ValueError(f"{name}: {loose[0]} stands in the path, so it is required: true")
+
+
+def _sent(request: Request) -> dict:
+    """What a request sends and how, in the fields of a connector's tool (`connector_recipes.is_read` judges those)."""
+    found = {"method": request.method, "path": request.path, "query": dict(request.query), "headers": dict(request.headers)}
+    if request.body is not None:
+        found.update(body=request.body, body_format="json")
+    if request.graphql is not None:
+        found["graphql"] = request.graphql
+    if request.variables:
+        found["variables"] = request.variables
+    return found
 
 
 # ---- the part of an address that differs per account ----------------------------------------------------------------------
@@ -370,12 +399,8 @@ def connector(entry: Entry) -> dict | None:
     tools = []
     for name in [*entry.tools.read, *entry.tools.write]:
         request = entry.tools.requests[name]
-        tool = {"name": name, "method": request.method, "path": request.path, "query": dict(request.query),
-                "headers": dict(request.headers), "params": [param.model_dump() for param in request.params],
-                "description": request.description}
-        if request.body is not None:
-            tool.update(body=request.body, body_format="json")
-        tools.append(tool)
+        tools.append({"name": name, **_sent(request), "params": [param.model_dump() for param in request.params],
+                      "description": request.description})
     return {"draft": {"source": "catalog", "name": entry.name, "description": "", "warnings": [], "secret_refs": [], "operations": [],
                       "spec": {"base_url": entry.reach.url, "headers": {}, "tools": tools}},
             "auth": _connector_auth(entry), "probe": entry.probe}

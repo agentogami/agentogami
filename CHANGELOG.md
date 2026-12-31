@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- A ready connection can use a GraphQL API. Such an API takes reads and changes at one address by `POST`, so until now each read would have
+  asked the client first. The platform now reads the request's fixed text with a GraphQL parser: exactly one query without a directive is a
+  read, everything else is a write that asks first or is refused, and an input only ever becomes a variable
+  (docs/ADDING-A-CONNECTION.md, "A GraphQL API"). New dependency: `graphql-core` 3.3.3 (MIT).
 - A live agent can answer a voice platform. With the request header `X-Agentogami-Voice: on` on `/v1/chat/completions`, the answer leaves
   sentence by sentence as the model writes it, a note such as "Let me check." is spoken before a tool runs, and nothing asks to take spoken
   words back. Without the header nothing changes.
@@ -13,6 +17,10 @@
   the model was asked; a message saved in the same process now starts at once.
 - Fix: "Send the same message again" in Studio sends the files of the failed message again. It sent the text alone, so the Brain
   answered that no file had arrived. Thanks to @jay23606 (#429).
+- An agent that has a document always in front of it is no longer told to write the document's name into its answer. The platform lists the
+  document under the answer itself, in the chat page, the widget, Studio and `x_agentogami.citations` (`in_view: true`), on every answer.
+  The Brain no longer writes "cite the document each answer comes from" into a new agent. An agent built before keeps its own line until
+  its owner asks the Brain to change it.
 
 ## [0.2.0] - 2026-12-31
 

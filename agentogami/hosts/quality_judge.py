@@ -646,7 +646,7 @@ def _citations(events, messages_by_run):
     """Each `citation.emitted` event with its source id and the passage text its tool return holds for that source
     (`_citation_text`), in event order; the text is None when the return is absent or out of bounds."""
     for item in events:
-        if item.type.value != 'citation.emitted':
+        if item.type.value != 'citation.emitted' or item.payload.get('in_view') is True:   # in view: the judge has the whole block
             continue
         source = item.payload.get('source_id')
         text = _citation_text(messages_by_run.get(item.run_id, ()), item.payload.get('tool_call_id'),

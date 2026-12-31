@@ -76,7 +76,7 @@ from agentogami.kernel.context.compaction import Compaction
 from agentogami.kernel.context.pairs import PairIntegrity
 from agentogami.kernel.context.identity import IdentityCheck
 from agentogami.kernel.context.recovery import RecoveryInRun
-from agentogami.kernel.context.tail import Asker, MemoryIndex, PinnedDocuments, ReplyLanguage, RequestStatus, RequestTail, Today
+from agentogami.kernel.context.tail import Asker, MemoryIndex, PinnedDocuments, RecordInView, ReplyLanguage, RequestStatus, RequestTail, Today
 from agentogami.kernel.context.tools import ToolExposure
 from agentogami.kernel.context.typed_answer import TypedAnswerCheck
 from agentogami.kernel.context.work import WorkRecommendation
@@ -122,6 +122,7 @@ def build_engine(
     text_only_sessions: Sequence[str] = (),
     questions_off: bool = False,
     pinned: PinnedDocuments | None = None,
+    record_in_view: RecordInView | None = None,
     memory: MemoryIndex | None = None,
     asker: Asker | None = None,
     unlisted: frozenset[str] = frozenset(),
@@ -157,7 +158,7 @@ def build_engine(
     # H3-06: layer 7 reads the stored history for every agent, never the copy shortening or compaction changed
     #, so research the brain opened stays in its records after its result is shortened.
     tail = RequestTail(volatile, untrusted=frozenset(untrusted), status=status,
-                       canonical_history=True, reply_language=reply_language, today=today, pinned=pinned, memory=memory,
+                       canonical_history=True, reply_language=reply_language, today=today, pinned=pinned, record_in_view=record_in_view, memory=memory,
                        asker=asker,
                        projections=context_processor, trim_on_return=trim_on_return)
     pairs = PairIntegrity()  # after every client capability, before the tail: the same

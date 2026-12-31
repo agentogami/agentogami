@@ -14,6 +14,9 @@ The runtime writes one `citation.emitted` event for each passage or page a knowl
 - **Only what the answer was taken from.** `list_knowledge` and `get_outline` cite their first chunk so the judge sees what the model
   saw (hosts/quality_judge.py), but a library map is not a source of an answer: `STRUCTURE_TOOLS` are left out here (in SQL, so
   they do not use the read window either), and `find_mentions` cites one chunk per document (review of R5).
+- **A document the agent had in front of it** is listed too, after the searched ones and marked `in_view`: the engine records each
+  document it placed whole in the run's prompt (`FencedCitations.write_in_view`, payload `in_view: true`), so the list needs nothing
+  from the answer's text. It means "the agent had this in front of it" and says nothing about which one the answer used.
 - **No passage text** (it can be long, and the widget is public), and at most `MAX_CITATIONS` sources.
 - **The reader is the run's.** The run is read through `Runtime.result(run_id, principal)` first, the one check every run
   route uses (another subject's run is a 404, the same as a missing one), then its events under the principal's scope.
@@ -21,14 +24,14 @@ The runtime writes one `citation.emitted` event for each passage or page a knowl
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.state import tables
 from agentogami.kernel.state.repositories import in_scope
 
-__all__ = ["MAX_CITATIONS", "STRUCTURE_TOOLS", "Citation", "cited_payloads", "citations_of", "not_structure", "run_citations"]
+__all__ = ["MAX_CITATIONS", "STRUCTURE_TOOLS", "Citation", "cited_payloads", "citations_of", "is_in_view", "not_structure", "run_citations"]
 
 MAX_CITATIONS = 8
 _READ = 200           # events read for one run: far more than 8 distinct sources, bounded however many a long run cites
@@ -39,23 +42,32 @@ STRUCTURE_TOOLS = ("list_knowledge", "get_outline")
 
 
 class Citation(BaseModel):
-    """One source of an answer: where a person can read it (`url`, or `null` for a document) and what to call it."""
+    """One source of an answer: where a person can read it (`url`, or `null` for a document) and what to call it. `in_view`: the agent
+    had the whole document in front of it and looked nothing up; absent for a source a tool returned."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     title: str
     url: str | None
+    in_view: bool = Field(default=False, exclude_if=lambda value: value is False)
 
 
-def _citation(source: object) -> Citation | None:
+def is_in_view(payload: object) -> bool:
+    """Whether a `citation.emitted` payload is a document the engine placed in the prompt, not a passage a tool returned."""
+    return isinstance(payload, dict) and payload.get("in_view") is True
+
+
+def _citation(source: object, in_view: bool = False) -> Citation | None:
     if not isinstance(source, str):
         return None
-    from agentogami.capabilities.knowledge.store import cited_name   # here: a host whose agents have no knowledge never loads it
-    place = " ".join(cited_name(source).replace("\0", "").split())
+    if not in_view:   # a document in view is recorded by its name, with no chunk range to take off
+        from agentogami.capabilities.knowledge.store import cited_name   # here: a host whose agents have no knowledge never loads it
+        source = cited_name(source)
+    place = " ".join(source.replace("\0", "").split())
     if not place:
         return None
     is_page = place.lower().startswith(("http://", "https://")) and " " not in place and len(place) <= _URL
-    return Citation(title=place[:_TITLE], url=place if is_page else None)
+    return Citation(title=place[:_TITLE], url=place if is_page else None, in_view=in_view)
 
 
 def not_structure(events):
@@ -64,13 +76,14 @@ def not_structure(events):
 
 
 def citations_of(payloads: list[object]) -> list[Citation]:
-    """The distinct sources of `citation.emitted` payloads, in the order first cited, at most `MAX_CITATIONS`. A payload of a
-    structure tool (`STRUCTURE_TOOLS`) is not a source of the answer and is skipped."""
+    """The distinct sources of `citation.emitted` payloads, in the order first cited, at most `MAX_CITATIONS`; the documents in view
+    come after what the run looked up, so they never push a looked-up source off the list. A payload of a structure tool
+    (`STRUCTURE_TOOLS`) is not a source of the answer and is skipped."""
     found: dict[str, Citation] = {}
-    for payload in payloads:
+    for payload in sorted(payloads, key=is_in_view):
         if isinstance(payload, dict) and payload.get("tool") in STRUCTURE_TOOLS:
             continue
-        citation = _citation(payload.get("source") if isinstance(payload, dict) else None)
+        citation = _citation(payload.get("source") if isinstance(payload, dict) else None, is_in_view(payload))
         if citation is not None and (citation.url or citation.title) not in found:
             found[citation.url or citation.title] = citation
             if len(found) == MAX_CITATIONS:

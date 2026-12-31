@@ -120,7 +120,9 @@ RUN_ANSWER: dict[str, Any] = {
                                   "holds what it had. failed: the provider refused the request (see refused). cancelled: the run was stopped."},
         "answer": {"type": ["string", "null"], "description": "The agent's answer; null while it is working or when the run was cancelled."},
         "citations": {"type": "array", "description": "The sources the answer was taken from.",
-                      "items": {"type": "object", "properties": {"title": {"type": "string"}, "url": {"type": ["string", "null"]}},
+                      "items": {"type": "object", "properties": {"title": {"type": "string"}, "url": {"type": ["string", "null"]},
+                                                             "in_view": {"type": "boolean", "description":
+                                                                         "true: a document the agent had in front of it, not one it searched."}},
                                 "required": ["title", "url"], "additionalProperties": False}},
         "run_id": {"type": "string", "description": "This turn's run. Pass it to get_run."},
         "conversation_id": {"type": ["string", "null"], "description": "Pass it to ask to continue this conversation; null from get_run."},

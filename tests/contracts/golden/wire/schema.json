@@ -2366,8 +2366,13 @@
     },
     "Citation": {
       "additionalProperties": false,
-      "description": "One source of an answer: where a person can read it (`url`, or `null` for a document) and what to call it.",
+      "description": "One source of an answer: where a person can read it (`url`, or `null` for a document) and what to call it. `in_view`: the agent\nhad the whole document in front of it and looked nothing up; absent for a source a tool returned.",
       "properties": {
+        "in_view": {
+          "default": false,
+          "title": "In View",
+          "type": "boolean"
+        },
         "title": {
           "title": "Title",
           "type": "string"
