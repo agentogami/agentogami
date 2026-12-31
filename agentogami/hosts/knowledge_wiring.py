@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from agentogami.capabilities.knowledge.ingest import PageDiscovery
 from agentogami.contracts import SpecRejected
@@ -29,6 +30,28 @@ PAGE_TOKEN_ESTIMATE = 1000
 # `embedding_dimensions_supported`) at the next contracts bump: DeployModelSpec is on the contract surface (spec 01 4.2), and a bump
 # for one field brings a drain step.
 FIXED_EMBEDDING_DIMENSIONS = {"baai/bge-m3": 1024}
+
+
+RERANKER_URL_VAR = "AGENTOGAMI_RERANKER_URL"
+RERANKER_MODEL = "baai/bge-reranker-v2-m3"
+
+
+def reranker_at(environ):
+    """The reranker this server's searches ask (`AGENTOGAMI_RERANKER_URL`, the address of an OpenAI-style server with a `/rerank`
+    route that serves `RERANKER_MODEL`), or None (off). Only a plain http(s) address with a host and no user, query or fragment;
+    anything else is refused (a ValueError), as for the OCR service. The operator's own server: no key and no price."""
+    from agentogami.contracts import Secret
+    from agentogami.hosts.model_portal import NO_KEY
+    from agentogami.kernel.gateway.build import ProviderModel
+    value = (environ.get(RERANKER_URL_VAR) or "").strip()
+    if not value:
+        return None
+    parts = urlsplit(value)
+    if (not value.isprintable() or parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password
+            or parts.query or parts.fragment):
+        raise ValueError(f"{RERANKER_URL_VAR} must be an http(s) address such as http://reranker:7997/v1")
+    return ProviderModel(wire="openai", base_url=value.rstrip("/"), model_name=RERANKER_MODEL, api_key=Secret(NO_KEY),
+                         max_output_tokens=1, server="vllm", unbilled_errors_source="the operator's own server")
 
 
 def ocr_configured(environ):

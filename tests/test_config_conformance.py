@@ -75,7 +75,7 @@ class TestKernelOwnedDefaults:
         from agentogami.hosts import console, operator_audit, provider_keys
         from agentogami.kernel.gateway import probe
         assert provider_keys.PREVIOUS == "#previous" and operator_audit.CHANGES_SHOWN == console.LIST_LIMIT == 50
-        assert probe.PROBE_TIMEOUT_S == 15.0
+        assert (probe.PROBE_TIMEOUT_S, probe.LOCAL_PROBE_TIMEOUT_S) == (15.0, 60.0)
 
     def test_the_operator_route_has_two_fallbacks_per_role_and_keeps_20_earlier_versions(self) -> None:
         # REFERENCE-PARAMETERS "Operator area: model routing" rows (NET-NEW: two fallbacks and the note's length; OBSERVED: the
@@ -466,9 +466,13 @@ class TestReadyConnectionDefaults:
         assert descriptions.MAX_DESCRIPTION_CHARS == 1_200 and descriptions._MAX_PASSES == 8
         assert (connections.MAX_FOUND, connections.MAX_STEPS, connections.MAX_NOTE_CHARS, connections.MAX_ALSO_CALLED) == (
             5, 5, 600, 12)
+        assert (connections.MAX_PATH_CHARS, connections.MAX_ABOUT_CHARS) == (512, 300)
+        assert connections.Param(name="limit", type="integer").required is False
         text = (_REPO_ROOT / "docs" / "REFERENCE-PARAMETERS.md").read_text(encoding="utf-8")
         for name, label in (("descriptions.MAX_DESCRIPTION_CHARS", "OBSERVED"), ("descriptions._MAX_PASSES", "NET-NEW"),
                             ("connections.MAX_FOUND", "NET-NEW"), ("connections.MAX_STEPS", "NET-NEW"),
-                            ("connections.MAX_NOTE_CHARS", "NET-NEW"), ("connections.MAX_ALSO_CALLED", "NET-NEW")):
+                            ("connections.MAX_NOTE_CHARS", "NET-NEW"), ("connections.MAX_ALSO_CALLED", "NET-NEW"),
+                            ("connections.MAX_PATH_CHARS", "NET-NEW"), ("connections.MAX_ABOUT_CHARS", "NET-NEW"),
+                            ("connections.Param.required", "NET-NEW")):
             row = next(line for line in text.splitlines() if f"`{name}`" in line)
             assert f"**{label}**" in row, name

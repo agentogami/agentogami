@@ -398,12 +398,18 @@ def test_every_shipped_deploy_file_uses_declared_vendor_endpoints_only(tmp_path:
     generated = create_client("template-probe", tmp_path / "template-probe").target
     template = sorted((generated / "deploy").glob("*.yaml"))
     assert [path.name for path in template] == ["dev.yaml", "prod.yaml"]
+    # A model server of the stack itself (`server: ollama` or `vllm`): plain http to a service that a compose file of deploy/ runs,
+    # so a shipped file never sends a prompt to a server outside this machine under a local name.
+    services = {name for compose in (REPO / "deploy").glob("compose.*.yml")
+                for name in yaml.safe_load(compose.read_text(encoding="utf-8"))["services"]}
     problems = []
     for path in files + template:
         where = f"agentogami new template-probe: {path.relative_to(generated).as_posix()}" if path in template else path.relative_to(REPO).as_posix()
         for name, provider in load_deploy(path).providers.items():
             url = urlsplit(provider.base_url)
             expected = APPROVED_VENDOR_HOSTS.get(name)
+            if provider.server != "gateway" and url.hostname in services:
+                expected = ("http", url.hostname, "/v1")
             if expected is None or (url.scheme, url.hostname, url.path.rstrip("/")) != expected:
                 problems.append(f"{where}: provider {name} ({provider.wire}) has unexpected base_url {provider.base_url!r}")
     assert problems == []

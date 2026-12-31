@@ -239,12 +239,13 @@ _CHANGED_NOTE_TRIES = 3
 
 
 class BrainConnectionDestination(BrainNoteDestination):
-    def __init__(self, bound, shop=None, shop_host=None, catalog=None, mcp_stager=None):
+    def __init__(self, bound, shop=None, shop_host=None, catalog=None, mcp_stager=None, connectors=None):
         super().__init__(bound)
         self.shop = shop   # the host's (key ref, secret ref) of this deployment's WooCommerce connector, or None
         self.shop_host = shop_host   # P109: the shop's own host from the same file (shop.example.com), or None
         self.catalog = catalog   # the host's ready connections (agentogami/connections.py: find, staging), or None: none here
         self.mcp_stager = mcp_stager   # the host's MCP server stager (hosts/client_mcp.stage), or None: none here
+        self.connectors = connectors   # this workspace's connector drafts (BrainConnectorDestination), or None: none here
 
     def _draft_holds_woocommerce(self):
         """Whether this workspace's designer draft selects the woocommerce capability (the connector that owns the shop's pair)."""
@@ -294,12 +295,14 @@ class BrainConnectionDestination(BrainNoteDestination):
 
     def _from_catalog(self, action, args, slug, check):
         """A ready connection: the server is staged and the card filled from the reviewed entry `slug`, whatever else the
-        arguments say. Only an MCP server with a sign-in or a key is opened this way in this version."""
+        arguments say. An MCP server with a sign-in or a key and a web API whose entry holds its requests are opened this way."""
         def refused(error):
             return ToolOutcome.no_effect_failure(model_result=json.dumps({"ok": False, "error": error}))
         plan = None if self.catalog is None else self.catalog.staging(slug)
         if plan is None:
             return refused(f"there is no ready connection named {slug!r}; find_connection lists the ready connections")
+        if plan["connector"] is not None:
+            return self._web_api_from_catalog(action, args, plan, check, refused)
         if plan["kind"] != "mcp" or plan["auth_kind"] == "oauth_registered":
             return refused(f"{plan['label']} is not opened from the catalog yet: connect it as you would without "
                            "the catalog (the connections playbook)")
@@ -316,6 +319,23 @@ class BrainConnectionDestination(BrainNoteDestination):
         follow = (f"The card for {plan['label']} is open; the client {how}, never in the chat. When they say "
                   f"they have, call propose_connector with source mcp_discover and name {plan['name']} (text: its name), then "
                   "switch it on with propose_agent_ops add_mcp_server.")
+        return self._record(action, args, need, check, follow=follow)
+
+    def _web_api_from_catalog(self, action, args, plan, check, refused):
+        """The card of a ready web API: its connector is staged as propose_connector stages one, and the card names its key's ref."""
+        if self.connectors is None:
+            return refused("ready connections are unavailable on this host")
+        staged, error = self.connectors.open_catalog(plan["slug"], action.idempotency_key, check)
+        if error is not None:
+            return refused(error[:1000])
+        ref, module, name = staged["refs"][0], staged["module"], plan["name"]
+        need = CatalogNeed.model_validate({"ref": ref, "service": plan["service"], "kind": "http", "scope": plan["card_scope"],
+                                           "catalog": plan["slug"]}).model_dump(exclude_none=True)
+        follow = (f"The card for {plan['label']} is open; the client pastes the key on it, never in the chat. When they say they have, "
+                  f"call test_connection on {ref}, then switch the connector on with propose_agent_ops set_tool on its module {module}. "
+                  f"Its tools: {', '.join(staged['tools'])}. To choose others (a change joins only when you name it) or to let website "
+                  f"visitors use a read, call propose_connector with source catalog and name {name} (text: its name), with operations, "
+                  "public or lookup, and switch on the module it returns.")
         return self._record(action, args, need, check, follow=follow)
 
     def _record(self, action, args, need, check, follow=None):

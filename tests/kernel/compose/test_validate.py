@@ -752,6 +752,22 @@ def test_an_unpriced_model_is_refused_in_prod_only_and_when_both_prices_are_zero
     assert validate(spec, _deploy(deploy)).ok
 
 
+def test_a_model_on_your_own_server_has_no_price_and_is_not_unpriced() -> None:
+    """A declared Ollama or vLLM server charges nothing per token, so 0 is its price, in prod too; the same row behind a gateway
+    is a price nobody wrote down, and stays refused."""
+    raw = _raw_spec()
+    raw["budget"] = copy.deepcopy(BUDGET)
+    found = {}
+    for server in ("ollama", "vllm", "gateway"):
+        deploy = _raw_deploy("prod")
+        [provider] = [row for row in deploy["providers"].values() if SONNET in row["models"]]
+        provider.update(wire="openai", server=server)
+        _model(deploy).update(cache="off")
+        _model(deploy)["prices"].update(input=0, output=0, cache_read=0, cache_write=0)
+        found[server] = [refusal.rule for refusal in validate(_spec(raw), _deploy(deploy)).refusals]
+    assert found == {"ollama": [], "vllm": [], "gateway": ["unpriced"]}
+
+
 @pytest.mark.parametrize(
     ("role", "where"),
     [

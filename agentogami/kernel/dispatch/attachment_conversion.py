@@ -15,11 +15,13 @@ from __future__ import annotations
 import asyncio
 import io
 import itertools
+import re
 import struct
 import weakref
 import zipfile
 from dataclasses import dataclass
 from pathlib import PurePath
+from typing import Any
 from xml.etree import ElementTree as ET
 
 CONVERTER_VERSION = "2"
@@ -53,6 +55,10 @@ _KNOWLEDGE_PAGES_SEMAPHORES: weakref.WeakKeyDictionary = weakref.WeakKeyDictiona
 _OCR_PAGES_SEMAPHORES: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 # R2, NET-NEW: most bookmarks (PDF) or headings (DOCX) one document gives; more gives none, never a cut-off outline.
 MAX_KNOWLEDGE_OUTLINE_ENTRIES = 5000
+# NET-NEW (docs/REFERENCE-PARAMETERS.md "Knowledge page reader"): a run of PDF text whose baseline lies this share of the font size above or below
+# the run before it is raised or lowered against it (a footnote number is about 0.35, the smallest index TeX writes about 0.11).
+_MOVED_BASELINE_SHARE = 0.1
+_RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]")
 _MEDIA_TYPES = {
     "txt": "text/plain", "md": "text/markdown", "csv": "text/csv",
     "json": "application/json", "pdf": "application/pdf",
@@ -175,6 +181,74 @@ def _decrypt_with_empty_password(reader: object) -> bool:
 
 
 
+def _name_fonts_again(operations: list) -> list:
+    """The page's drawing operations, with the current font named again before a text matrix of another scale. Naming a font again draws
+    nothing else, but pypdf gives its text callback a new run there: many reports set a footnote number by the matrix alone."""
+    named, font, scale, saved = [], None, None, []
+    for operands, operator in operations:
+        if operator == b"Tf":
+            font = operands
+        elif operator == b"q":
+            saved.append(font)
+        elif operator == b"Q" and saved:
+            font = saved.pop()
+        elif operator == b"Tm":
+            if font is not None and scale not in (None, operands[:4]):
+                named.append((font, b"Tf"))
+            scale = operands[:4]
+        named.append((operands, operator))
+    return named
+
+
+def _page_runs(page: Any, *, split: bool) -> tuple[str, list[tuple[str, float, float]]]:
+    """The page's text as pypdf reads it, and its runs: text, baseline, font size on the page (0: not upright)."""
+    from pypdf.generic import ContentStream, NameObject
+
+    runs: list[tuple[str, float, float]] = []
+
+    def run(part, cm, tm, _font, size):
+        if part:
+            across, height = tm[0] * cm[1] + tm[1] * cm[3], tm[2] * cm[1] + tm[3] * cm[3]
+            runs.append((part, tm[4] * cm[1] + tm[5] * cm[3] + cm[5], size * height if abs(across) < 1e-3 * height else 0.0))
+
+    def text() -> str:
+        return page.extract_text(extraction_mode="plain", visitor_text=run) or ""
+
+    if not split or "/Contents" not in page:
+        return text(), runs
+    key, original = NameObject("/Contents"), page.raw_get("/Contents")
+    try:
+        content = ContentStream(original.get_object(), page.pdf, "bytes")
+    except (AttributeError, KeyError):   # pypdf reads such a page as an empty one
+        return text(), runs
+    content.operations = _name_fonts_again(content.operations)
+    page[key] = content
+    try:
+        return text(), runs
+    finally:
+        page[key] = original   # the reader keeps its pages: a parsed content stream must not stay with each
+
+
+def _page_text(page: Any) -> str:
+    """The page's text as pypdf reads it, with one space between two numbers that stand on different baselines.
+
+    pypdf joins a raised or lowered number to the number beside it when no gap lies between them, so a value with a footnote number read
+    as another value (1,250 with footnote 1 as 1,2501). Only digits get the space: an index of a letter or a unit (x1, km2) reads right
+    joined. Left as pypdf reads them: rotated text, and a number of the same size raised without a new font or matrix scale."""
+    text, runs = _page_runs(page, split=True)
+    if _RIGHT_TO_LEFT.search(text):
+        text, runs = _page_runs(page, split=False)   # pypdf puts right-to-left text in order run by run, so a run is not split there
+    if "".join(part for part, _, _ in runs) != text:
+        return text
+    spaced = []
+    for (before, line, size), (after, next_line, next_size) in itertools.pairwise([("", 0.0, 0.0), *runs]):
+        if (size > 0 and next_size > 0 and abs(next_line - line) >= _MOVED_BASELINE_SHARE * max(size, next_size)
+                and re.search(r"\d[.,]?\Z", before) and re.match(r"\d", after)):
+            spaced.append(" ")
+        spaced.append(after)
+    return "".join(spaced)
+
+
 def _pdf_pages(raw: bytes, *, bookmarks: bool = False) -> tuple[list[str], tuple[tuple[str, int, int], ...]]:
     """The per-page texts of a PDF, and with `bookmarks` its outline. ONE reading of the page loop for the converter and for the
     knowledge page reader (R2), so the reader's pages cannot drift from the text the converter joins from them."""
@@ -191,7 +265,7 @@ def _pdf_pages(raw: bytes, *, bookmarks: bool = False) -> tuple[list[str], tuple
         for page in reader.pages:
             # Plain mode retains logical RTL order. Unlike
             # its preview path, any broken page refuses a partial success.
-            text = _normalized(page.extract_text(extraction_mode="plain") or "").strip()
+            text = _normalized(_page_text(page)).strip()
             size += len(text.encode("utf-8")) + (1 if parts else 0)
             if size > MAX_OUTPUT_BYTES:
                 raise AttachmentConversionError("Attachment exceeds normalized UTF-8 output limit")

@@ -1054,9 +1054,8 @@ class PgvectorRetriever:
         if index is None:
             return []
         values = await self._embedded(index, query)    # No connection is held idle while the provider answers (or backs off)
-        async with self.store.engine.connect() as conn:
-            ordered, _ = await self._ranked(conn, index, values, query, asked, scope, top_k)
-            from agentogami.capabilities.knowledge.structured_read import passage_addresses
+        from agentogami.capabilities.knowledge.structured_read import passage_addresses
+        async with self._found(index, values, query, asked, scope, top_k) as (conn, ordered, _):
             addresses = await passage_addresses(conn, scope, self.index, [row for row, _ in ordered])
             return [self._passage(row, score, addresses.get(row['chunk_id'])) for row, score in ordered]
 
@@ -1064,9 +1063,25 @@ class PgvectorRetriever:
         vector, = await self.embedder.embed([query])
         return _checked_vector(vector, index['model_id'], index['dimensions'])
 
-    async def _ranked(self, conn, index, values, query, asked, scope, top_k, only=None):
-        """`(ranked, candidates)`: the `top_k` best (record, fused score) pairs, and every fused candidate's record by chunk id
-        (both channels, up to `top_k * 4` each, before the cut). `only` (R5): source ids to search, all already readable."""
+    @asynccontextmanager
+    async def _found(self, index, values, query, asked, scope, top_k, only=None):
+        """`(connection, ranked, candidates)` as `_ranked` gives them, on an open connection for what the caller still reads. With a
+        reranker on the embedding handle (the deployment's own, `GovernedReranker.order`), the best `top_k * 4` go to it and it
+        picks the `top_k`; each passage keeps its fused score, which the spec's score floor is compared with."""
+        reranker = getattr(self.embedder, 'reranker', None)
+        async with self.store.engine.connect() as conn:
+            ordered, candidates = await self._ranked(conn, index, values, query, asked, scope, top_k, only,
+                                                     None if reranker is None else top_k * 4)
+            if reranker is None or len(ordered) < 2:
+                yield conn, ordered, candidates
+                return
+        best = await reranker.order(asked, [row['text'] for row, _ in ordered], top_n=top_k)   # no connection is held idle
+        async with self.store.engine.connect() as conn:
+            yield conn, [ordered[place] for place in best], candidates
+
+    async def _ranked(self, conn, index, values, query, asked, scope, top_k, only=None, keep=None):
+        """`(ranked, candidates)`: the `keep` (default `top_k`) best (record, fused score) pairs, and every fused candidate's record by
+        chunk id (both channels, up to `top_k * 4` each, before the cut). `only` (R5): source ids to search, all already readable."""
         dimensions = index['dimensions']
         base = self._base(scope, index, only)   # also refuses a size the migrations did not index
         # Match the migration's partial expression index exactly. The size is
@@ -1122,7 +1137,7 @@ class PgvectorRetriever:
         rows = await self.store._records(conn, scope, self.index, tuple(rrf_scores), self.readable)
         records = {row['chunk_id']: row for row in rows if row['tenant_id'] == scope.tenant_id
                    and row['client_id'] == scope.client_id}
-        ordered = sorted(records, key=lambda key: (-rrf_scores[key], key))[:top_k]
+        ordered = sorted(records, key=lambda key: (-rrf_scores[key], key))[:keep or top_k]
         return [(records[key], rrf_scores[key]) for key in ordered], records
 
     # -- R5 (STUDY-2026-11 5, 9): the optional `retrieval.structure.StructuredRetriever` face. The SQL is in structured_read.py (a lazy
@@ -1155,8 +1170,7 @@ class PgvectorRetriever:
         if index is None:
             return SearchIn()
         values = await self._embedded(index, query)    # As `search`, the first read's connection is closed first
-        async with self.store.engine.connect() as conn:
-            ordered, candidates = await self._ranked(conn, index, values, query, asked, scope, top_k, only)
+        async with self._found(index, values, query, asked, scope, top_k, only) as (conn, ordered, candidates):
             found, hits = await read.found_passages(conn, scope, self.index, self, ordered, candidates)
             return SearchIn(passages=found, hits=hits)
 

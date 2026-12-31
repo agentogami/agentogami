@@ -196,11 +196,12 @@ class _Transport(httpx.AsyncBaseTransport):
 
 def mcp_client_factory(*, allow_private_network: bool = False, limit: int | None = None):
     """An `McpHttpClientFactory` (mcp.shared._httpx_utils): headers, timeout and auth come from the SDK; the transport,
-    redirects (never followed) and environment (no proxy variables) are ours."""
+    redirects (never followed) and environment (no proxy variables) are ours. `max_redirects=0` is what the SDK's transports read:
+    they follow a same-origin 307/308 themselves, whatever `follow_redirects` says (mcp 1.30.0 `stream_within_origin`)."""
     def factory(headers=None, timeout=None, auth=None, **_ignored):
         return httpx.AsyncClient(
             transport=_Transport(allow_private=allow_private_network, limit=MAX_BODY_BYTES if limit is None else limit),
             headers={"Accept-Encoding": "identity", **(headers or {})},
             timeout=timeout if timeout is not None else httpx.Timeout(30.0, read=300.0),
-            auth=auth, follow_redirects=False, trust_env=False)
+            auth=auth, follow_redirects=False, max_redirects=0, trust_env=False)
     return factory

@@ -36,3 +36,12 @@ def test_text_after_the_call_or_in_a_reply_without_one_is_the_designers_answer_a
             ('r', 2, ModelResponse(parts=[TextPart(content='Next I would call remove_source.')]))]
     assert _texts(rows) == [('assistant', 'I read the selection with get_page_selection.'),
                             ('assistant', 'Next I would call remove_source.')]
+
+
+def test_a_blank_line_before_a_call_is_not_a_message_of_the_brain():
+    """A local model can write an empty line between its thinking and each tool call; Studio showed one "Brain" with nothing under it
+    for each."""
+    rows = [('r', 1, ModelResponse(parts=[TextPart(content='\n\n'), ToolCallPart(tool_name='read_source', args={}, tool_call_id='c1')])),
+            ('r', 2, ModelResponse(parts=[TextPart(content='I read the handbook.')]))]
+    assert _texts(rows) == [('assistant', 'I read the handbook.')]
+    assert [part['kind'] for message in _wire_transcript(rows) for part in message['parts']] == ['tool', 'text']

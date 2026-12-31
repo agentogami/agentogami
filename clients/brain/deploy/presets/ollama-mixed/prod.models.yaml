@@ -1,0 +1,11 @@
+# clients/brain/deploy/presets/ollama-mixed/prod.models.yaml: the Brain on OpenRouter, built agents and embeddings on local models.
+# `client` has no fallback on purpose: a live agent never answers a visitor through a provider outside this machine.
+roles:
+  main:
+    model: openrouter:anthropic/claude-opus-4.6
+    fallback: [openrouter:openai/gpt-5.4]
+  summarizer:
+    model: openrouter:openai/gpt-5.4-mini
+    fallback: [openrouter:anthropic/claude-sonnet-4.6]
+  client: { model: "local:local-chat", max_output_tokens: 8192 }
+  embedding: { model: "local:baai/bge-m3" }

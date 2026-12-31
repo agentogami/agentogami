@@ -1,7 +1,8 @@
 """Optional governed reranker (`POST {base_url}/v1/rerank`, WP1 F4; docs/REFERENCE-PARAMETERS.md "Knowledge reranker").
 
-Default reranker in Agentogami is `None` (Agentic Hybrid SQL BM25 + pgvector RRF). When an operator or workspace
-explicitly enables an HTTP reranker (Cohere v2, Jina, OpenRouter, vLLM `--task score`, Infinity, or
+Default reranker in Agentogami is `None` (Agentic Hybrid SQL BM25 + pgvector RRF). The operator of a server switches one on for
+every knowledge search with `AGENTOGAMI_RERANKER_URL` (`hosts/knowledge_wiring.reranker_at`; compose puts it on the embedding
+handle, and the search asks `order`). When an operator explicitly enables an HTTP reranker (Cohere v2, Jina, OpenRouter, vLLM `--task score`, Infinity, or
 `gateway.agentogami.com`), `GovernedReranker` governs every call with the exact discipline of `GovernedEmbedder`:
 - Zero SDK/transport hidden retries (`follow_redirects=False`), bounded by `RERANK_TIMEOUT_S = 8.0` (capped to the
   run's remaining time).
@@ -16,6 +17,7 @@ explicitly enables an HTTP reranker (Cohere v2, Jina, OpenRouter, vLLM `--task s
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -49,6 +51,8 @@ __all__ = [
     "RerankRefused",
     "RerankedDocument",
 ]
+
+logger = logging.getLogger(__name__)
 
 RERANK_TIMEOUT_S = 8.0
 RERANK_MAX_DOCUMENTS = 100
@@ -307,6 +311,23 @@ class GovernedReranker:
         )
         run.usage.input_tokens += tokens
         return RerankOutcome(items=tuple(parsed[:limit_n]))
+
+    async def order(self, query: str, texts: Sequence[str], *, top_n: int) -> tuple[int, ...]:
+        """The places in `texts` of the `top_n` that answer `query` best, best first (what a knowledge search asks).
+
+        A reranker that does not answer, refuses, or answers nonsense never fails the search: `texts` keeps its own order, and a
+        warning says so (its kind only). A run stopped by its budget stops here as it does at any other call."""
+        kept = tuple(range(min(top_n, len(texts))))
+        try:
+            outcome = await self.rerank(query, texts, top_n=top_n)
+        except RerankRefused as refused:
+            logger.warning("the reranker did not order this search, which keeps its own order: %s", refused)
+            return kept
+        if outcome.skipped_reason is not None:
+            logger.warning("the reranker did not order this search, which keeps its own order: %s", outcome.skipped_reason)
+            return kept
+        best = tuple(item.index for item in outcome.items)
+        return (*best, *(index for index in range(len(texts)) if index not in best))[:len(kept)]
 
     async def _admit(self, deps: RunDeps, attempt_id: str, bound: Cost) -> float:
         identity = deps.identity

@@ -1,0 +1,13 @@
+# The local-models stack on an Ollama that runs outside this stack: the Ollama app on a Mac or Windows PC, one you installed on
+# this machine, or one on another machine. Add it after deploy/compose.ollama.yml in COMPOSE_FILE (docs/PROVIDERS.md section 5).
+#
+# The service `ollama` is then no Ollama, only a pipe to yours, so the preset, the setup step and every live agent stay as they
+# are. The setup step downloads the models into your Ollama and adds two names there: `local-chat` and `baai/bge-m3`.
+services:
+  ollama:
+    image: caddy:2.11.9-alpine
+    # The Host header is changed because an Ollama that listens on its own machine only refuses names it does not know.
+    command: ["caddy", "reverse-proxy", "--from", "http://:11434", "--to", "${OLLAMA_SERVER:-host.docker.internal:11434}", "--change-host-header"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:11434/api/version"]

@@ -294,12 +294,18 @@ function LocalCard({ card, say }: { card: ProviderCard; say: Say }) {
   const [found, setFound] = useState<CatalogModel[] | null>(null);
   const [probe, setProbe] = useState<ProbeResult | null>(null);
   const [error, setError] = useState('');
-  const discoverable = card.id === 'ollama' || card.id === 'infinity';
+  const connected = card.status === 'connected';
   const owner = !useAuth().builder;
+  // One step: the models at this address are listed, and a server that has any is saved, so an agent can run on it
   async function find() {
     setBusy('find'); setError(''); setFound(null);
-    try { const result = await providersClient.discover(card.id as 'ollama' | 'infinity', address.trim()); setFound(result.models); say(t('models.local.found', { n: result.count }));
-      void cache.invalidateQueries({ queryKey: providerKeys.catalog(revision) }); }
+    try {
+      const result = await providersClient.discover(card.id as 'ollama' | 'vllm' | 'infinity', address.trim());
+      if (result.models.length > 0) await providersClient.saveKey(card.id, null, address.trim());
+      setFound(result.models); say(t('models.local.found', { n: result.count }));
+      void cache.invalidateQueries({ queryKey: providerKeys.view(revision) });
+      void cache.invalidateQueries({ queryKey: providerKeys.catalog(revision) });
+    }
     catch (failure) { setError(failure instanceof Error ? failure.message : t('ui.couldNotFinishRetry')); }
     finally { setBusy(''); }
   }
@@ -317,12 +323,12 @@ function LocalCard({ card, say }: { card: ProviderCard; say: Say }) {
         {t(card.status === 'connected' ? 'models.card.connected' : 'models.card.notConnected')}</Badge>
     </div>
     <p className="models-slots"><span>{t('models.card.usedFor')}</span> {card.slots.map(slot => t(`models.slot.${slot}` as MessageKey)).join(' · ')}</p>
-    <Field label={t('models.local.url')} hint={card.id === 'ollama' ? t('models.local.dockerHint') : undefined}>
+    <Field label={t('models.local.url')} hint={t('models.local.dockerHint')}>
       {(id, describedBy) => <input id={id} aria-describedby={describedBy} dir="ltr" className="mono" value={address} onChange={event => setAddress(event.target.value)} />}
     </Field>
     {owner && <div className="models-provider-actions">
-      {discoverable && <Button variant="primary" aria-label={`${t('models.local.find')}: ${card.name}`} disabled={busy !== '' || !address.trim()} aria-busy={busy === 'find' || undefined} onClick={() => void find()}>
-        <Search aria-hidden="true" strokeWidth={1.75} />{t('models.local.find')}</Button>}
+      <Button variant="primary" aria-label={`${t(connected ? 'models.local.find' : 'models.local.connect')}: ${card.name}`} disabled={busy !== '' || !address.trim()} aria-busy={busy === 'find' || undefined} onClick={() => void find()}>
+        <Search aria-hidden="true" strokeWidth={1.75} />{t(connected ? 'models.local.find' : 'models.local.connect')}</Button>
       <Button aria-label={`${t('models.local.test')}: ${card.name}`} disabled={busy !== '' || !address.trim()} aria-busy={busy === 'test' || undefined} onClick={() => void test()}>{t('models.local.test')}</Button>
     </div>}
     {probe && <ProbeSteps result={probe} />}
@@ -338,6 +344,7 @@ function LocalCard({ card, say }: { card: ProviderCard; say: Say }) {
         </span>
       </li>)}
     </ul>)}
+    {connected && card.slots.includes('llm') && <p className="ui-secondary">{t('models.local.next', { field: t('models.defaults.agent') })}</p>}
   </article>;
 }
 

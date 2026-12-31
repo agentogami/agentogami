@@ -44,6 +44,7 @@ __all__ = [
     "discover_ollama",
     "discover_openai_compat",
     "discover_openrouter",
+    "discovered_models",
     "list_catalog",
     "logical_model_slug",
     "refresh_models_dev",
@@ -454,6 +455,13 @@ def register_runtime_entries(provider: str, entries: list[ModelCatalogEntry]) ->
         _CATALOG_UPDATED_AT = time.time()
 
 
+def discovered_models(provider: str) -> list[ModelCatalogEntry]:
+    """What live discovery found on `provider` in this process, each model once."""
+    with _LOCK:
+        found = (_RUNTIME_DISCOVERED.get(provider) or {}).values()
+        return sorted({entry.id: entry for entry in found}.values(), key=lambda entry: (entry.kind, entry.display_name.lower()))
+
+
 def clear_runtime_discovered(provider: str | None = None) -> None:
     with _LOCK:
         if provider is None:
@@ -711,7 +719,7 @@ async def discover_openai_compat(
             wire_id = str(row["id"]).strip()
             ctx = row.get("max_model_len") or row.get("context_length") or DEFAULT_CUSTOM_WINDOW
             discovered.append(_build_entry(provider_id, wire_id, {
-                "name": f"{wire_id} ({provider_id})",
+                "name": wire_id,
                 "limit": {"context": int(ctx) if isinstance(ctx, int) and ctx > 0 else DEFAULT_CUSTOM_WINDOW, "output": 8192},
                 "cost": {"input": 0.0, "output": 0.0},
             }))

@@ -21,9 +21,10 @@ put in your pull request.
   them exactly as you reviewed them (see "The reviewed digest"). Every other tool is a write, and each write asks the
   person first.
 
-In this version only `kind: mcp` entries (a vendor's own remote MCP server, with a sign-in or a key) are opened from the
-catalog and checked live. The other kinds are accepted by the format and shown by the lookup, so the Brain can tell the
-person what to do, and they connect as they would without the catalog.
+Two kinds are opened from the catalog and checked live: `kind: mcp` (a vendor's own remote MCP server, with a sign-in or a
+key) and `kind: http` with `tools.requests` (a vendor's web API, with a key; see "A web API"). An entry of another kind, or an
+`http` entry without `requests`, is accepted by the format and shown by the lookup, so the Brain can tell the person what to do,
+and it connects as it would without the catalog.
 
 ## The format, field by field
 
@@ -77,8 +78,9 @@ reviewed: 2026-12-11
 | `tools.read` | The tools that only read. Each one must really only read: you are vouching for it. |
 | `tools.write` | The tools that change something. |
 | `tools.personal_data` | The tools that show or touch other people's data (each also listed in `read` or `write`). |
+| `tools.requests` | For `http`: what each tool sends, one request for every tool in `read` and `write`. See "A web API". |
 | `steps` | For `key`: at most five plain steps telling the person where to find the key. |
-| `probe` | One harmless read that takes no argument and proves the connection works. It must be in `tools.read`. |
+| `probe` | One harmless read that needs no argument and proves the connection works. It must be in `tools.read`. |
 | `note` | About five lines for the agent: what the system is for and how its tools fit together. At most 600 characters. |
 | `source` | The vendor's documentation page for the server or API. |
 | `reviewed` | The date of your live check. |
@@ -97,7 +99,94 @@ reviewed: 2026-12-11
 Every tool in `tools` is in exactly one of `read` and `write`. Every address is https and public: no IP address, no
 `localhost`, no private or internal host name.
 
+## A web API
+
+Many vendors have a web API and no MCP server. Such an entry names each request it makes, in the same fields a connector has that
+the Brain makes from an API's document in conversation, and the same code runs it. A complete entry
+(`tests/connections/example_orders.yaml`, made up as well):
+
+```yaml
+# A made-up entry for the connector kit's tests. "Example Orders" does not exist, and its addresses are under example.com
+# (reserved for examples). It is not part of the shipped catalog (agentogami/data/connections/).
+# docs/ADDING-A-CONNECTION.md walks through it as the example of a plain web API.
+catalog_version: 1
+slug: example_orders
+name: Example Orders
+also_called: [exampleorders.com, "order system"]
+what_it_gives: Products, orders and their delivery status.
+kind: http
+reach:
+  url: https://api.orders.example.com/v2
+auth:
+  type: key
+tools:
+  read: [list_products, get_order]
+  write: [add_order_note]
+  personal_data: [get_order, add_order_note]
+  requests:
+    list_products:
+      method: GET
+      path: /products
+      query: {limit: "{limit}", active: true}
+      params:
+        - {name: limit, type: integer}
+      description: The products on sale with their price. limit is how many, at most 100.
+    get_order:
+      method: GET
+      path: /orders/{order_number}
+      params:
+        - {name: order_number, type: string, required: true}
+      description: One order by its number, with its status and delivery address.
+    add_order_note:
+      method: POST
+      path: /orders/{order_number}/notes
+      params:
+        - {name: order_number, type: string, required: true}
+        - {name: text, type: string, required: true}
+      body: {note: {text: "{text}"}}
+      description: Adds a note for the shop's team to one order.
+steps:
+  - Sign in to Example Orders as the owner.
+  - Open Settings, then API keys, and press Create key.
+  - Give it the permissions to read products and orders, and copy the key.
+probe: list_products
+note: >-
+  An order system. list_products gives what is on sale; get_order gives one order by the number the customer has;
+  add_order_note writes to the shop's team and asks the client first.
+source: https://docs.orders.example.com/api
+reviewed: 2026-12-30
+```
+
+Each request under `tools.requests` has the tool's name (lowercase letters, digits and `_`) and:
+
+| Field | What it holds |
+|---|---|
+| `method` | `GET` for a tool in `read`; `POST`, `PUT`, `PATCH` or `DELETE` for a tool in `write`. |
+| `path` | The path after `reach.url`, starting with `/`, with `{name}` where an input goes. |
+| `query` | The query string: a fixed value, or exactly `{name}`. An input that is not given is left out. |
+| `headers` | Fixed headers the API asks for, such as a version. Never the key. |
+| `params` | The inputs: `name`, `type` (`string`, `integer`, `number` or `boolean`) and `required` (left out: `false`). One that stands in the path is always required. |
+| `body` | For a write: the JSON object it sends. A value that is exactly `{name}` is that input. |
+| `description` | What the agent reads about the tool, in your own words: what it gives or changes and what each input means. At most 300 characters. |
+
+What the platform does with it:
+
+- **The method decides.** A `GET` runs without asking, and every other method is a write that asks the person. The file has to say
+  the same: a `POST` listed under `read`, or a `GET` listed under `write`, fails the checks. An API that searches with a `POST`
+  cannot offer that search as a read yet; list it under `write` or leave it out.
+- **The key stays out of the file.** The platform adds it to each call, as a bearer token or in the header `auth.header` names. A
+  request that sends `Authorization` or a cookie of its own fails the checks.
+- **The card opens with the reads.** A write joins the agent only when the Brain names it, because the agent needs it.
+- **Other people's data stays with the team.** On an agent for website visitors the Brain may make a read public, but never one
+  listed under `personal_data`. It can let a visitor see one such record by the identifier that person has, such as an order
+  number.
+
+There is no `reviewed_digest`: the requests are in the file you reviewed, so a server cannot change them. Ask only for the fields
+the agent needs when the API lets you choose them in the query.
+
 ## The reviewed digest
+
+This section is for `mcp` entries.
 
 A server can change a tool after you reviewed it: a new parameter, a new description, a different behaviour behind the same
 name. So your `read` list holds only for the tools as you saw them. The live check hashes each read tool's name, description
@@ -148,8 +237,21 @@ the probe, and prints:
 
 - every tool the server lists, the class your entry gives it, and whether the server marks it read-only;
 - whether the probe answered;
-- the `reviewed_digest` of your read tools. On a first run, check that each read tool only reads, paste the digest into
+- for an `mcp` entry, the `reviewed_digest` of your read tools. On a first run, check that each read tool only reads, paste the digest into
   the entry, and run the check again. It passes when every listed tool is served, the probe answered and the digest matches.
+
+An `http` entry has no list to ask a server for. The check calls the probe with your key, prints what each of the entry's tools
+sends, and passes when the probe answers. It calls no other tool, so try the other reads yourself before you send the entry. For
+the entry in "A web API" it prints:
+
+```text
+The entry has 3 tool(s) at https://api.orders.example.com/v2:
+  list_products                    read               GET    /products
+  get_order                        read               GET    /orders/{order_number}
+  add_order_note                   write, asks first  POST   /orders/{order_number}/notes
+OK: the probe list_products answered.
+PASSED: paste this output into your pull request.
+```
 
 For a sign-in, the browser comes back to a one-time address on your machine (127.0.0.1, on a port the system picks). The
 token stays in the script's memory and is never written or printed. Use a test account with no real customer data.
@@ -176,10 +278,12 @@ entry goes in `agentogami/data/connections/<slug>.yaml` and is checked against t
 ### What can be added today
 
 Today an entry can describe a remote MCP server that a person signs in to (`auth.type: oauth`) or that takes a key the
-person pastes (`auth.type: key`). The Brain can find those entries and open their connection card, and the live check
-runs against them. Other kinds of connection (a plain web API, a server that needs a client registered with the vendor
-first, and more) are tracked in the project's public issues. An entry of another kind is accepted by the format and
-shown by the Brain's lookup, but its card is not opened from the catalog and the live check does not run on it.
+person pastes (`auth.type: key`), or a plain web API that takes a key. The Brain can find those entries and open their
+connection card, and the live check runs against them. Other kinds of connection (a server that needs a client registered with
+the vendor first, an API that searches with a `POST`, and more) are tracked in the project's public issues. An entry of another
+kind is accepted by the format and shown by the Brain's lookup, but its card is not opened from the catalog and the live check
+does not run on it. This example is a remote MCP server; for a web API, write the entry as in "A web API" and leave out the
+digest in step 4.
 
 ### 1. Write the entry
 

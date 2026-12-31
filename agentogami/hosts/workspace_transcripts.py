@@ -116,6 +116,8 @@ def _wire_transcript(rows, credential_requests=None, questions=None, builds=None
                     # The model's own answer signal line stays in its history; a person reads the text without it, as
                     # the live stream and the stored answer show it (a person's own words stay as they wrote them)
                     text = split_signal(text)[0]
+                    if not text.strip():
+                        continue   # A blank line a model writes before a tool call says nothing to anyone
                 files = []
                 if person and isinstance(part, UserPromptPart):
                     text, files = _typed_and_files(text)

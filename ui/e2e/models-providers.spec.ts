@@ -45,7 +45,8 @@ const providers = (mode: 'cloud' | 'self_hosted', over: Record<string, unknown> 
     card('openai', 'OpenAI', ['llm', 'embedding'], { status: 'connected', source: 'vault', key_suffix: 'a9F2', last_probe_status: 'ok', last_probe_ms: 412 }),
     card('cohere', 'Cohere', ['rerank']),
     ...(mode === 'self_hosted' ? [card('ollama', 'Ollama (Local)', ['llm', 'embedding'], { needs_key: false, fixed_url: false, base_url: 'http://localhost:11434/v1' }),
-      card('infinity', 'Infinity / vLLM Local', ['embedding', 'rerank'], { needs_key: false, fixed_url: false, base_url: 'http://127.0.0.1:7997/v1' })] : []),
+      card('vllm', 'vLLM or SGLang (Local)', ['llm'], { needs_key: false, fixed_url: false, base_url: 'http://localhost:8000/v1' }),
+      card('infinity', 'Infinity (Local)', ['embedding', 'rerank'], { needs_key: false, fixed_url: false, base_url: 'http://127.0.0.1:7997/v1' })] : []),
   ],
   defaults: DEFAULTS, ...SERVED, ...over });
 const agentModel = (over: Record<string, unknown> = {}) => ({ workspace_id: WS, has_committed_build: true, model_id: 'managed:claude-sonnet-4-6',
@@ -327,7 +328,7 @@ test('Account menu and command palette open Models; no fifth rail item', async (
   await expect(page).toHaveURL(/\/settings\/models$/);
 });
 
-test('self-hosted with nothing configured: Home shows the first-run card, dismissible; local discovery lists models', async ({ page }) => {
+test('self-hosted with nothing configured: Home shows the first-run card; connecting a local server lists its models', async ({ page }) => {
   await host(page, { mode: 'self_hosted', view: { configured_count: 0, managed_ready: false, providers: providers('self_hosted').providers.map(item => ({ ...item, status: 'unconfigured', source: null, key_suffix: null })) } });
   await page.goto('/');
   const setup = page.getByRole('region', { name: 'Connect a model to get started' });
@@ -335,16 +336,50 @@ test('self-hosted with nothing configured: Home shows the first-run card, dismis
   await setup.getByRole('link', { name: 'Find local models' }).click();
   await expect(page).toHaveURL(/\/settings\/models\?tab=local$/);
   await expect(page.getByRole('heading', { name: 'Models on this machine' })).toBeVisible();
-  await page.getByRole('button', { name: 'Find models: Ollama (Local)' }).click();
+  await page.getByRole('button', { name: 'Connect: Ollama (Local)' }).click();
   await expect(page.getByText('qwen3-14b')).toBeVisible();
   await expect(page.getByText('No tools')).toBeVisible();
   await expect(page.getByText('768 dimensions')).toBeVisible();
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await page.goto('/');   // connecting the server was the setup, so the card is gone by itself
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(setup).toHaveCount(0);
+});
+
+test('self-hosted with nothing configured: a dismissed first-run card stays away', async ({ page }) => {
+  await host(page, { mode: 'self_hosted', view: { configured_count: 0, managed_ready: false, providers: providers('self_hosted').providers.map(item => ({ ...item, status: 'unconfigured', source: null, key_suffix: null })) } });
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Connect a model to get started' })).toBeVisible();
+  await page.getByRole('button', { name: 'Dismiss' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Connect a model to get started' })).toHaveCount(0);
+});
+
+test('a local server is connected in one step: its models are found, its address is saved, and they can be chosen', async ({ page }) => {
+  const state = await host(page, { mode: 'self_hosted' });
+  await page.goto('/settings/models?tab=local');
+  const chosen = page.getByLabel('New agents answer with');
+  await expect(chosen.locator('option', { hasText: 'qwen3' })).toHaveCount(0);
+  const ollama = page.locator('.models-provider--local').filter({ hasText: 'Ollama (Local)' });
+  await ollama.getByLabel('Server address').fill('http://host.docker.internal:11434/v1');
+  await ollama.getByRole('button', { name: 'Connect: Ollama (Local)' }).click();
+  await expect(ollama.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(ollama.getByText('Next: choose one of its models under “New agents answer with”')).toBeVisible();
+  expect(state.writes.filter(write => write.method === 'PUT')).toEqual([
+    { method: 'PUT', path: '/api/providers/ollama/key', body: { base_url: 'http://host.docker.internal:11434/v1' } }]);
+  await expect(chosen.locator('option', { hasText: 'qwen3' })).toHaveCount(1);
+  await noSideScroll(page);
+  if (process.env.KSHOTS_DIR) await ollama.screenshot({ path: `${process.env.KSHOTS_DIR}/local-connected-en.png` });
+  await expect(page.getByRole('button', { name: 'Connect: vLLM or SGLang (Local)' })).toBeVisible();
+});
+
+test('a server that does not answer is not saved', async ({ page }) => {
+  const state = await host(page, { mode: 'self_hosted' });
+  await page.route('**/api/providers/ollama/discover', route => route.fulfill({ status: 502, json: { detail: { code: 'local_unreachable', message: 'No model server answered at http://localhost:11434/v1.' } } }));
+  await page.goto('/settings/models?tab=local');
+  await page.getByRole('button', { name: 'Connect: Ollama (Local)' }).click();
+  await expect(page.getByText('No model server answered')).toBeVisible();
+  expect(state.writes.filter(write => write.method === 'PUT')).toEqual([]);
 });
 
 test('the first-run card never shows on Cloud or once a provider is configured', async ({ page }) => {

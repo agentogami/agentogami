@@ -35,11 +35,14 @@ class _ConnectionServices(_NoteServices):
             if not isinstance(destination, BrainConnectionDestination):
                 from agentogami import connections
                 from agentogami.hosts.client_mcp import stage as stage_mcp
+                from agentogami.hosts.http_recipes import stage as stage_connector
+                from brain.connector_drafts import BrainConnectorDestination
                 destination = BrainConnectionDestination(destination.bound,
                     shop=self.shop(identity.principal) if callable(self.shop) else self.shop,
                     shop_host=self.shop_host(identity.principal) if callable(self.shop_host) else self.shop_host,
-                    # The ready connections (data files shipped with the platform) and the stager a catalog card uses
-                    catalog=connections, mcp_stager=stage_mcp)
+                    # The ready connections (data files shipped with the platform) and the stagers a catalog card uses
+                    catalog=connections, mcp_stager=stage_mcp,
+                    connectors=BrainConnectorDestination(destination.bound, stager=stage_connector, catalog=connections))
             service = self.credentials() if callable(self.credentials) else self.credentials
             if service is not None and not isinstance(service, CredentialService):
                 raise WorkspaceError("connections require the host credential service")

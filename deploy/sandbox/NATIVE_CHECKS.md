@@ -34,7 +34,9 @@ The exact MySQL8.4.11 digest is a test-only tool for isolated local testing, nev
 
 `native-lock.json` retains the prior approved artifact identity and a canonical
 fingerprint/count of its4659 added paths: bytes/hash, mode, uid/gid, entry type
-and symlink target. Only mtimes and serialization order are omitted. Inherited
+and symlink target. The certifi security update (2026.10.18) moved the inputs and
+this fingerprint; the approved artifact was built before it and still holds the
+earlier certifi until a new archive is approved. Only mtimes and serialization order are omitted. Inherited
 base blobs and the complete runtime config must match exactly. Staging applies
 the explicit per-path COPY modes from that inventory; the verifier never relaxes
 modes for Windows. A fresh content-equivalent build records and uses its own
