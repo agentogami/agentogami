@@ -85,7 +85,8 @@ What the tail does to each request of a run, in this order (design section 10.1'
    `models/anthropic.py:_map_message` L1594-1616) covers it, with the tool definitions and layers 1-3 before it. Its bytes are
    the stored rows the build pinned by content hash (`retrieval/pinned.py`), the same on every request of a build, so the prefix
    holds; it is never stored (the SDK set `ModelRequest.instructions` before this hook), and its text is the client's data in the
-   platform's untrusted wrapper. A port that returns anything but text or None fails the run closed (`VolatileStateFailed`).
+   platform's untrusted wrapper. A port that returns anything but the block or None fails the run closed (`VolatileStateFailed`).
+   Which documents it held is recorded once, before the run's first request (`record_in_view`): the sources in view of the answer.
    (M5), the second exception: the person's memory index (`memory`, compose's port: `hosts/memory.MemoryHost.index`), as
    the LAST system part and dynamic (`InstructionPart(dynamic=True)`), so the system cache marker stays on the shared parts and
    the tools and instructions are cached across people. Same framing rule as the pinned block: the person's data in the
@@ -192,6 +193,7 @@ from sqlalchemy import and_, select
 
 from agentogami.contracts import Cancelled, Cost, GuardViolation, LimitReached, LimitReason, PrincipalKind, RunDeps, RunIdentity, Scope
 from agentogami.kernel.budget import STEP_LIMIT_SUMMARY, Budget, Remaining, summarizing
+from agentogami.kernel.context.in_view import InView
 from agentogami.kernel.context.volatile import SectionedState, Section, VolatileState, sections_of
 from agentogami.kernel.context.projection_guard import PendingProjection, pending_projection
 from agentogami.kernel.events.estimate import estimate_tokens_rough
@@ -258,9 +260,13 @@ MemoryIndex: TypeAlias = Callable[[Any, tuple], Awaitable[str | None]]
 its session snapshot): an async function of the run's identity and the request's messages (the port takes them; the shipped
 one reads none) that returns the text, or None for none. Sent as the last system part (`RequestTail._with_memory`)."""
 
-PinnedDocuments: TypeAlias = Callable[[Any], Awaitable[str | None]]
+PinnedDocuments: TypeAlias = Callable[[Any], Awaitable[InView | None]]
 """The pinned-documents port (see step 5 of the module docstring): an async function of the run's identity that returns the
-pinned block, or None for none."""
+pinned block with the documents it holds (`context/in_view.py`), or None for none."""
+
+RecordInView: TypeAlias = Callable[[Any, tuple[tuple[str, str], ...]], Awaitable[None]]
+"""Where the engine records which documents it placed (`dispatch/citation_unit.FencedCitations.write_in_view`): the run's identity and
+the `(source id, name)` pairs. Its errors propagate, and the request is not sent."""
 
 RequestStatus: TypeAlias = Callable[[RunDeps], Awaitable[Sequence[str]]]
 """Layer 8 for one request of a run: an async function of the run's deps that returns the lines to send last,
@@ -764,6 +770,7 @@ class RequestTail(AbstractCapability[Any]):
     reply_language: ReplyLanguage | None = None
     today: Today | None = None
     pinned: PinnedDocuments | None = None
+    record_in_view: RecordInView | None = None
     memory: MemoryIndex | None = None
     asker: Asker | None = None
     projections: Any = None
@@ -929,7 +936,7 @@ class RequestTail(AbstractCapability[Any]):
             return await handler(request_context)
         # The pinned block is a static instruction part, outside the messages, so the stated, append-only history
         # is the same bytes with or without it
-        request_context = await self._with_pinned(deps, request_context)
+        request_context = await self._with_pinned(deps, request_context, first=ctx.run_step <= 1)
         request_context = self._with_asker(deps, request_context)
         request_context = await self._with_memory(deps, request_context)
         texts: list[str] = []
@@ -1039,16 +1046,19 @@ class RequestTail(AbstractCapability[Any]):
         parts = [*(parameters.instruction_parts or ()), InstructionPart(content=text, dynamic=True)]
         return replace(request_context, model_request_parameters=replace(parameters, instruction_parts=parts))
 
-    async def _with_pinned(self, deps: RunDeps, request_context: ModelRequestContext) -> ModelRequestContext:
+    async def _with_pinned(self, deps: RunDeps, request_context: ModelRequestContext, *, first: bool) -> ModelRequestContext:
         """(step 5 of the module docstring): `request_context` with the pinned block as its last, static instruction part, on a
-        copy of the parameters; the very same object when there is no block."""
+        copy of the parameters; the very same object when there is no block. On the run's `first` request (again after a resume) the
+        documents placed are recorded before it is sent."""
         if self.pinned is None:
             return request_context
-        text = await self.pinned(deps.identity)
-        if text is None:
+        placed = await self.pinned(deps.identity)
+        if placed is None:
             return request_context
-        if not isinstance(text, str):
-            raise VolatileStateFailed(f"the pinned documents came back as a {type(text).__name__}, not text: the request was not sent")
+        if not isinstance(placed, InView):
+            raise VolatileStateFailed(f"the pinned documents came back as a {type(placed).__name__}, not a block: the request was not sent")
+        if first and self.record_in_view is not None and placed.documents:
+            await self.record_in_view(deps.identity, placed.documents)
         parameters = request_context.model_request_parameters
-        parts = [*(parameters.instruction_parts or ()), InstructionPart(content=text, dynamic=False)]
+        parts = [*(parameters.instruction_parts or ()), InstructionPart(content=placed.text, dynamic=False)]
         return replace(request_context, model_request_parameters=replace(parameters, instruction_parts=parts))

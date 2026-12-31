@@ -148,7 +148,7 @@ class QualityCriticReader:
                 return CaseTranscript(case_version_id=case_id, answer=None)
             run_events = [Event.model_validate(dict(item)) for item in stored]
             events.extend(run_events)
-            if any(item.type.value == 'citation.emitted' or item.type in TOOL_EVENTS for item in run_events):
+            if any(item.type.value == 'citation.emitted' and item.payload.get('in_view') is not True or item.type in TOOL_EVENTS for item in run_events):
                 messages[run_id], _ = await runtime._own_messages(uow, run_id)
         answer = last.result if isinstance(last.result, str) and last.result.strip() else None
         # RF-04: the same trace the judge reads (every call but the knowledge tools', redacted and bounded); records that do not

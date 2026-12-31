@@ -961,14 +961,14 @@ class DraftTrials:
         from agentogami.capabilities.quality.critic_brief import trim_excerpt
         from agentogami.capabilities.quality.trace import TRACE_RESULT_CHARS
         from agentogami.hosts.project_files import finish_text
-        from agentogami.hosts.run_citations import cited_payloads, citations_of
+        from agentogami.hosts.run_citations import cited_payloads, citations_of, is_in_view
         from agentogami.kernel.runtime.inspection import root_usage
         async with self.source.host.units(scope_of(self.identity.principal)) as uow:
             run = await uow.runs.get(run_id)
             usage = await root_usage(uow, run)
             # The sources the draft's own search returned, from the platform's record of the trial run (`citation.emitted`,
             # as run_citations reads a person's run), never from what the draft says it read
-            cited = citations_of(await cited_payloads(uow, run_id))
+            cited = citations_of([payload for payload in await cited_payloads(uow, run_id) if not is_in_view(payload)])
             messages, _ = await self.source.runtime.default._own_messages(uow, run_id)
             operations = tables.operations
             waited = (await uow.session.execute(select(operations.c.tool).where(*in_scope(operations, uow.scope),

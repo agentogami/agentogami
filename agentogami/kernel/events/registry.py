@@ -317,13 +317,16 @@ class OperationLateReceiptPayload(BaseModel):
 
 
 class CitationPayload(BaseModel):
-    """04.31: dispatch-owned source attribution, with no content or caller-supplied identity."""
+    """04.31: dispatch-owned source attribution, with no content or caller-supplied identity.
+
+    `in_view`: a document the engine placed whole in the run's prompt (`context/tail.py`), not one a tool returned; left out when false."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True, strict=True)
     source_id: str
     source: str
     tool: str
     tool_call_id: str
+    in_view: bool = Field(default=False, exclude_if=lambda value: value is False)
 
 
 # The owner line of each type is where it is named; none of them names a payload field.

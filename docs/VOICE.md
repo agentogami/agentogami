@@ -79,7 +79,7 @@ To make it faster:
 
 ## What is not there yet
 
-- **Source names are spoken.** An agent that has its document always in view often ends an answer with the document's name. Asking for "no source names" in the agent may help; we have not measured it.
+- **An agent told to cite says its sources aloud.** The names of the documents are in `x_agentogami.citations`, never added to the spoken words. But when the agent's own instructions say "cite the document", it says the name in its answer. Take that line out of an agent that speaks.
 - **After an interruption, the first answer is still being written.** The platform closes the request when the caller speaks over the agent, and the agent finishes its answer. A new question in those seconds gets `409 session_busy`.
 - **Phone numbers and speech.** Agentogami has none of its own: both come from the voice platform.
 - **Tools of the voice platform**, such as transferring the call.

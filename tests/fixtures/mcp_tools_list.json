@@ -64,6 +64,10 @@
                     "string",
                     "null"
                   ]
+                },
+                "in_view": {
+                  "type": "boolean",
+                  "description": "true: a document the agent had in front of it, not one it searched."
                 }
               },
               "required": [
@@ -173,6 +177,10 @@
                     "string",
                     "null"
                   ]
+                },
+                "in_view": {
+                  "type": "boolean",
+                  "description": "true: a document the agent had in front of it, not one it searched."
                 }
               },
               "required": [

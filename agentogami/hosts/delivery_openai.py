@@ -47,6 +47,7 @@ OpenAI SDK, Open WebUI or LangChain code can talk to the delivered agent. It is 
 - **A viewer who leaves does not cancel the run** (design section 14 #9; the host's events route does the same).
 - **Sources (P39).** An answer carries `x_agentogami: {run_id, status, citations}`: `citations` is the list of
   `{title, url}` the run took it from (`url` is `null` for a document; hosts/run_citations.py), `[]` when it cited nothing.
+  A document that was in the agent's prompt as a whole carries `in_view: true`: the agent had it, whether or not it used it.
   A streamed answer has it on its last chunk, the one with the finish reason.
 
 Streaming sends the role chunk at once, keep-alive comments while the agent works, the answer's text as ordinary

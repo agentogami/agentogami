@@ -76,7 +76,7 @@ def test_a_pinned_document_is_rendered_whole_with_its_name_and_section_addresses
     text = render_pinned(first)
     assert text == render_pinned(again)
     assert text.startswith('<untrusted_tool_result source="pinned_documents">'), text[:200]
-    assert '<document ref="aaaaaaaaaaaa" name="Leave policy.md">' in text, text
+    assert '<document name="Leave policy.md">' in text, text
     # the section addresses the library map and the passages use, and every word of the document, once, in order
     assert 'address="Leave policy.md › Leave policy › Annual leave, page 2"' in text, text
     body = text[text.index("<document"):]

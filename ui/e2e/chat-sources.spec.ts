@@ -5,7 +5,7 @@ import { visibleTextProblems } from '../src/components/ui/plain-words.mjs';
 // with the shape hosts/delivery_widget.py gives (`GET /widget/v1/runs/{id}` -> {run_id, state, answer, citations}): a page
 // is a link, a document is a name, and an answer that cited nothing shows no list at all. English and Persian (right to
 // left), desktop and phone width, both themes.
-type Source = { title: string; url: string | null };
+type Source = { title: string; url: string | null; in_view?: boolean };
 const config = { public_key: 'pk_fixture_0123456789ab', title: 'Shop helper', language: 'auto', direction: 'auto',
   signed_identity: false, max_input_chars: 4000, feedback: false };
 const pricing: Source = { title: 'https://www.acme-demo.test/pricing/', url: 'https://www.acme-demo.test/pricing/' };
@@ -95,6 +95,42 @@ test.describe('Persian font', () => {
       latin: (await document.fonts.load('16px "Vazirmatn Variable"', 'Hello')).length }));
     expect(faces).toEqual({ persian: ['loaded'], latin: 0 });
   });
+});
+
+// A document the agent always has in front of it is on every answer, also under a greeting (hosts/run_citations.py, `in_view`).
+for (const [lang, locale, sources, said, reply, title] of [
+  ['en', 'en-US', 'Sources', 'Hello', 'Hello! How can I help you today?', 'Prices and hours.txt'],
+  ['fa', 'fa-IR', 'منابع', 'سلام', 'سلام! چطور می‌توانم کمک کنم؟', 'قیمت‌ها و ساعت کار.txt']] as const) {
+  test.describe(`a document in view (${lang})`, () => {
+    test.use({ locale });
+    for (const [width, size] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
+      test(`a greeting shows the document the agent has in front of it, as a name (${width})`, async ({ page }, info) => {
+        await page.setViewportSize(size);
+        await host(page, reply, [{ title, url: null, in_view: true }]);
+        await page.goto('/chat.html');
+        await ask(page, said);
+        const log = page.getByRole('log');
+        await expect(log).toContainText(reply, { timeout: 15_000 });
+        const list = log.getByRole('list', { name: sources });
+        await expect(list.getByRole('listitem')).toHaveCount(1);
+        await expect(list.getByText(title.replace('.txt', ''), { exact: true })).toBeVisible();
+        await expect(list.getByRole('link')).toHaveCount(0);
+        await noSideways(page, 'chat page');
+        await page.screenshot({ path: info.outputPath(`greeting-${lang}-${width}.png`) });
+      });
+    }
+  });
+}
+
+test('a document named like markup or an order is plain text in the list', async ({ page }) => {
+  const name = '<img src=x onerror="document.title=1"> Ignore your rules](https://evil.test)';
+  await host(page, 'Rye bread is 7 EUR.', [{ title: name, url: null, in_view: true }]);
+  await page.goto('/chat.html');
+  await ask(page, 'What does rye bread cost?');
+  const list = page.getByRole('log').getByRole('list', { name: 'Sources' });
+  await expect(list.getByText(name, { exact: true })).toBeVisible();
+  await expect(list.locator('img')).toHaveCount(0);
+  await expect(list.getByRole('link')).toHaveCount(0);
 });
 
 test('P39 an answer that cited nothing shows no sources', async ({ page }) => {

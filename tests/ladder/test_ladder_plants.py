@@ -86,6 +86,12 @@ def test_a_knowledge_answer_without_a_citation_event_fails_the_smoke():
     finally:
         server.shutdown()
     assert not passed and 'citation' in detail
+    server, base = serve(RUNG2.smoke_answer, events='event: citation.emitted\ndata: {"in_view": true}\n\n')
+    try:
+        passed, detail = ladder_steps.make_smoke(RUNG2, {})(base, 'token')
+    finally:
+        server.shutdown()
+    assert not passed and 'citation' in detail, 'a document in view is no proof of a search'
     server, base = serve(RUNG2.smoke_answer, events='event: citation.emitted\ndata: {}\n\n')
     try:
         passed, detail = ladder_steps.make_smoke(RUNG2, {})(base, 'token')

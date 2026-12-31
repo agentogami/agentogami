@@ -276,8 +276,9 @@ def make_smoke(rung: Rung, seen: dict, before=None):
             return False, f'the smoke chat answered {answer!r}, expected {rung.smoke_answer!r}'
         if rung.pages:
             events = run_events(base, token, headers['x-agentogami-run-id'])
-            seen['citations'] = events.count('citation.emitted')
+            # a document that is always in the agent's prompt is an event too (`in_view`), and no proof of a search
+            seen['citations'] = sum('citation.emitted' in event and '"in_view"' not in event for event in events.split('\n\n'))
             if not seen['citations']:
-                return False, f'the answer {answer!r} is right but its run carries no citation.emitted event'
+                return False, f'the answer {answer!r} is right but its run carries no citation.emitted event of a search'
         return True, f'smoke chat answered {answer!r} through /v1/chat/completions'
     return smoke

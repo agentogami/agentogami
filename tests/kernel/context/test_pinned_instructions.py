@@ -9,6 +9,8 @@ its text becomes the last instruction part, marked static (`InstructionPart(dyna
 - `test_the_same_pinned_text_gives_the_same_parameters_on_every_request`
 - `test_no_pinned_text_sends_the_request_as_it_came` (an agent with no pins: the very same request object)
 - `test_a_port_that_returns_something_else_fails_closed`
+- `test_the_documents_placed_are_recorded_before_the_first_request_and_not_again`
+- `test_a_request_whose_documents_cannot_be_recorded_is_not_sent`
 """
 from __future__ import annotations
 
@@ -32,9 +34,11 @@ from pydantic_ai.models.test import TestModel  # noqa: E402
 from pydantic_ai.usage import RunUsage  # noqa: E402
 
 from agentogami.contracts import Limits, RunFence, RunScope  # noqa: E402
+from agentogami.kernel.context.in_view import InView  # noqa: E402
 from agentogami.kernel.context.tail import RequestTail, VolatileStateFailed  # noqa: E402
 
 PINNED = '<untrusted_tool_result source="pinned_documents">\nRefunds within 14 days.\n</untrusted_tool_result>'
+DOCUMENTS = (("src-1", "refunds.pdf"),)
 INSTRUCTIONS = [InstructionPart(content="You answer for Blue Door Bakery.", dynamic=False)]
 
 
@@ -45,16 +49,18 @@ def _deps() -> Any:
                                   deadline=datetime(2030, 1, 1, tzinfo=timezone.utc)))
 
 
-def _send(tail: RequestTail, messages: list[ModelMessage], parameters: ModelRequestParameters):
+def _send(tail: RequestTail, messages: list[ModelMessage], parameters: ModelRequestParameters, *, step: int = 1, sent=None):
     model = TestModel()
     seen: list[ModelRequestContext] = []
 
     async def handler(context: ModelRequestContext) -> ModelResponse:
         seen.append(context)
+        if sent is not None:
+            sent.append("sent")
         return ModelResponse(parts=[TextPart("ok")])
 
     request = ModelRequestContext(model=model, messages=messages, model_settings=None, model_request_parameters=parameters)
-    ctx = RunContext(deps=_deps(), model=model, usage=RunUsage(), messages=messages)
+    ctx = RunContext(deps=_deps(), model=model, usage=RunUsage(), messages=messages, run_step=step)
     asyncio.run(tail.wrap_model_request(ctx, request_context=request, handler=handler))
     return request, seen
 
@@ -68,7 +74,7 @@ def test_the_pinned_text_is_the_last_static_instruction_part_and_nothing_else_ch
 
     async def pinned(identity):
         asked.append(identity.run_id)
-        return PINNED
+        return InView(PINNED, DOCUMENTS)
     messages = _question()
     parameters = ModelRequestParameters(instruction_parts=list(INSTRUCTIONS))
     request, [sent] = _send(RequestTail(pinned=pinned), messages, parameters)
@@ -82,7 +88,7 @@ def test_the_pinned_text_is_the_last_static_instruction_part_and_nothing_else_ch
 
 def test_the_same_pinned_text_gives_the_same_parameters_on_every_request() -> None:
     async def pinned(identity):
-        return PINNED
+        return InView(PINNED, DOCUMENTS)
     first = _send(RequestTail(pinned=pinned), _question(), ModelRequestParameters(instruction_parts=list(INSTRUCTIONS)))[1][0]
     second = _send(RequestTail(pinned=pinned), _question(), ModelRequestParameters(instruction_parts=list(INSTRUCTIONS)))[1][0]
     assert first.model_request_parameters == second.model_request_parameters
@@ -97,7 +103,36 @@ def test_no_pinned_text_sends_the_request_as_it_came() -> None:
 
 
 def test_a_port_that_returns_something_else_fails_closed() -> None:
+    for other in (PINNED, {"text": PINNED}):
+        async def pinned(identity, other=other):
+            return other
+        with pytest.raises(VolatileStateFailed, match="pinned documents"):
+            _send(RequestTail(pinned=pinned), _question(), ModelRequestParameters(instruction_parts=list(INSTRUCTIONS)))
+
+
+def test_the_documents_placed_are_recorded_before_the_first_request_and_not_again() -> None:
+    order: list[Any] = []
+
     async def pinned(identity):
-        return {"text": PINNED}
-    with pytest.raises(VolatileStateFailed, match="pinned documents"):
-        _send(RequestTail(pinned=pinned), _question(), ModelRequestParameters(instruction_parts=list(INSTRUCTIONS)))
+        return InView(PINNED, DOCUMENTS)
+
+    async def record(identity, documents):
+        order.append((identity.run_id, documents))
+    tail = RequestTail(pinned=pinned, record_in_view=record)
+    for step in (1, 2, 3):
+        _send(tail, _question(), ModelRequestParameters(instruction_parts=list(INSTRUCTIONS)), step=step, sent=order)
+    assert order == [("run-1", DOCUMENTS), "sent", "sent", "sent"]
+
+
+def test_a_request_whose_documents_cannot_be_recorded_is_not_sent() -> None:
+    order: list[Any] = []
+
+    async def pinned(identity):
+        return InView(PINNED, DOCUMENTS)
+
+    async def record(identity, documents):
+        raise RuntimeError("the run moved on")
+    with pytest.raises(RuntimeError, match="moved on"):
+        _send(RequestTail(pinned=pinned, record_in_view=record), _question(),
+              ModelRequestParameters(instruction_parts=list(INSTRUCTIONS)), sent=order)
+    assert order == []

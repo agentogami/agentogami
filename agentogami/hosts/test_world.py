@@ -1865,8 +1865,8 @@ class _WorldRetrieval:
         copy (`TestWorldHost.pinned_documents`); None when none of it is readable there. The spec and its hash do not change."""
         if self.__pinned is None or self.__index is None or index != self.__index:
             return None
-        from agentogami.capabilities.retrieval.pinned import render_pinned
-        return render_pinned(await self.__pinned(identity, index=index, sources=sources, pins=pins, keyword=self.__keyword))
+        from agentogami.capabilities.retrieval.pinned import in_view
+        return in_view(await self.__pinned(identity, index=index, sources=sources, pins=pins, keyword=self.__keyword))
 
     def for_index(self, index, *, embedder):
         if self.__index is None or index != self.__index:
