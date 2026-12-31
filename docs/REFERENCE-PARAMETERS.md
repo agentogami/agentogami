@@ -1294,7 +1294,7 @@ Withheld by default: the platform pack's attack-style classes and a case the cli
 | Agents' network range (`AGENTOGAMI_GOLIVE_SUBNETS`) | empty: the deployer's **10.231.0.0/16** | **OBSERVED** (`golive_deployer.DEFAULT_SUBNET_RANGE`) | settable because two stacks on one host must not hand out the same blocks |
 | Smoke chat, provider label, project prefix | `smoke_chat: false`, `provider_label: self-hosted`, `project_prefix: agentogami-live` | **NET-NEW** | a smoke chat is a model call and stays off unless the operator accepts its cost (`DeployerConfig.smoke_chat`'s own default); the label names this server's own keys with no metering proxy |
 
-## The stack on local models (`deploy/compose.ollama*.yml`, `clients/brain/deploy/presets/ollama`, `ollama-mixed`, `.env.ollama.example`)
+## The stack on local models (`deploy/compose.ollama*.yml`, `clients/brain/deploy/presets/ollama`, `ollama-mixed`, `vllm`, `.env.ollama.example`, `.env.vllm.example`)
 
 | Parameter | Value | Status | Rationale / source |
 |---|---|---|---|
@@ -1303,6 +1303,11 @@ Withheld by default: the platform pack's attack-style classes and a case the cli
 | The chat model's window (`local-chat`: the setup step's `num_ctx` and the preset's `window`) | **131,072** tokens | **PROPOSED** | the Brain starts at about 32,000 tokens and asks up to 16,384 of output; at 65,536 its fifth turn after a build no longer fit. Twice the window cost 0.9 GB more on the card |
 | The chat model's longest answer (`local-chat` `max_output`) | **16,384** tokens, **8,192** for built agents | **PROPOSED** | what is left of the window belongs to the conversation; 8,192 is the OpenRouter preset's figure for built agents |
 | The embedding server's image (`deploy/compose.local-retrieval.yml`) and the reranker's (`compose.local-reranker.yml`) | Infinity **0.0.76**, the `-cpu` one for embeddings | **PROPOSED** | an embedding of a question took 0.2 to 1.2 s on a processor, which leaves the card to the chat model; 20 passages took the reranker 7.8 s there, so it needs the card |
+| vLLM's and SGLang's images (`deploy/compose.vllm.yml`, `compose.sglang.yml`) | **`vllm/vllm-openai:v0.36.0`**, **`lmsysorg/sglang:v1.0.1`** | **NET-NEW** | the versions the walks were made with |
+| Their chat model (`VLLM_MODEL`, `SGLANG_MODEL`) | **`RedHatAI/Qwen3.8-27B-INT4`** (18 GB) | **PROPOSED** | on vLLM the Brain designed, built and tested an agent with it (self-test 11 of 11); `openai/gpt-oss-20b` was four times as fast and wrote broken tool calls as the Brain, and does not fit 24 GB on SGLang |
+| Their window (`local-chat` in the preset `vllm`, `--max-model-len`, `--context-length`) | **100,000** tokens | **PROPOSED** | what the model leaves room for on a 24 GB card: 108,800 on vLLM, 109,475 on SGLang |
+| Share of the card they take (`VLLM_GPU_MEMORY`, `SGLANG_GPU_MEMORY`) | **0.95**, **0.93** | **PROPOSED** | the smallest shares at which the window fits; SGLang at 0.97 ran out of memory in its own start-up check |
+| Requests at the same time | vLLM **4**, SGLang **1** | **PROPOSED** | vLLM shares the window's memory between short requests, so a self-test asks four questions at once; on SGLang the model's own state for a second request takes the room of the window |
 | How long a model stays loaded (`OLLAMA_KEEP_ALIVE`) | **1h** | **PROPOSED** | Ollama's own 5 minutes ends while a person reads a build card, and loading 20 GB again takes longer than most answers |
 | Network a live agent joins to reach the model server (`AGENTOGAMI_GOLIVE_NETWORK`, `DeployerConfig.network`) | empty: none; the local-models files set **`<project>_models`** | **NET-NEW** | a live agent runs outside the stack's own network; only the model server is on this one |
 | The pipe to an Ollama outside the stack (`OLLAMA_SERVER`, `deploy/compose.ollama-host.yml`) | **`host.docker.internal:11434`**, through Caddy **2.11.9** | **NET-NEW** | the preset, the setup step and every live agent keep one address |

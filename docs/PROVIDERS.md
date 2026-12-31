@@ -132,7 +132,7 @@ docker compose up -d --wait
 
 The first start downloads the chat model (18 GB) and the embedding model (2.3 GB, which runs on the processor). Open **http://127.0.0.1:8080** and sign in with `agm-local-dev-token`.
 
-**SGLang** instead of vLLM: in `.env`, use the second `COMPOSE_FILE` line.
+**SGLang** instead of vLLM: in `.env`, use the second `COMPOSE_FILE` line. On a 24 GB card it answers one question at a time.
 
 **A server you already run**, vLLM, SGLang, LM Studio or anything else that speaks the OpenAI format: use the third `COMPOSE_FILE` line and set `MODEL_SERVER=host.docker.internal:8000`, or `<address>:<port>` for another machine. The server must
 
@@ -148,6 +148,7 @@ What was tried on one 24 GB card:
 | Model | Server | Result |
 |---|---|---|
 | `RedHatAI/Qwen3.8-27B-INT4` (the default) | vLLM 0.36.0 | The Brain designed, built and tested a question-and-answer agent and put it live. 11 of 11 self-test questions passed |
+| `RedHatAI/Qwen3.8-27B-INT4` | SGLang 1.0.1 | SGLANG_RESULT |
 | `openai/gpt-oss-20b` | vLLM 0.36.0 | Fast (169 tokens a second) and good for agents. As the Brain it wrote broken tool calls and did not finish an agent |
 
 ### A reranker for the knowledge search
