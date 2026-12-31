@@ -102,10 +102,10 @@ class ConnectorArgs(BaseModel):
         return self
 
 
+# `ConnectorArgs` with source `catalog`: a ready connection of a web API (find_connection), by its slug as `name`. Its address, requests,
+# key and test come from the reviewed entry; the call only chooses among them. A subclass, so the prompts without the catalog keep
+# propose_connector's schema as it was. No docstring: it would go into the schema the model reads, on every request.
 class CatalogConnectorArgs(ConnectorArgs):
-    """`ConnectorArgs` with source `catalog`: a ready connection of a web API (find_connection), by its slug as `name`. Its address,
-    requests, key and test come from the reviewed entry; the call only chooses among them. A subclass, so the prompts without the
-    catalog keep propose_connector's schema as it was."""
     source: Literal['openapi', 'curl', 'mcp', 'mcp_discover', 'catalog']
 
     @model_validator(mode='after')

@@ -12,8 +12,8 @@ reaches the vendor's server; the test suite stays offline.
   (127.0.0.1, a port the system picks). The token stays in this process's memory and is never written or printed.
 
 An mcp entry's server is listed and its probe called. An http entry with `tools.requests` has nothing to list: the check calls its
-probe, by the code that runs a connector's tools, and prints what each tool sends. Nothing else is called. Every connection is the platform's guarded one: https, public
-addresses only, no redirect.
+probe, by the code that runs a connector's tools, and prints what each tool sends. Nothing else is called. Every connection is the
+platform's guarded one: https, public addresses only, no redirect.
 """
 from __future__ import annotations
 

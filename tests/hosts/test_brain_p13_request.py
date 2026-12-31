@@ -167,7 +167,9 @@ def test_at_p12_the_design_conversation_offers_every_tool_as_before(brain_api_db
 # After a self-test, a question that got no grade says nothing about the agent, so the Brain does not change the agent because of it:
 # one sentence of the system text, approved by the owner. The system ceiling moves up by exactly its measured 33 tokens (3,861 before
 # it, 3,894 after). This pin was not in the selection of that change, so the ceiling moves here. The tools and the count stay.
-P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176 + 424 + 73 + 139 + 7 + 23, 3_600 + 256 + 5 + 33, 72
+# A ready connection to a plain web API: propose_connector takes one more source, `catalog`. The tools ceiling moves up by exactly the
+# measured 3 tokens, to 23,926. The count and the system text stay.
+P13_TOOLS_TOKENS, P13_SYSTEM_TOKENS, P13_TOOLS = 22_200 + 20 + 247 + 230 + 210 + 174 + 176 + 424 + 73 + 139 + 7 + 23 + 3, 3_600 + 256 + 5 + 33, 72
 
 
 def _sizes(system, body_tools):
