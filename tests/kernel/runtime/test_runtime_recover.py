@@ -36,7 +36,6 @@ kill (02.01).
 from __future__ import annotations
 
 import asyncio
-import inspect
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -804,7 +803,7 @@ def test_resume_uses_server_history_only(runtime_db: RuntimeDb) -> None:
     the session's earlier completed run and the run's own stored messages, read from `messages` (I11; design section
     7.1 L582: "never from the caller"); no runtime call takes history or a tool result from a host. The request
     after the stored call ran carries user, assistant, user, assistant, user, its input once, and no model request
-    came before the stored call ran."""
+    came before the stored call ran. The calls' own parameters: `tests/contracts/test_runtime_worker_calls.py`."""
     rig = Rig(runtime_db, [
         Turn(text="first answer"),
         Turn(calls=(Call(LOOK, {"key": "a"}),)),
@@ -831,20 +830,6 @@ def test_resume_uses_server_history_only(runtime_db: RuntimeDb) -> None:
     assert kinds(rig.stored(run_id)) == ["request", "response", "request", "response"]
     assert [row["idx"] for row in rows] == [0, 1, 2, 3]
     assert [row["segment_id"] for row in rows] == [crashed.lease.segment_id] * 2 + [outcome.lease.segment_id] * 2
-    required = inspect.Parameter.empty
-    positional = inspect.Parameter.POSITIONAL_OR_KEYWORD
-    keyword = inspect.Parameter.KEYWORD_ONLY
-    # The private worker-routing switch adds no caller history/result input and
-    # cannot change ordinary claim behavior unless explicitly passed by name.
-    for method, expected in (
-        (Runtime.resume, [("run_id", positional, required), ("actor", positional, required)]),
-        (Runtime.claim, [("worker_id", positional, required), ("n", positional, required),
-                         ("_ordinary_only", keyword, False)]),
-        (Runtime.execute, [("lease", positional, required)]),
-    ):
-        parameters = list(inspect.signature(method).parameters.values())[1:]
-        assert [(parameter.name, parameter.kind, parameter.default) for parameter in parameters] == expected
-    assert inspect.signature(Runtime.claim).parameters["_ordinary_only"].default is False
 
 
 class CrashAtCheckpoint(CountingBudget):
