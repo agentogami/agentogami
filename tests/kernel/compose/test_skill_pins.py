@@ -5,6 +5,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -36,6 +37,8 @@ def skill_client(folder, *, order=None):
 
 
 def cli_pins(root, monkeypatch, capsys):
+    # The check imports the client's tools.py, and Python would leave its own __pycache__ beside it: not a file the check writes.
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
     monkeypatch.chdir(root)
     monkeypatch.setenv("AGENTOGAMI_SECRET_ASSIST_MINIMAL_DEV_POSTGRES_DSN", "offline-test-dsn")
     monkeypatch.setenv("AGENTOGAMI_SECRET_ASSIST_MINIMAL_DEV_ANTHROPIC", "offline-test-key")
