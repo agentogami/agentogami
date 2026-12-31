@@ -128,7 +128,9 @@ def test_a_key_anywhere_in_a_request_fails_the_check(where, value):
 def test_requests_belong_to_an_http_entry_only():
     raw = yaml.safe_load((FIXTURE.parent / "example_bookings.yaml").read_text(encoding="utf-8"))
     raw["tools"]["requests"] = {"list_event_types": {"method": "GET", "path": "/kinds", "description": "Kinds."}}
-    assert any("http" in problem for problem in connections.problems(raw))
+    raw["auth"], raw["steps"] = {"type": "key"}, ["Open Settings, then API keys."]
+    raw["tools"].update(read=["list_event_types"], write=[], personal_data=[])
+    assert any("kind http only" in problem for problem in connections.problems(raw))
 
 
 def test_a_change_the_file_calls_a_read_still_asks_when_the_check_was_passed_by():
