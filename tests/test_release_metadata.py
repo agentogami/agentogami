@@ -33,7 +33,7 @@ def release_tree(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def run_release_check(tree: Path, *, tag: str = "v0.1.0", day: str = "2026-10-15") -> subprocess.CompletedProcess[str]:
+def run_release_check(tree: Path, *, tag: str = "v0.2.0", day: str = "2026-12-31") -> subprocess.CompletedProcess[str]:
     return subprocess.run([
         sys.executable, "-I", "-S", str(ROOT / "scripts/check_release.py"),
         "--root", str(tree), "--tag", tag, "--date", day,
@@ -51,13 +51,14 @@ def test_version_single_source_matches_changelog() -> None:
     values = ast.parse((ROOT / "agentogami/_version.py").read_text(encoding="utf-8"))
     assignments = [node for node in values.body if isinstance(node, ast.Assign)]
     assert len(assignments) == 1
-    assert ast.literal_eval(assignments[0].value) == "0.1.0"
+    assert ast.literal_eval(assignments[0].value) == "0.2.0"
     import agentogami
 
-    assert agentogami.__version__ == "0.1.0"
+    assert agentogami.__version__ == "0.2.0"
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert changelog.count("## [0.1.0] - 2026-10-15") == 1
-    assert "not a published release" in changelog
+    assert changelog.count("## [0.2.0] - 2026-12-31") == 1
+    released, snapshot = changelog.split("## [0.1.0] - 2026-10-15")
+    assert "not a published release" in snapshot and "not a published release" not in released
 
 
 def test_changelog_names_the_0030_maintenance_stop() -> None:
@@ -72,11 +73,11 @@ def test_release_offline_check_accepts_matching_local_metadata_without_importing
     # No __init__ or runtime is present. -S also excludes installed dependencies.
     result = run_release_check(release_tree)
     assert result.returncode == 0, result.stderr
-    assert "v0.1.0" in result.stdout
+    assert "v0.2.0" in result.stdout
     assert "remote freshness unverified" in result.stdout
 
 
-@pytest.mark.parametrize("tag", ["v0.2.0", "0.1.0", "v00.1.0", "v0.1.0\n", "v0.1.0-rc.1"])
+@pytest.mark.parametrize("tag", ["v0.1.0", "v0.3.0", "0.2.0", "v00.2.0", "v0.2.0\n", "v0.2.0-rc.1"])
 def test_release_offline_check_refuses_nonmatching_exact_stable_tag(release_tree: Path, tag: str) -> None:
     result = run_release_check(release_tree, tag=tag)
     assert result.returncode == 1
@@ -85,7 +86,7 @@ def test_release_offline_check_refuses_nonmatching_exact_stable_tag(release_tree
     assert not result.stdout
 
 
-@pytest.mark.parametrize("version", ["00.1.0", "0.1", "0.1.0rc1", "0.1.0+build", "٠.1.0", "0.1.0\n"])
+@pytest.mark.parametrize("version", ["00.2.0", "0.2", "0.2.0rc1", "0.2.0+build", "٠.2.0", "0.2.0\n"])
 def test_release_offline_check_refuses_noncanonical_version_source(release_tree: Path, version: str) -> None:
     (release_tree / "agentogami/_version.py").write_bytes(f"__version__ = {version!r}\n".encode("utf-8"))
     result = run_release_check(release_tree)
@@ -97,14 +98,14 @@ def test_release_offline_check_refuses_noncanonical_version_source(release_tree:
 
 @pytest.mark.parametrize("changelog", [
     "# Changelog\n\n## [Unreleased]\n\n- Pending.\n",
-    "# Changelog\n\n## [0.1.1] - 2026-10-15\n\n- Wrong version.\n",
-    "# Changelog\n\n## [0.1.0]\n\n- Missing date.\n",
-    "# Changelog\n\n## [0.1.0] - 2026-02-30\n\n- Invalid date.\n",
-    "# Changelog\n\n## [0.1.0] - 2026-1-15\n\n- Noncanonical date.\n",
-    "# Changelog\n\n## [0.1.0] - 2026-10-14\n\n- Wrong date.\n",
-    "# Changelog\n\n## [0.1.0] - 2026-10-15\n\n",
-    "# Changelog\n\n## [0.1.0] - 2026-10-15\n- One.\n\n## [0.1.0] - 2026-10-14\n- Two.\n",
-    "# Changelog\n\n## [0.1.0] - 2026-10-15\n- Current.\n\n## [00.0.1] - 2026-10-14\n- Invalid version.\n",
+    "# Changelog\n\n## [0.2.1] - 2026-12-31\n\n- Wrong version.\n",
+    "# Changelog\n\n## [0.2.0]\n\n- Missing date.\n",
+    "# Changelog\n\n## [0.2.0] - 2026-02-30\n\n- Invalid date.\n",
+    "# Changelog\n\n## [0.2.0] - 2026-1-15\n\n- Noncanonical date.\n",
+    "# Changelog\n\n## [0.2.0] - 2026-12-30\n\n- Wrong date.\n",
+    "# Changelog\n\n## [0.2.0] - 2026-12-31\n\n",
+    "# Changelog\n\n## [0.2.0] - 2026-12-31\n- One.\n\n## [0.2.0] - 2026-12-30\n- Two.\n",
+    "# Changelog\n\n## [0.2.0] - 2026-12-31\n- Current.\n\n## [00.0.1] - 2026-12-30\n- Invalid version.\n",
 ])
 def test_release_offline_check_refuses_missing_invalid_or_duplicate_dated_entries(release_tree: Path, changelog: str) -> None:
     (release_tree / "CHANGELOG.md").write_bytes(changelog.encode("utf-8"))
@@ -115,7 +116,7 @@ def test_release_offline_check_refuses_missing_invalid_or_duplicate_dated_entrie
     assert not result.stdout
 
 
-@pytest.mark.parametrize("day", ["2026-02-30", "20261015", "2026-10-15\n"])
+@pytest.mark.parametrize("day", ["2026-02-30", "20261015", "2026-12-31\n"])
 def test_release_offline_check_refuses_invalid_expected_date(release_tree: Path, day: str) -> None:
     result = run_release_check(release_tree, day=day)
     assert result.returncode == 1
@@ -132,10 +133,10 @@ def test_release_offline_check_refuses_invalid_expected_date(release_tree: Path,
     '{"channel":"git-tags","complete":true,"tags":null}',
     '{"channel":"git-tags","complete":true,"tags":[null]}',
     '{"channel":"git-tags","complete":true,"tags":[""]}',
-    '{"channel":"git-tags","complete":true,"tags":["v0.1.0\\n"]}',
+    '{"channel":"git-tags","complete":true,"tags":["v0.2.0\\n"]}',
     '{"channel":"git-tags","complete":true,"tags":["v0.0.1","v0.0.1"]}',
     '{"channel":"git-tags","complete":false,"complete":true,"tags":[]}',
-    '{"channel":"git-tags","complete":true,"tags":["v0.1.0"],"tags":[]}',
+    '{"channel":"git-tags","complete":true,"tags":["v0.2.0"],"tags":[]}',
 ])
 def test_release_offline_check_refuses_unverifiable_publication_evidence(release_tree: Path, evidence: str | None) -> None:
     path = release_tree / "publication.json"
@@ -151,7 +152,7 @@ def test_release_offline_check_refuses_unverifiable_publication_evidence(release
 
 
 def test_release_offline_check_refuses_already_published_version(release_tree: Path) -> None:
-    (release_tree / "publication.json").write_bytes(b'{"channel":"git-tags","complete":true,"tags":["v0.1.0"]}')
+    (release_tree / "publication.json").write_bytes(b'{"channel":"git-tags","complete":true,"tags":["v0.2.0"]}')
     result = run_release_check(release_tree)
     assert result.returncode == 1
     assert result.stderr.startswith("Release refused:")
@@ -166,7 +167,7 @@ def test_release_setuptools_reads_literal_version_without_runtime_import(release
         "from setuptools.config.pyprojecttoml import read_configuration; "
         "import sys; "
         "config = read_configuration(sys.argv[1]); "
-        "assert config['project']['version'] == '0.1.0'",
+        "assert config['project']['version'] == '0.2.0'",
         str(release_tree / "pyproject.toml"),
     ], capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stderr
@@ -209,7 +210,7 @@ def test_release_snapshot_refuses_unavailable_git_tag_verifier(
 
     monkeypatch.setattr(subprocess, "run", unavailable)
     with pytest.raises(ValueError, match="Publication evidence"):
-        checker["require_unpublished"](release_tree / "publication.json", "v0.1.0")
+        checker["require_unpublished"](release_tree / "publication.json", "v0.2.0")
 
 
 @pytest.mark.parametrize("missing", ["CHANGELOG.md", "agentogami/_version.py"])
