@@ -18,8 +18,19 @@ export function recallBrief(workspaceId: string): StartBrief | null {
   } catch { return null; }
 }
 
-/** True when `text` is the brief this agent was started with (what the host saved as the person's first message). */
-export const isBrief = (kept: StartBrief | null, text: string): boolean => kept !== null && text.trim() === kept.brief.trim();
+/** `text` without its last line: the brief, when files from Home went along and Studio's sentence about them stands on a line after it. */
+const splitLast = (text: string): [string, string] => {
+  const at = text.trim().lastIndexOf('\n');
+  return at < 0 ? [text.trim(), ''] : [text.trim().slice(0, at).trim(), text.trim().slice(at + 1).trim()];
+};
+
+/** True when `text` is the brief this agent was started with (what the host saved as the person's first message), with or without Studio's
+ * one line about the files after it (the host's rule: `home_conversation.is_start_of`). */
+export const isBrief = (kept: StartBrief | null, text: string): boolean => kept !== null
+  && (text.trim() === kept.brief.trim() || splitLast(text)[0] === kept.brief.trim());
+
+/** Studio's line after the brief in `text`, or ''. */
+export const afterBrief = (kept: StartBrief, text: string): string => text.trim() === kept.brief.trim() ? '' : splitLast(text)[1];
 
 /** The brief found again where this browser kept none (another device, or cleared storage): `home` is the Home turn whose card made the agent
  * (`homeConversationClient.briefOrigin`); its card holds the same text, and the person's last message before that card is what they typed. Only an exact match is the Brain's. */

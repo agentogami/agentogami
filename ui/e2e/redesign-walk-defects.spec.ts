@@ -122,6 +122,24 @@ test('8: a browser that never saw the Start building card still shows the brief 
   await shot(page, '08-brief-labelled-as-the-brains');
 });
 
+test('8: the brief is still the Brain\'s when files from Home went along with it; their names stand under the message', async ({ page }) => {
+  const brief = 'Build a returns assistant for an online shop.\nAnswer from the return policy.';
+  const state = await journeyHost(page, 'built');
+  state.transcript = { session_id: `brain:${WS}`, latest_run_id: 'run-0', messages: [
+    { role: 'user', parts: [{ kind: 'text', id: 'run-0:0:0', text: `${brief}\nI uploaded a document for my agent. Please read it.`, attachments: ['returns.pdf'] }] },
+    { role: 'assistant', parts: [{ kind: 'text', id: 'run-0:1:0', text: 'I read your return policy.' }] }] };
+  await page.route(`**/api/home/transcript?brief_of=${WS}`, route => route.fulfill({ json: { session_id: 'home:fixture', latest_run_id: 'home-1', messages: [
+    { role: 'user', parts: [{ kind: 'text', id: 'home-1:0:0', text: 'I need help with returns.' }] },
+    { role: 'assistant', parts: [{ kind: 'actions', id: 'home-1:1:0:actions', cards: [{ kind: 'start_build', label: 'Start building', brief }] }] }] } }));
+  await page.goto(`${agent}/design`);
+  const mine = page.getByRole('region', { name: 'Your message' });
+  await expect(mine).toContainText('I need help with returns.', { timeout: 15_000 });
+  await expect(mine.getByText('Brief from the Brain')).toBeVisible();
+  await expect(mine.getByText('Answer from the return policy.')).toBeHidden();
+  await expect(mine.getByText('I uploaded a document for my agent. Please read it.')).toBeVisible();
+  await expect(mine.getByRole('list', { name: 'Attached files' })).toContainText('returns.pdf');
+});
+
 test('10: a step that failed says why', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await journeyHost(page, 'working');

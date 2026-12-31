@@ -18,6 +18,9 @@
   "homeChat.earlier.failed": "No se pudieron cargar los mensajes anteriores. Inténtalo de nuevo.",
   "homeChat.actions.opening": "Creando tu agente…",
   "homeChat.actions.made": "Tu agente ya está creado. Abre su conversación.",
+  "homeChat.actions.fileNotSent": "Tu mensaje no se envió",
+  "homeChat.actions.fileNotSentText": "No se envía nada sin tu archivo. Pulsa el botón de nuevo o cambia antes los archivos en el cuadro de mensaje.",
+  "homeChat.actions.fileUnconfirmed": "{name}: no se confirmó la subida.",
   "homeChat.actions.startUnknown": "Tu agente está creado, pero no se pudo confirmar el envío de tu primer mensaje. Si vuelves a intentarlo, se enviará el mismo mensaje.",
   "homeChat.earlierTalk": "Conversación anterior"
 }

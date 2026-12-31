@@ -18,6 +18,9 @@
   "homeChat.earlier.failed": "Earlier messages could not be loaded. Try again.",
   "homeChat.actions.opening": "Making your agent…",
   "homeChat.actions.made": "This agent is made. Open its conversation.",
+  "homeChat.actions.fileNotSent": "Your message was not sent",
+  "homeChat.actions.fileNotSentText": "Nothing goes out without your file. Press the button again, or change the files in the message box first.",
+  "homeChat.actions.fileUnconfirmed": "{name}: the upload was not confirmed.",
   "homeChat.actions.startUnknown": "Your agent is made, but your first message was not confirmed. Retry sends the same message to it.",
   "homeChat.earlierTalk": "Earlier talk"
 }

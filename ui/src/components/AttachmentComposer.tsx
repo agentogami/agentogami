@@ -12,6 +12,11 @@ export const LARGE_PASTE_ATTACHMENT_THRESHOLD = 3_000;
 const DEFAULT_MAX_FILES = 4; // total per message, including pending selections. An admin or a paid account gets 8 from the host (below).
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // reference uploads.py:MAX_FILE_SIZE.
 const EXTENSIONS = /\.(txt|md|csv|json|pdf|docx)$/i;
+/** Why these files cannot go with one message (their number, or a size or type the host refuses), as a message key; '' when they can. */
+export function attachmentRefusal(files: readonly { name: string; size: number }[], held: number, max: number): '' | 'attach.tooMany' | 'attach.badFile' {
+  if (files.length + held > max) return 'attach.tooMany';
+  return files.some(file => file.size > MAX_FILE_SIZE || !EXTENSIONS.test(file.name)) ? 'attach.badFile' : '';
+}
 /** The name a large paste is attached under: it is the person's own words, never a document for the agent's knowledge. */
 export const PASTED_NAME = 'Pasted content.txt';
 /** `progress`: how much of the file's bytes the browser has sent (0 to 1). Undefined: the file is still waiting for its turn. 1: all sent, the host is preparing it. */
@@ -57,10 +62,8 @@ export function useAttachmentComposer(sessionId: string, authRevision: number, e
     // one file failed only sends the one that is missing. A large paste is the person's own text each time, and always counts.
     const files = chosen.filter(file => file.name === PASTED_NAME || !state.current.entries.some(entry => entry.name === file.name && entry.size === file.size));
     if (!files.length) return;
-    if (files.length + state.current.entries.length > maxFiles) { setError(t('attach.tooMany', { n: maxFiles })); return; }
-    if (files.some(file => file.size > MAX_FILE_SIZE || !EXTENSIONS.test(file.name))) {
-      setError(t('attach.badFile')); return;
-    }
+    const refusal = attachmentRefusal(files, state.current.entries.length, maxFiles);
+    if (refusal) { setError(t(refusal, { n: maxFiles })); return; }
     const staged: Entry[] = files.map(file => ({ id: crypto.randomUUID(), name: file.name, size: file.size }));
     update([...state.current.entries, ...staged]); setError('');
     const controller = new AbortController(); pending.current.add(controller);
