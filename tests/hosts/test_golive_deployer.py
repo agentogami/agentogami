@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from agentogami._version import __version__ as RELEASE  # what a real export pins and the image of this source serves
 from agentogami.contracts import SpecRef
 from agentogami.hosts.delivery_receipt import check_receipt
 from agentogami.hosts.golive_deployer import CAPACITY_SENTENCE, Deployer, DeployerConfig, Refused, unpack
@@ -28,6 +29,7 @@ WID, WID2 = 'ws_' + 'a' * 12, 'ws_' + 'b' * 12
 SPEC = SpecRef(client_id='c1', name='ws_aaaaaaaaaaaa', version='v1', spec_hash='1' * 64)
 SPEC2 = SPEC.model_copy(update={'version': 'v2', 'spec_hash': '2' * 64})
 DIGEST = 'sha256:' + 'd' * 64
+NEWER = '99.0.0'   # another release than this source's
 CONTAINER = 'c0ffee' * 4
 
 
@@ -42,7 +44,7 @@ def export_zip(*, audience='customer', providers=('anthropic',), capabilities=No
                                    'api_key': {'secret': f'{name}_api_key'}, 'models': {}} for name in providers},
               **(deploy_extra or {})}
     files = {'agent.yaml': json.dumps(agent), 'deploy/dev.yaml': json.dumps(deploy), 'README.md': 'x',
-             'pyproject.toml': '[project]\ndependencies = [\n    "agentogami[kernel,service] @ git+https://example/agentogami@v0.1.0",\n]\n',
+             'pyproject.toml': '[project]\ndependencies = [\n    "agentogami[kernel,service] @ git+https://example/agentogami@v' + RELEASE + '",\n]\n',
              'export-report.json': json.dumps({'inventory': {'connectors': [], 'queries': [], 'woocommerce': None,
                                                              **(inventory or {})},
                                                'spec_ref': spec_ref.model_dump(mode='json')})}
@@ -60,7 +62,7 @@ def export_zip(*, audience='customer', providers=('anthropic',), capabilities=No
 
 
 def pinned_to(release):
-    """The export's `pyproject.toml` when it pins agentogami `release` (the default export pins 0.1.0)."""
+    """The export's `pyproject.toml` when it pins agentogami `release` (the default export pins this source's)."""
     return ('[project]\ndependencies = [\n'
             f'    "agentogami[kernel,service] @ git+https://example/agentogami@v{release}",\n]\n')
 
@@ -80,7 +82,7 @@ def stamped(data, spec_ref):
 class Docker:
     """A Docker CLI stand-in: records every call; `fail` maps a step to an exit code, `crash` raises at a step."""
 
-    def __init__(self, fail=None, crash=None, health='healthy', running=DIGEST, release='0.1.0', engine='29.0.1'):
+    def __init__(self, fail=None, crash=None, health='healthy', running=DIGEST, release=RELEASE, engine='29.0.1'):
         self.calls, self.fail, self.crash, self.health, self.running = [], dict(fail or {}), crash, health, running
         self.release = release
         self.digest = DIGEST        # what `image inspect` reads back: a test moves it to model a new image
@@ -493,10 +495,10 @@ def test_what_this_server_cannot_serve_is_refused_by_name(tmp_path, case, reason
 
 
 def test_the_image_must_be_the_release_the_agent_pins(tmp_path):
-    deployer = deployer_of(tmp_path, docker=Docker(release='0.2.0'))
+    deployer = deployer_of(tmp_path, docker=Docker(release=NEWER))
     enqueue(deployer)
     deployer.tick()
-    assert state(deployer).status == 'failed' and 'pins agentogami 0.1.0, but this server serves agentogami 0.2.0' in state(deployer).reason
+    assert state(deployer).status == 'failed' and f'pins agentogami {RELEASE}, but this server serves agentogami {NEWER}' in state(deployer).reason
     assert not deployer.docker.compose_files('up')
     run = next(call for call in deployer.docker.calls if call[:1] == ['run'])
     assert run[:4] == ['run', '--rm', '--network', 'none'], 'the version probe has no network and leaves nothing behind'
@@ -685,14 +687,14 @@ def test_a_new_image_digest_reads_the_release_again(tmp_path):
     deployer.tick()
     assert state(deployer).status == 'live' and len(run_calls(deployer)) == 1
     newer = 'sha256:' + 'e' * 64
-    deployer.docker.digest, deployer.docker.running, deployer.docker.release = newer, newer, '0.2.0'
-    rid = enqueue(deployer, order=2, spec=SPEC2, event='e2')       # pins 0.1.0, the image now serves 0.2.0
+    deployer.docker.digest, deployer.docker.running, deployer.docker.release = newer, newer, NEWER
+    rid = enqueue(deployer, order=2, spec=SPEC2, event='e2')       # pins this release, the image now serves a newer one
     deployer.tick()
     assert len(run_calls(deployer)) == 2, 'the new digest is read, not answered from the old one'
     refused = state(deployer)
     assert refused.request_id == rid and refused.status == 'failed'
-    assert 'pins agentogami 0.1.0, but this server serves agentogami 0.2.0' in refused.reason
-    enqueue(deployer, order=3, spec=SPEC2, event='e3', data=export_zip(spec_ref=SPEC2, extra={'pyproject.toml': pinned_to('0.2.0')}))
+    assert f'pins agentogami {RELEASE}, but this server serves agentogami {NEWER}' in refused.reason
+    enqueue(deployer, order=3, spec=SPEC2, event='e3', data=export_zip(spec_ref=SPEC2, extra={'pyproject.toml': pinned_to(NEWER)}))
     deployer.tick()
     assert state(deployer).status == 'live'
     assert len(run_calls(deployer)) == 2, 'the new digest is read once, then kept'
@@ -1970,28 +1972,28 @@ def test_issue124_a_release_pin_that_no_longer_matches_leaves_the_old_file_as_it
     """The forward serve's check holds for the old project on the new image too; when it does not, the old Compose file is
     not rewritten and starts as before this fix: the older image refuses the migrated schema here, so the revert is `down`, and the log
     says both the release and the failed `up`."""
-    docker = Migrating(release='0.2.0')       # the new image serves 0.2.0 and the new version pins it; the old project pins 0.1.0
+    docker = Migrating(release=NEWER)       # the new version pins the new image's release, the old project the one before
     deployer, failed, lines, rid1, before = _newer_image_serve(
-        tmp_path, docker, new_data=export_zip(spec_ref=SPEC2, extra={'notes.txt': V2_NOTES, 'pyproject.toml': pinned_to('0.2.0')}))
+        tmp_path, docker, new_data=export_zip(spec_ref=SPEC2, extra={'notes.txt': V2_NOTES, 'pyproject.toml': pinned_to(NEWER)}))
     old = deployer.config.home / WID / 'versions' / rid1
     assert (failed.status, failed.revert, failed.serving) == ('failed', 'down', None)
     assert docker.compose_files('up')[-1] == str(old / 'compose.yaml') and len(docker.compose_files('up')) == 2, 'the old file was tried as it was'
     assert (old / 'compose.yaml').read_text() == before
     logged = '\n'.join(lines)
-    assert 'pins agentogami 0.1.0, but this server serves agentogami 0.2.0' in logged and 'incompatible' in logged
+    assert f'pins agentogami {RELEASE}, but this server serves agentogami {NEWER}' in logged and 'incompatible' in logged
 
 
 def test_issue124_a_release_bump_with_no_migration_still_restores_the_old_file_as_it_was(tmp_path):
     """The reviewer's case: the release moved but the database did not, so the older image can start. The old file runs exactly as it
     did before this fix (its own image and pin) and the revert is `restored`."""
-    docker = Migrating(release='0.2.0', schema=False)
+    docker = Migrating(release=NEWER, schema=False)
     deployer, failed, lines, rid1, before = _newer_image_serve(
-        tmp_path, docker, new_data=export_zip(spec_ref=SPEC2, extra={'notes.txt': V2_NOTES, 'pyproject.toml': pinned_to('0.2.0')}))
+        tmp_path, docker, new_data=export_zip(spec_ref=SPEC2, extra={'notes.txt': V2_NOTES, 'pyproject.toml': pinned_to(NEWER)}))
     old = deployer.config.home / WID / 'versions' / rid1
     assert (failed.status, failed.revert, failed.serving, failed.serving_request_id) == ('failed', 'restored', SPEC, rid1)
     assert (old / 'compose.yaml').read_text() == before and _images_of(old / 'compose.yaml') == OLD_IMAGE
     assert docker.compose_files('up')[-1] == str(old / 'compose.yaml')
-    assert 'pins agentogami 0.1.0, but this server serves agentogami 0.2.0' in '\n'.join(lines)
+    assert f'pins agentogami {RELEASE}, but this server serves agentogami {NEWER}' in '\n'.join(lines)
 
 
 def test_issue124_an_old_file_this_deployer_did_not_write_is_not_an_exception_and_runs_as_it_was(tmp_path):
