@@ -20,6 +20,7 @@ The date records this development entry, not a publication date.
   the file you confirmed. A served agent writes a log line when a document it carries is left out.
 - A build card you approved also confirms the new file it names: returning to an earlier version after that no longer stops to ask, and "Refresh knowledge" names a new file on its card and in its question. A start that stopped for a new file says so, with its button, on the website card too.
 - Fix: "Run the self-test again" after a document of the agent was replaced, removed or left without text no longer runs a test that cannot ask a question. It does not start, and one sentence in every language of Studio names the document and says what to do: the questions were made for the earlier file, and a new build gets a test for the documents the agent has now. A test whose questions never reached the agent says that it could not run and why, no longer that its questions "were answered".
+- Ready connections: the pull request checks now test every entry when an entry file changes, and the first live check of a new entry works without a digest and prints the one to paste, as the guide says.
 - A live agent moves to another version without a gap. A Go live for a new version, a return to another version and a refresh of the
   knowledge start the new version beside the one that answers, check it, and only then move the visitors; the old one stays up to two
   minutes more so that answers under way can end. When the new version does not start, the old one goes on answering and Studio says
