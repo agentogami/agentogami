@@ -75,7 +75,7 @@ class TestKernelOwnedDefaults:
         from agentogami.hosts import console, operator_audit, provider_keys
         from agentogami.kernel.gateway import probe
         assert provider_keys.PREVIOUS == "#previous" and operator_audit.CHANGES_SHOWN == console.LIST_LIMIT == 50
-        assert probe.PROBE_TIMEOUT_S == 15.0
+        assert (probe.PROBE_TIMEOUT_S, probe.LOCAL_PROBE_TIMEOUT_S) == (15.0, 60.0)
 
     def test_the_operator_route_has_two_fallbacks_per_role_and_keeps_20_earlier_versions(self) -> None:
         # REFERENCE-PARAMETERS "Operator area: model routing" rows (NET-NEW: two fallbacks and the note's length; OBSERVED: the

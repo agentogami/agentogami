@@ -74,6 +74,8 @@ services:
       AGENTOGAMI_SECRET_OPENAI_API_KEY: ${OPENAI_API_KEY:-local-compose-set-openai-api-key}
       AGENTOGAMI_SECRET_OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-local-compose-set-openrouter-api-key}
       AGENTOGAMI_SECRET_BRAIN_PROD_CLIENT_TOKEN: ${STUDIO_ACCESS_TOKEN:-agm-local-dev-token}
+      # A reranker for the knowledge search, or empty (docs/SELF-HOSTING.md)
+      AGENTOGAMI_RERANKER_URL: ${AGENTOGAMI_RERANKER_URL:-}
       AGENTOGAMI_SECRET_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       AGENTOGAMI_SECRET_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       AGENTOGAMI_TEAM_INVITES: ${AGENTOGAMI_TEAM_INVITES:-}
@@ -83,6 +85,8 @@ services:
       AGENTOGAMI_PROVIDER_KEYS: /data/provider-keys.json
       # Go live: the app writes a person's Go live, Start and Stop into the spool, and the `golive` service below serves them.
       AGENTOGAMI_GOLIVE_DIR: /golive
+    # A model server you run on this computer is http://host.docker.internal:<port> from in here, on Linux as on Docker Desktop.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     # the deployer's own group (hosts/golive_service.py GOLIVE_UID): what the app hands the deployer is readable by it and no one else
     group_add: ["10002"]
     volumes:
@@ -114,6 +118,8 @@ services:
       AGENTOGAMI_GOLIVE_PORTS: ${AGENTOGAMI_GOLIVE_PORTS:-8100-8199}
       # empty: the deployer's own range (10.231.0.0/16); set another private range when that one is in use on this host
       AGENTOGAMI_GOLIVE_SUBNETS: ${AGENTOGAMI_GOLIVE_SUBNETS:-}
+      AGENTOGAMI_GOLIVE_NETWORK: ${AGENTOGAMI_GOLIVE_NETWORK:-}
+      AGENTOGAMI_RERANKER_URL: ${AGENTOGAMI_RERANKER_URL:-}
       # Only the providers' keys reach a served agent (hosts/golive_service.py); a key set in Studio wins, as it does for the app.
       AGENTOGAMI_SECRET_ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-local-compose-set-anthropic-api-key}
       AGENTOGAMI_SECRET_OPENAI_API_KEY: ${OPENAI_API_KEY:-local-compose-set-openai-api-key}

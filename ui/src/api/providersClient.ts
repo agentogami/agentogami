@@ -142,9 +142,10 @@ const part = encodeURIComponent;
 export const providersClient = {
   read: (signal?: AbortSignal) => optional<ProvidersView>('/api/providers', signal, body => isText(body.deployment_mode) && isList(body.providers)),
   catalog: (signal?: AbortSignal, refresh = false) => optional<ModelCatalog>(`/api/providers/catalog${refresh ? '?refresh=true' : ''}`, signal, body => isList(body.models)),
-  /** Write-only: the key goes to the host and is never kept or shown here; the answer carries its last four characters. */
-  saveKey: (providerId: string, key: string, baseUrl?: string | null) =>
-    send<SavedKey>(`/api/providers/${part(providerId)}/key`, 'PUT', { key, ...(baseUrl ? { base_url: baseUrl } : {}) }),
+  /** Write-only: the key goes to the host and is never kept or shown here; the answer carries its last four characters. No key (null)
+   * connects a local server by its address alone. */
+  saveKey: (providerId: string, key: string | null, baseUrl?: string | null) =>
+    send<SavedKey>(`/api/providers/${part(providerId)}/key`, 'PUT', { ...(key === null ? {} : { key }), ...(baseUrl ? { base_url: baseUrl } : {}) }),
   removeKey: (providerId: string, force = false) =>
     send<{ removed: boolean; provider_id: string }>(`/api/providers/${part(providerId)}/key${force ? '?force=true' : ''}`, 'DELETE'),
   test: (body: { provider: string; key?: string; base_url?: string | null; model?: string; live?: boolean; thinking?: ThinkingLevel }) =>

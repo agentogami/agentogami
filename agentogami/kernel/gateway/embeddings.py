@@ -105,6 +105,17 @@ def _zero_settlement(error: APIError, unbilled: bool) -> tuple[bool, str | None]
 _ANSWERED_AS = {"baai/bge-m3": frozenset({"baai/bge-m3", "bge-m3", "parasail-bge-m3"})}
 
 
+# One embedding request's longest wait. A local model server loads its model at the first request, which takes 5 to 20 s.
+REQUEST_TIMEOUT_S = 120.0
+_HTTPX_DEFAULT = httpx.Timeout(5.0)
+
+
+def _request_timeout(client: httpx.AsyncClient | None) -> float | httpx.Timeout:
+    """The client's timeout when it was given one, else `REQUEST_TIMEOUT_S`. The host's shared client has none on purpose
+    (`hosts/wiring.py`: each SDK keeps its own), which httpx shows as its default of 5 s: too short to be meant."""
+    return REQUEST_TIMEOUT_S if client is None or client.timeout == _HTTPX_DEFAULT else client.timeout
+
+
 def answered_model_matches(configured: str, answered: object) -> bool:
     """Whether a response's `model` is the configured one. A gateway may answer with the un-prefixed name of a vendor-prefixed
     model (OpenRouter: configured "openai/text-embedding-3-small", answered "text-embedding-3-small"), so one leading
@@ -194,6 +205,8 @@ def request_batches(inputs: tuple[str, ...], window: int | None) -> list[tuple[s
 
 class GovernedEmbedder:
     role = "embedding"
+    # The deployment's optional `GovernedReranker` for searches with this handle (compose sets it); it orders what they found.
+    reranker: Any = None
 
     def __init__(self, provider: ProviderModel, *, budget: Budget, units: SqlUnitOfWorkFactory,
                  prices: Prices, http_client: httpx.AsyncClient | None, dimensions: int | None,
@@ -317,7 +330,7 @@ class GovernedEmbedder:
             response = await client.embeddings.create(model=provider.model_name, input=list(inputs),
                 **({'dimensions': 1536} if self._dimensions_supported else {}),
                 encoding_format="float", extra_headers={ATTEMPT_HEADER: attempt_id},
-                timeout=_bounded_timeout(None if self._http_client is None else self._http_client.timeout, left))
+                timeout=_bounded_timeout(_request_timeout(self._http_client), left))
         except (APIStatusError, APIConnectionError) as error:
             settles, reason = _zero_settlement(error, bool(provider.unbilled_errors_source))
             if settles:
@@ -522,7 +535,7 @@ class OperatorEmbedder:
                 try:
                     response = await self._client.embeddings.create(
                         model=self._model_name, input=list(texts), encoding_format="float",
-                        **({} if dimensions is None else {"dimensions": dimensions}), timeout=120,
+                        **({} if dimensions is None else {"dimensions": dimensions}), timeout=REQUEST_TIMEOUT_S,
                         extra_headers={ATTEMPT_HEADER: attempt_id})
                 except (APIStatusError, APIConnectionError) as error:
                     settles, reason = _zero_settlement(error, self._unbilled_errors)

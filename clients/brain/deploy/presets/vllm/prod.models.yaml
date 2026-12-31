@@ -1,0 +1,6 @@
+# clients/brain/deploy/presets/vllm/prod.models.yaml: every role on the one chat model of the server, embeddings on Infinity.
+roles:
+  main: { model: "local:local-chat", max_output_tokens: 16384 }
+  summarizer: { model: "local:local-chat" }
+  client: { model: "local:local-chat", max_output_tokens: 8192 }
+  embedding: { model: "retrieval:baai/bge-m3" }

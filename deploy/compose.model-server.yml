@@ -1,0 +1,35 @@
+# The whole stack on a chat model behind an OpenAI-compatible server: vLLM, SGLang, or one you already run. No API key.
+#
+#   cp .env.vllm.example .env          # names this file, the preset and the server
+#   docker compose up -d --wait
+#
+# On its own this file is a pipe to a server you already run (MODEL_SERVER), under the one name the preset uses. Add
+# deploy/compose.vllm.yml or deploy/compose.sglang.yml after it to run that server here, on an NVIDIA card. The embedding model of the
+# knowledge search runs in deploy/compose.local-retrieval.yml, which goes before it (docs/PROVIDERS.md section 5).
+services:
+  model-server:
+    image: caddy:2.11.9-alpine
+    command: ["caddy", "reverse-proxy", "--from", "http://:8000", "--to", "${MODEL_SERVER:-host.docker.internal:8000}", "--change-host-header"]
+    restart: unless-stopped
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks: [default, models]
+    environment:
+      MODEL_SERVER_KEY: ${MODEL_SERVER_KEY:-no-key-required}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null --header \"Authorization: Bearer $$MODEL_SERVER_KEY\" http://127.0.0.1:8000/v1/models"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  app:
+    depends_on:
+      model-server:
+        condition: service_healthy
+      infinity:
+        condition: service_healthy
+    environment:
+      AGENTOGAMI_SECRET_LOCAL_MODELS_KEY: ${MODEL_SERVER_KEY:-no-key-required}
+
+  golive:
+    environment:
+      AGENTOGAMI_SECRET_LOCAL_MODELS_KEY: ${MODEL_SERVER_KEY:-no-key-required}

@@ -1,0 +1,31 @@
+# SGLang as the model server of deploy/compose.model-server.yml, on an NVIDIA card (it needs the NVIDIA Container Toolkit; see
+# deploy/compose.ollama-gpu.yml for the check). The default model fills a 24 GB card and then answers one request at a time. Another one
+# (SGLANG_MODEL) needs a window of 100,000 tokens or more and tool calling; SGLang finds its two parsers by itself.
+# MODEL_GPU in `.env` picks another card by its number in `nvidia-smi`.
+services:
+  model-server:
+    image: lmsysorg/sglang:v1.0.1
+    command: >-
+      python3 -m sglang.launch_server --model-path ${SGLANG_MODEL:-RedHatAI/Qwen3.8-27B-INT4} --served-model-name local-chat
+      --context-length 100000 --host 0.0.0.0 --port 8000 --mem-fraction-static ${SGLANG_GPU_MEMORY:-0.93}
+      --tool-call-parser auto --reasoning-parser auto
+      ${SGLANG_ARGS:---mamba-ssm-dtype bfloat16 --max-running-requests 1 --max-mamba-cache-size 6 --cuda-graph-backend-prefill disabled}
+    ipc: host
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - model_server_cache:/root/.cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${MODEL_GPU:-0}"]
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/models', timeout=4)"]
+      # The first start downloads the model.
+      start_period: 45m
+
+volumes:
+  model_server_cache:

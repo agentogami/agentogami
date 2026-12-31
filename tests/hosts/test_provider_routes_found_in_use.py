@@ -9,6 +9,9 @@
 """
 from __future__ import annotations
 
+import asyncio
+import contextlib
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -25,6 +28,7 @@ from agentogami.kernel.gateway.catalog import (
     ModelCatalogEntry,
     ReasoningCapability,
     clear_runtime_discovered,
+    discover_openai_compat,
     register_runtime_entries,
     resolve_model,
 )
@@ -156,8 +160,13 @@ def test_a_local_qwen3_lists_thinking_in_the_catalog_but_the_gateway_refuses_eve
 
 
 def test_the_catalog_offers_no_thinking_level_the_gateway_would_refuse() -> None:
-    client, _ = _app()
-    models = client.get("/api/providers/catalog").json()["models"]
+    client, _ = _local_app()
+    register_runtime_entries("ollama", [resolve_model("ollama", "qwen3:14b")])   # a connected Ollama has it: no other is listed
+    try:
+        models = client.get("/api/providers/catalog").json()["models"]
+    finally:
+        clear_runtime_discovered()
+    assert [model["id"] for model in models if model["provider"] == "ollama"] == ["ollama:qwen3-14b"]
     qwen = next(model for model in models if model["id"] == "ollama:qwen3-14b")
     assert qwen["capabilities"]["reasoning"] is None
     for model in models:
@@ -171,7 +180,7 @@ def test_the_catalog_offers_no_thinking_level_the_gateway_would_refuse() -> None
 
 
 def test_a_claude_model_keeps_all_its_thinking_levels() -> None:
-    client, _ = _app()
+    client, _ = _local_app()
     models = client.get("/api/providers/catalog").json()["models"]
     sonnet = next(model for model in models if model["id"] == "anthropic:claude-sonnet-4-6")
     assert sonnet["capabilities"]["reasoning"]["efforts"] == ["off", "low", "medium", "high"]
@@ -207,7 +216,7 @@ def test_a_thinking_level_the_gateway_accepts_is_saved() -> None:
 def test_the_catalog_keeps_the_wire_name_studio_reads_for_a_designer_model() -> None:
     """The kernel calls it `verified_for_designer` (no client's word in the kernel); the HTTP answer keeps the field name
     Studio's providers client reads, `verified_for_brain`: a tool-using model with a large window is verified, a tiny one is not."""
-    client, _ = _app()
+    client, _ = _local_app()
     models = {model["id"]: model for model in client.get("/api/providers/catalog").json()["models"]}
     assert all("verified_for_brain" in model and "verified_for_designer" not in model for model in models.values())
     assert any(model["verified_for_brain"] for model in models.values() if model["kind"] == "llm")
@@ -288,3 +297,139 @@ def test_a_local_model_that_is_not_connected_is_refused_with_advice_true_for_the
     message = answer.json()["detail"]["message"]
     assert says in message and "Local tab" not in message
     assert products.touched == 0, "nothing is written"
+
+
+# ---- a local server is connected from Studio -----------------------------------------------------------------------------------
+# Found on a first walk with an Ollama that was already running: "Find models" listed its models, and nothing on the page could save
+# the server, so no agent could be put on one of them; "Test connection" asked Ollama for an OpenAI model it cannot have; and a vLLM or
+# SGLang chat server had no place on the page at all.
+
+class _KeptStore(TenantProviderStore):
+    """The vault, its rows kept in memory (what the routes hand it is what is tested)."""
+
+    def __init__(self) -> None:
+        super().__init__(environ=SELF_HOSTED)
+        self.rows: dict[str, dict[str, Any]] = {}
+
+    async def set_key(self, session: Any, **given: Any) -> dict[str, Any]:
+        self.rows[given["provider_id"]] = {"provider_id": given["provider_id"], "base_url": given["base_url"], "raw": given["raw_key"]}
+        return {"provider_id": given["provider_id"], "base_url": given["base_url"], "key_suffix": given["raw_key"][-4:]}
+
+    async def list_keys(self, session: Any, **_: Any) -> list[dict[str, Any]]:
+        return [{key: value for key, value in row.items() if key != "raw"} for row in self.rows.values()]
+
+    async def record_probe(self, session: Any, **_: Any) -> None:
+        return None
+
+
+def _local_app(http_client: httpx.AsyncClient | None = None) -> tuple[TestClient, _KeptStore]:
+    class host(_Kernel.host):  # noqa: N801
+        @staticmethod
+        @contextlib.asynccontextmanager
+        async def units(scope: Any) -> Any:
+            yield SimpleNamespace(session=None)
+
+    store = _KeptStore()
+    app = FastAPI()
+    app.include_router(provider_api_router(SimpleNamespace(host=host), _Products(), _Auth(), tenant_store=store, environ=SELF_HOSTED,
+                                           probe_http_client=http_client))
+    return TestClient(app, raise_server_exceptions=False), store
+
+
+@pytest.mark.parametrize("provider_id", ["ollama", "vllm"])
+def test_a_local_server_is_connected_by_its_address_alone(provider_id: str) -> None:
+    client, store = _local_app()
+    answer = client.put(f"/api/providers/{provider_id}/key", json={"base_url": "http://10.0.0.5:8000/v1"})
+    assert answer.status_code == 200, answer.text
+    assert store.rows[provider_id] == {"provider_id": provider_id, "base_url": "http://10.0.0.5:8000/v1", "raw": "no-key-required"}
+    assert client.put(f"/api/providers/{provider_id}/key", json={"base_url": "http://10.0.0.5:8000/v1", "key": "my-server-token"}
+                      ).status_code == 200, "a server started with an API key takes it"
+    assert store.rows[provider_id]["raw"] == "my-server-token"
+
+
+def test_a_provider_that_needs_a_key_is_never_saved_without_one() -> None:
+    client, store = _local_app()
+    for provider_id in ("openai", "openrouter", "anthropic", "bedrock", "nobody"):
+        answer = client.put(f"/api/providers/{provider_id}/key", json={"base_url": "http://10.0.0.5:8000/v1"})
+        assert answer.status_code == 422 and "key" in answer.json()["detail"].lower(), provider_id
+    assert store.rows == {}
+
+
+def _model_server(request: httpx.Request) -> httpx.Response:
+    if request.url.path == "/v1/models":
+        return httpx.Response(200, json={"object": "list", "data": [
+            {"id": "bge-m3:latest", "object": "model"}, {"id": "my-model", "object": "model", "max_model_len": 65536}]})
+    if request.url.path == "/api/tags":
+        return httpx.Response(200, json={"models": [{"name": "bge-m3:latest"}, {"name": "my-model"}]})
+    if request.url.path == "/api/show":
+        embeds = b"bge-m3" in request.content
+        return httpx.Response(200, json={"capabilities": ["embedding"] if embeds else ["completion", "tools"], "model_info": {}})
+    return httpx.Response(404)
+
+
+@pytest.mark.parametrize("provider_id", ["ollama", "vllm"])
+def test_testing_a_local_server_asks_for_a_chat_model_it_has(monkeypatch: pytest.MonkeyPatch, provider_id: str) -> None:
+    asked: dict[str, Any] = {}
+
+    async def probe(wire: str, address: str, key: str | None, *, model: str | None = None, live: bool = False, **_: Any) -> list[Any]:
+        asked.update(model=model, live=live)
+        return []
+
+    monkeypatch.setattr(provider_api, "probe_provider", probe)
+    client, _ = _local_app(httpx.AsyncClient(transport=httpx.MockTransport(_model_server)))
+    clear_runtime_discovered()
+    try:
+        assert client.post("/api/providers/test", json={"provider": provider_id, "base_url": "http://10.0.0.5:8000/v1"}).status_code == 200
+    finally:
+        clear_runtime_discovered()
+    assert asked == {"model": "my-model", "live": True}
+
+
+def test_testing_a_local_server_that_does_not_answer_asks_for_no_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = _local_app(httpx.AsyncClient(transport=httpx.MockTransport(_refused_connection)))
+    answer = client.post("/api/providers/test", json={"provider": "ollama", "base_url": "http://10.0.0.5:11434/v1"})
+    assert answer.status_code == 200 and answer.json()["ok"] is False
+    assert [step["outcome"] for step in answer.json()["steps"]] == ["unreachable"]
+
+
+def test_the_models_of_a_connected_local_server_are_in_the_catalog_after_a_restart() -> None:
+    """What "Connect" found is kept in this process only; the choice of a model for new agents must still list it tomorrow."""
+    client, store = _local_app(httpx.AsyncClient(transport=httpx.MockTransport(_model_server)))
+    clear_runtime_discovered()
+    try:
+        store.rows["vllm"] = {"provider_id": "vllm", "base_url": "http://10.0.0.5:8000/v1", "raw": "no-key-required"}
+        listed = {row["id"]: row for row in client.get("/api/providers/catalog").json()["llm"]}
+        assert "vllm:my-model" in listed and listed["vllm:my-model"]["context_window"] == 65536
+    finally:
+        clear_runtime_discovered()
+
+
+def test_a_chat_server_that_speaks_openai_has_its_own_card() -> None:
+    cards = {card["id"]: card for card in provider_api._SUPPORTED_PROVIDERS if card["local_only"]}
+    assert cards["vllm"]["slots"] == ["llm"] and cards["vllm"]["needs_key"] is False
+    assert "vLLM" in cards["vllm"]["name"] and "SGLang" in cards["vllm"]["name"] and "vLLM" not in cards["infinity"]["name"]
+
+
+def test_a_local_card_starts_with_the_address_of_this_machine_as_studio_sees_it(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    """In a container `localhost` is the container: "Connect" on the vLLM card asked Studio itself on its own port 8000, and the
+    owner read "No models found at this address" with the server running beside it."""
+    client = _sealed_app()
+
+    def shown() -> dict[str, str]:
+        return {card["id"]: card["base_url"] for card in client.get("/api/providers").json()["providers"]
+                if card["id"] in ("ollama", "vllm", "infinity")}
+
+    monkeypatch.setattr(provider_api, "_IN_DOCKER", tmp_path / "absent")
+    assert shown() == {"ollama": "http://localhost:11434/v1", "vllm": "http://localhost:8000/v1", "infinity": "http://localhost:7997/v1"}
+    monkeypatch.setattr(provider_api, "_IN_DOCKER", tmp_path)
+    assert shown() == {"ollama": "http://host.docker.internal:11434/v1", "vllm": "http://host.docker.internal:8000/v1",
+                       "infinity": "http://host.docker.internal:7997/v1"}
+
+
+def test_a_found_model_keeps_the_name_its_server_gives_it() -> None:
+    models = httpx.MockTransport(lambda request: httpx.Response(200, json={"data": [{"id": "local-chat", "max_model_len": 100_000}]}))
+    try:
+        [found] = asyncio.run(discover_openai_compat("vllm", "http://127.0.0.1:8000/v1", http_client=httpx.AsyncClient(transport=models)))
+    finally:
+        clear_runtime_discovered()
+    assert (found.display_name, found.wire_model_id, found.context_window) == ("local-chat", "local-chat", 100_000)

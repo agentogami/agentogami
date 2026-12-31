@@ -1,0 +1,6 @@
+# clients/brain/deploy/presets/vllm/prod.plans.yaml: per-account daily spend tiers for the vLLM preset (local models cost 0).
+paid:
+  day: { currency: USD, amount: 50000000 }
+  # `brain` is the Studio access token's account: the owner of a self-hosted server is not held to the trial cap (USD 2 a day)
+  # that the deploy file's `budget.principal_day` sets for everyone else.
+  accounts: [brain]

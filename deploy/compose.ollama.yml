@@ -1,0 +1,64 @@
+# The whole stack on local models with Ollama: no API key, and no model call leaves this machine.
+#
+#   cp .env.ollama.example .env        # names this file, the preset and the models
+#   docker compose up -d --wait        # the first start downloads the models
+#
+# On a machine with an NVIDIA card, add deploy/compose.ollama-gpu.yml (.env.ollama.example says how).
+#
+# `ollama-models` runs once at each start. It downloads a model only when it is not there yet, so later starts need no internet,
+# and gives each the name the preset uses: `local-chat` (your OLLAMA_CHAT_MODEL with the 131,072-token window the preset declares;
+# Ollama takes no window from a request and cuts long prompts without an error) and `baai/bge-m3` (knowledge search).
+services:
+  ollama:
+    image: ollama/ollama:0.40.26
+    restart: unless-stopped
+    environment:
+      # Keep the model loaded between messages: loading it again takes longer than most answers.
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-1h}
+    volumes:
+      - ollama_models:/root/.ollama
+    networks: [default, models]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  ollama-models:
+    image: ollama/ollama:0.40.26
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen3.5:4b}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        have() { ollama show "$$1" >/dev/null 2>&1; }
+        have "$$CHAT_MODEL" || ollama pull "$$CHAT_MODEL"
+        have bge-m3 || ollama pull bge-m3
+        printf 'FROM %s\nPARAMETER num_ctx 131072\n' "$$CHAT_MODEL" > /tmp/Modelfile
+        ollama create local-chat -f /tmp/Modelfile
+        ollama cp bge-m3 baai/bge-m3
+    restart: "no"
+
+  app:
+    depends_on:
+      ollama-models:
+        condition: service_completed_successfully
+    environment:
+      AGENTOGAMI_SECRET_LOCAL_MODELS_KEY: no-key-required
+
+  golive:
+    environment:
+      AGENTOGAMI_SECRET_LOCAL_MODELS_KEY: no-key-required
+      # A live agent runs outside this stack's network; it joins the one the model server is on, and nothing else of the stack.
+      AGENTOGAMI_GOLIVE_NETWORK: ${COMPOSE_PROJECT_NAME}_models
+
+networks:
+  models:
+    name: ${COMPOSE_PROJECT_NAME}_models
+
+volumes:
+  ollama_models:
