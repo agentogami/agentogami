@@ -4,8 +4,8 @@ Exact license texts from the integrity-verified npm artifacts pinned in package-
 These six packages are imported by the browser Markdown entry and its runtime dependencies.
 argparse is a CLI-only dependency; development type packages are not bundled.
 
-markdown-it@15.0.2 (MIT)
-Source: https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.2.tgz
+markdown-it@15.0.3 (MIT)
+Source: https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz
 License: package/LICENSE
 
 Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.

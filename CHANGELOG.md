@@ -6,10 +6,10 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Security updates of Studio's npm packages: markdown-it 15.0.3, react-router-dom 6.30.6, postcss 8.5.35, browserslist 4.30.0, source-map-js 1.3.0 and baseline-browser-mapping 2.11.46.
 - Security updates of dependencies: PydanticAI 1.107.7, fastmcp 3.4.10, and certifi 2026.10.18 in the inputs of the sandbox image. A sandbox
   image you built earlier keeps the old certificate list until you build it again.
-- Tests: the parameters of the calls that continue a run are now compared in every pull request, and three skill tests also pass with pytest's
-  `tmp_path_retention_policy=failed`.
+- Security update of the MCP SDK (`mcp` 1.30.0). It follows some redirects by itself, so both of our MCP clients now allow none: a redirect never sends a tool call twice.
 - A ready connection can describe a plain web API. An entry of `kind: http` names each request it makes (`tools.requests`: method, path,
   inputs), the Brain opens its card with one call and the live check calls its probe. A `GET` is a read and everything else asks the
   person first, whatever the file says; the key is never in the file; entries without requests stay as they were
@@ -28,6 +28,8 @@ The date records this development entry, not a publication date.
   the file you confirmed. A served agent writes a log line when a document it carries is left out.
 - A build card you approved also confirms the new file it names: returning to an earlier version after that no longer stops to ask, and "Refresh knowledge" names a new file on its card and in its question. A start that stopped for a new file says so, with its button, on the website card too.
 - Fix: "Run the self-test again" after a document of the agent was replaced, removed or left without text no longer runs a test that cannot ask a question. It does not start, and one sentence in every language of Studio names the document and says what to do: the questions were made for the earlier file, and a new build gets a test for the documents the agent has now. A test whose questions never reached the agent says that it could not run and why, no longer that its questions "were answered".
+- Tests: the parameters of the calls that continue a run are now compared in every pull request, and three skill tests also pass with pytest's
+  `tmp_path_retention_policy=failed`.
 - Ready connections: the pull request checks now test every entry when an entry file changes, and the first live check of a new entry works without a digest and prints the one to paste, as the guide says.
 - A live agent moves to another version without a gap. A Go live for a new version, a return to another version and a refresh of the
   knowledge start the new version beside the one that answers, check it, and only then move the visitors; the old one stays up to two
