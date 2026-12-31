@@ -56,6 +56,7 @@ What these tests hold:
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
@@ -72,10 +73,12 @@ from pydantic import ValidationError
 from pydantic_ai import ModelHTTPError, RunContext
 from pydantic_ai.messages import (
     ImageUrl,
+    InstructionPart,
     ModelMessage,
     ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
+    SystemPromptPart,
     TextPart,
     ThinkingPart,
     ToolCallPart,
@@ -84,6 +87,8 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models import Model, ModelRequestParameters
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIStreamedResponse
+from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import RequestUsage
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -91,6 +96,7 @@ from agentogami.contracts import AgentSpec, RunDeps, Secret
 from agentogami.kernel.compose import DeploySpec, load_deploy, validate
 from agentogami.kernel.gateway import Fallback, Fatal, ProviderModel, Wire, build_model, classify, provider_type
 from agentogami.kernel.gateway.provider_types import (
+    chat_model,
     ThinkingRefused,
     base_url_host_matches,
     base_url_hostname,
@@ -100,7 +106,6 @@ from agentogami.kernel.gateway.provider_types import (
     thinking_off_settings,
     thinking_settings,
 )
-from pydantic_ai.settings import ModelSettings
 from agentogami.kernel.state import SqlUnitOfWorkFactory
 from agentogami.testing.census.models import Error, Text, ToolCall
 
@@ -938,6 +943,29 @@ def test_ollama_requests_carry_no_num_ctx(gateway_db: BudgetDb) -> None:
     assert [body["model"] for body in bodies] == ["census-model", "census-model", "census-fallback"] * 2
     assert [body.get("options") for body in bodies] == [None] * 6, "no `options` at all, `num_ctx` least of all"
     assert [message["role"] for message in bodies[1]["messages"]][-1] == "tool", "the second request follows a tool call"
+
+
+@pytest.mark.parametrize("server", ["ollama", "vllm"])
+def test_a_local_server_gets_one_system_message_at_the_start(server: str) -> None:
+    """A chat template a local server runs may accept one system message, first, and nothing else: Qwen's answers HTTP 400,
+    "System message must be at the beginning.", so a live agent (the engine's text, then its own instructions) answered no
+    visitor. The leading ones go as one, and a note the engine puts into a later turn goes as the user's side of that turn,
+    each text whole and in its place. A hosted gateway keeps what it was sent before."""
+    history = [
+        ModelRequest(parts=[SystemPromptPart("engine"), UserPromptPart("hello")]),
+        ModelResponse(parts=[TextPart("hi")]),
+        ModelRequest(parts=[SystemPromptPart("the agent was updated"), UserPromptPart("and on Sunday?")]),
+    ]
+    parameters = ModelRequestParameters(instruction_parts=[InstructionPart(content="agent")])
+
+    def sent(kind: str) -> list[tuple[str, Any]]:
+        model = chat_model(kind, "local-chat", OpenAIProvider(base_url=GATEWAY, api_key="unused"), ModelSettings())  # type: ignore[arg-type]
+        return [(m["role"], m["content"]) for m in asyncio.run(model._map_messages(history, parameters))]  # type: ignore[attr-defined]
+
+    kind = provider_type("openai", "local-chat", server, GATEWAY)  # type: ignore[arg-type]
+    assert sent(kind) == [("system", "engine\n\nagent"), ("user", "hello"), ("assistant", "hi"),
+                          ("user", "the agent was updated\n\nand on Sunday?")]
+    assert [role for role, _ in sent("openai")] == ["system", "system", "user", "assistant", "system", "user"]
 
 
 def test_ollama_window_is_warned_not_sent() -> None:

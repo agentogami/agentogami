@@ -56,7 +56,9 @@ type (02.52) applies its own rule to the same history.
   (`_thinking_part.py:split_content_into_text_and_thinking` L24-27); Hermes's rule and tag names
   (`_split_local`). Hermes strips the block at storage (`agent/chat_completion_helpers.py:
   _assistant_content_for_storage` L1608-1618); here it is kept as a thinking part, which goes back to
-  no one.
+  no one. Its chat template may accept one system message, the first, and answer HTTP 400 to any other (Qwen's does), so
+  the leading ones go as one (the SDK's `openai_chat_supports_multiple_system_messages=False`) and a later one goes as
+  the user's side of its turn (`LocalChatModel._map_messages`).
 
 A provider that rejects a replayed thinking block's signature gets the request once more without the
 signed thinking (`without_signed_thinking`; the gateway's one-shot repair, `model.py`).
@@ -493,6 +495,8 @@ def chat_model(kind: ProviderType, model_name: str, provider: OpenAIProvider, se
     profile = replace(
         OpenAIModelProfile.from_profile(provider.model_profile(model_name)), openai_chat_send_back_thinking_parts=False
     )
+    if kind == "local":
+        profile = replace(profile, openai_chat_supports_multiple_system_messages=False)
     model_class = {"gemini": GeminiChatModel, "local": LocalChatModel}.get(kind, _CacheWriteChatModel)
     return model_class(model_name, provider=provider, profile=profile, settings=settings)
 
@@ -692,7 +696,23 @@ class _GeminiStream(_CacheWriteStream):
 
 class LocalChatModel(_CacheWriteChatModel):
     """A model on a local server: a `<think>` block is reasoning, however a stream cut it into deltas, and
-    so is a reasoning block never closed (see the module docstring)."""
+    so is a reasoning block never closed; and one system message is sent, the first (see the module docstring)."""
+
+    async def _map_messages(
+        self, messages: Sequence[ModelMessage], model_request_parameters: ModelRequestParameters, *,
+        model_settings: ModelSettings | None = None,
+    ) -> list[chat.ChatCompletionMessageParam]:
+        first, *later = await super()._map_messages(messages, model_request_parameters, model_settings=model_settings)
+        sent = [first]
+        for item in later:
+            if item["role"] == "system":
+                item = chat.ChatCompletionUserMessageParam(role="user", content=cast(str, item["content"]))
+            before = sent[-1]
+            if item["role"] == "user" and before["role"] == "user":
+                sent[-1] = _one_user_turn(before, item)
+            else:
+                sent.append(item)
+        return sent
 
     def _process_response(self, response: chat.ChatCompletion | str) -> ModelResponse:
         processed = super()._process_response(response)
