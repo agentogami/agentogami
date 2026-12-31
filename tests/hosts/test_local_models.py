@@ -263,3 +263,16 @@ def test_a_reranker_named_in_the_env_file_reaches_studio_and_the_live_agents():
         assert base[service]["environment"][RERANKER_URL_VAR] == "${" + RERANKER_URL_VAR + ":-}"
         assert shipped[service]["environment"][RERANKER_URL_VAR] == "http://reranker:7997/v1"
     assert _argument(shipped["reranker"]["command"], "--served-model-name") == RERANKER_MODEL
+
+
+@pytest.mark.parametrize(("path", "service", "card"), [
+    (GPU, "ollama", "${MODEL_GPU:-all}"),
+    (RUN_HERE[0], "model-server", "${MODEL_GPU:-0}"),
+    (RUN_HERE[1], "model-server", "${MODEL_GPU:-0}"),
+    (REPO / "deploy" / "compose.local-reranker.yml", "reranker", "${RERANKER_GPU:-0}"),
+], ids=lambda value: value.name if isinstance(value, Path) else "")
+def test_the_env_file_picks_the_card_a_model_server_takes(path: Path, service: str, card: str) -> None:
+    """A second card may be busy with something else, and a chat model that fills one leaves no room for the reranker."""
+    [device] = read(path)["services"][service]["deploy"]["resources"]["reservations"]["devices"]
+    assert device == {"driver": "nvidia", "device_ids": [card], "capabilities": ["gpu"]}
+    assert card[2:].split(":")[0] in (REPO / "docs" / "PROVIDERS.md").read_text()

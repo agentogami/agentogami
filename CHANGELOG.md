@@ -19,7 +19,8 @@ The date records this development entry, not a publication date.
 - Fix: a document can be read with a local embedding model. A request was given up after 5 seconds, which a model server needs to load the
   model, so the upload was refused each time.
 - The whole stack also runs on vLLM, on SGLang, or on any OpenAI-compatible model server you already have: `cp .env.vllm.example .env`,
-  then `docker compose up -d --wait`. The embedding model runs beside it on the processor (docs/PROVIDERS.md, section 5).
+  then `docker compose up -d --wait`. The embedding model runs beside it on the processor (docs/PROVIDERS.md, section 5). `MODEL_GPU` and `RERANKER_GPU`
+  pick the graphics card.
 - A knowledge search can use a reranker on this machine: add `deploy/compose.local-reranker.yml` to `COMPOSE_FILE`, or name a server you
   run in `AGENTOGAMI_RERANKER_URL`. Every search then lets it pick from four times as many passages; when it does not answer, the search
   keeps its own order.

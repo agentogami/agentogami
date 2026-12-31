@@ -143,13 +143,24 @@ The first start downloads the chat model (18 GB) and the embedding model (2.3 GB
 
 A model with a smaller window than 100,000 tokens needs its number changed in `clients/brain/deploy/presets/vllm/prod.yaml` (`window`). It must be 64,000 or more, and the Brain then runs out of room in a long conversation.
 
-What was tried on one 24 GB card:
+What was tried on one 24 GB card, with the server started outside Docker and connected as a server you already run:
 
 | Model | Server | Result |
 |---|---|---|
 | `RedHatAI/Qwen3.8-27B-INT4` (the default) | vLLM 0.36.0 | The Brain designed, built and tested a question-and-answer agent and put it live. 11 of 11 self-test questions passed |
 | `RedHatAI/Qwen3.8-27B-INT4` | SGLang 1.0.1 | Agents answered visitors correctly. The Brain is slow with it: 25 tokens a second, one request at a time, and one of its two turns stopped at the 15-minute limit for a turn. For building agents take vLLM |
 | `openai/gpt-oss-20b` | vLLM 0.36.0 | Fast (169 tokens a second) and good for agents. As the Brain it wrote broken tool calls and did not finish an agent |
+
+### Which graphics card
+
+`nvidia-smi` numbers your cards from 0. Unless you say otherwise, Ollama gets all of them, and vLLM, SGLang and the reranker take card 0. To choose, set the number in `.env`, then run `docker compose up -d --wait` again:
+
+```dotenv
+MODEL_GPU=1        # Ollama, vLLM or SGLang
+RERANKER_GPU=0     # the reranker
+```
+
+We wrote the compose files for NVIDIA cards (`compose.ollama-gpu.yml`, `compose.vllm.yml`, `compose.sglang.yml`, `compose.local-reranker.yml`) from the vendors' documentation and have not run them ourselves yet. If one does not start, please [open an issue](https://github.com/agentogami/agentogami/issues), or start the model server yourself and connect it as a server you already run.
 
 ### A reranker for the knowledge search
 
@@ -159,7 +170,7 @@ A reranker reads the passages a search found and puts the best first. It helps w
 COMPOSE_FILE=docker-compose.yml:deploy/compose.local-reranker.yml
 ```
 
-The chat models above fill a 24 GB card, so with them the reranker needs a second card. A reranker you already run (Infinity, or another server with `POST /rerank`) goes in `AGENTOGAMI_RERANKER_URL` instead ([Self-hosting](SELF-HOSTING.md)). When it does not answer within 8 seconds, the search keeps its own order.
+The chat models above fill a 24 GB card, so with them the reranker needs a second card (`RERANKER_GPU=1` in `.env`). A reranker you already run (Infinity, or another server with `POST /rerank`) goes in `AGENTOGAMI_RERANKER_URL` instead ([Self-hosting](SELF-HOSTING.md)). When it does not answer within 8 seconds, the search keeps its own order.
 
 ### Connect a local server in Studio
 

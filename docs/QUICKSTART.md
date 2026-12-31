@@ -26,6 +26,8 @@ The first start downloads the images and two models (about 15 GB with the small 
 | NVIDIA card with 24 GB | the two lines at the end of `.env` for a graphics card (`muse-glimmer-1.5:30b`) | The Brain designs, builds, tests and puts a simple agent live. An answer takes 20 to 100 seconds, the first self-test about 20 minutes |
 | Mac, or an Ollama you already run | add `deploy/compose.ollama-host.yml` to `COMPOSE_FILE` | Docker on a Mac has no access to the graphics chip, so run the Ollama app and connect it: [an Ollama you already run](PROVIDERS.md#an-ollama-you-already-run) |
 
+We tried the large model with Ollama running outside Docker. The compose file for a graphics card is written from the vendor's documentation and has not been run by us yet; with several cards, `MODEL_GPU` picks one ([Which graphics card](PROVIDERS.md#which-graphics-card)).
+
 One graphics card answers one question after the other: while the Brain builds or tests an agent, visitors of a live agent wait longer.
 
 **Mixed setup: one key for the Brain, local models for your agents.** The Brain runs on [OpenRouter](https://openrouter.ai); the agents you build, and the knowledge search, stay on your machine. In `.env`:

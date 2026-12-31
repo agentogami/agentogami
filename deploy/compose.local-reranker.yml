@@ -2,6 +2,7 @@
 # Every search then gives it the best 4 passages for each one it returns, and it picks. Add this file to the end of COMPOSE_FILE with
 # any set of models, local or not; it needs the NVIDIA Container Toolkit. Not for a processor: 20 passages took 8 seconds there, and a
 # search waits no longer than that (it then keeps its own order).
+# RERANKER_GPU in `.env` picks another card by its number in `nvidia-smi`.
 services:
   reranker:
     image: michaelf34/infinity:0.0.76
@@ -20,7 +21,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: 1
+              device_ids: ["${RERANKER_GPU:-0}"]
               capabilities: [gpu]
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7997/v1/models', timeout=4)"]

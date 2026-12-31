@@ -2,6 +2,7 @@
 # deploy/compose.ollama-gpu.yml for the check). The default model fills a 24 GB card. Another one (VLLM_MODEL) needs a window of
 # 100,000 tokens or more and tool calling; each model family has its own two parsers, which go in VLLM_ARGS:
 # https://docs.vllm.ai/en/latest/features/tool_calling.html
+# MODEL_GPU in `.env` picks another card by its number in `nvidia-smi`.
 services:
   model-server:
     image: vllm/vllm-openai:v0.36.0
@@ -20,7 +21,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: 1
+              device_ids: ["${MODEL_GPU:-0}"]
               capabilities: [gpu]
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/models', timeout=4)"]
