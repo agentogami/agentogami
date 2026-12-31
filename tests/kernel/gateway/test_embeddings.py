@@ -758,6 +758,26 @@ def test_a_timeout_or_lost_connection_goes_through_the_classifier_and_is_retried
 
 
 @pytest.mark.postgres
+@pytest.mark.parametrize(("client_timeout", "read"), [(None, 120.0), (httpx.Timeout(9.0), 9.0)])
+def test_an_embedding_request_does_not_run_on_httpxs_own_five_seconds(gateway_db, client_timeout, read):
+    """The host's one HTTP client has no timeout of its own, which httpx reads as 5 s. A model server that loads its model at the first
+    request (Ollama: 5 to 20 s) was cut off at 5 s, dropped the load and was asked again, so no document was ever indexed."""
+    run, api, asked = gateway_db.seed_run(), embedding_api(), []
+
+    async def go(engine):
+        def answer(request):
+            asked.append(request.extensions["timeout"])
+            return httpx.Response(200, json=vector_reply(json.loads(request.content)["input"]))
+
+        own = {} if client_timeout is None else {"timeout": client_timeout}
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer), **own) as client:
+            units = SqlUnitOfWorkFactory(engine)
+            await guarded_embedding(gateway("openai", [], units), run, embedder_for(api, units, client), ["text 1"])
+    gateway_db.run(go)
+    assert [sent["read"] for sent in asked] == [read]
+
+
+@pytest.mark.postgres
 def test_a_wait_that_would_reach_the_runs_time_left_is_not_taken(gateway_db, slept, monkeypatch):
     from types import SimpleNamespace
 
