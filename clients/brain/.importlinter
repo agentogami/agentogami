@@ -50,6 +50,8 @@ forbidden_modules =
     agentogami.contracts.**
     agentogami.custom_tools
     agentogami.custom_tools.**
+    agentogami.graphql_reads
+    agentogami.graphql_reads.**
     agentogami.hosts
     agentogami.hosts.**
     agentogami.kernel
