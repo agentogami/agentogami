@@ -27,13 +27,29 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import yaml
+
 from agentogami import connections
 
 KEY_VARIABLE = "CONNECTION_KEY"
 SIGN_IN_WAIT_S = 300      # how long the script waits for you to finish signing in, in seconds
+NOT_REVIEWED = "sha256:" + "0" * 64      # stands in, in memory only, for the digest an entry does not have yet; matches no tools
 
 
 # ---- pure parts (tested offline: tests/connections/test_check_connection_entry.py) --------------------------------------------
+
+def load(path: Path) -> connections.Entry:
+    """The entry in `path` after the offline checks; ValueError naming each problem. The one thing it may still lack is the
+    `reviewed_digest` of an mcp entry, which this script is there to print: the report then says so and does not pass."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    tools = raw.get("tools") if isinstance(raw, dict) else None
+    if isinstance(tools, dict) and raw.get("kind") == "mcp" and tools.get("reviewed_digest") is None:
+        raw = {**raw, "tools": {**tools, "reviewed_digest": NOT_REVIEWED}}
+    found = connections.problems(raw, slug=path.stem)
+    if found:
+        raise ValueError(f"{path.name}: " + "; ".join(found))
+    return connections.Entry.model_validate(raw)
+
 
 def served(tools: Iterable) -> tuple[dict[str, str], dict[str, bool]]:
     """({name: served pin}, {name: the server's own read-only mark}) of the tools a server listed (`mcp.types.Tool` objects)."""
@@ -156,7 +172,7 @@ async def _list_and_probe(entry: connections.Entry, headers: dict[str, str]):
 
 
 async def _check(path: Path) -> int:
-    entry = connections.load_entry(path)     # the offline checks first; a problem stops here
+    entry = load(path)     # the offline checks first; a problem stops here
     if entry.kind != "mcp":
         print(f"{path.name}: only kind mcp has a live check in this version; this entry is kind {entry.kind}.")
         return 1

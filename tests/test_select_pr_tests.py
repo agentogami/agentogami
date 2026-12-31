@@ -254,6 +254,37 @@ def test_a_file_a_lock_records_selects_the_test_that_checks_the_lock(repo):
     assert check in repo.plan().main
 
 
+@pytest.mark.parametrize("name", [
+    "agentogami/data/connections/new_system.yaml", "agentogami/schemas/connection-entry.schema.json",
+    "scripts/check_connection_entry.py"])
+def test_a_ready_connection_selects_the_tests_that_read_its_whole_folder(repo, name):
+    """A pull request that only added a connection entry was green although the entry was incomplete: the entry's tests walk the
+    folder, so no test names the new file."""
+    repo.write("tests/connections/test_every_entry.py", TEST_BODY)
+    repo.write("tests/connections/test_the_check.py", TEST_BODY)
+    repo.write("tests/hosts/test_other.py", TEST_BODY)
+    repo.commit()
+    repo.land()
+    repo.write(name, "slug: new_system\n")
+    repo.commit()
+    assert chosen(repo.plan()) == ["tests/connections/test_every_entry.py", "tests/connections/test_the_check.py"]
+
+
+def test_a_data_file_beside_the_ready_connections_does_not_select_their_tests(repo):
+    repo.write("tests/connections/test_every_entry.py", TEST_BODY)
+    repo.commit()
+    repo.land()
+    repo.write("agentogami/data/connections_old/x.yaml", "a: 1\n")
+    repo.commit()
+    assert chosen(repo.plan()) == []
+
+
+def test_every_path_and_folder_the_whole_folder_rule_names_exists():
+    for source, folder in sel.WALKED.items():
+        assert (ROOT / source).exists(), source
+        assert list((ROOT / folder).glob("test_*.py")), folder
+
+
 def test_a_changed_conftest_selects_the_tests_beside_and_below_it(repo):
     repo.write("tests/area/conftest.py", "# changed\n")
     repo.write("tests/area/test_a.py", TEST_BODY)
