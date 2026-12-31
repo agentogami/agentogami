@@ -109,16 +109,16 @@
       "bytes": 836
     },
     "requirements.image.txt": {
-      "sha256": "cb0deb5382ff7ee4e714f3e444e4493df5018f09167e2153959b90d8a344526d",
-      "bytes": 1235
+      "sha256": "bea16a3a346ce917d8cda942d6abe335efa98efae526900fce0db0f34cd33b24",
+      "bytes": 1236
     },
     ".dockerignore": {
       "sha256": "8d94c50f8394b6a7216f7796e53220529b47eae560a954660d0cfa3a30de819c",
       "bytes": 135
     },
     "THIRD_PARTY_NOTICES.md": {
-      "sha256": "f77efdb688e5e5a9689dcc6d9e4497a3ada7a8ef72e95ebe4207a3c4ec2ba305",
-      "bytes": 271838,
+      "sha256": "fb8a7374c8ebef6f72f0c71be530e8ce132f881c5c9d97ab38f49bf784a4171e",
+      "bytes": 271839,
       "context_mode": 493
     },
     "wheelhouse/pandas-2.3.3-cp311-cp311-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl": {
@@ -165,9 +165,9 @@
       "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
       "bytes": 69583
     },
-    "wheelhouse/certifi-2026.7.22-py3-none-any.whl": {
-      "sha256": "62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775",
-      "bytes": 136983
+    "wheelhouse/certifi-2026.10.18-py3-none-any.whl": {
+      "sha256": "73191c47aaa79da394e8fee2dbc2ec827432cab56311122c9e47abf79e390f62",
+      "bytes": 134093
     },
     "wheelhouse/typing_extensions-4.16.0-py3-none-any.whl": {
       "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
@@ -178,7 +178,7 @@
       "bytes": 1081,
       "context_mode": 493
     },
-    "licenses/wheels/certifi/certifi-2026.7.22.dist-info/licenses/LICENSE": {
+    "licenses/wheels/certifi/certifi-2026.10.18.dist-info/licenses/LICENSE": {
       "sha256": "e93716da6b9c0d5a4a1df60fe695b370f0695603d21f6f83f053e42cfc10caf7",
       "bytes": 989,
       "context_mode": 493
@@ -1437,10 +1437,10 @@
         "sha256": "043aecb571af7189e8a6c528f5d8e32545f1b2cdfaaf761d51e6d5b67ea3ca81"
       },
       {
-        "path": "usr/local/lib/python3.11/site-packages/certifi-2026.7.22.dist-info/METADATA",
+        "path": "usr/local/lib/python3.11/site-packages/certifi-2026.10.18.dist-info/METADATA",
         "name": "certifi",
-        "version": "2026.7.22",
-        "sha256": "ef5af1638fbb23676ac3c5777dfcfc2cd9c348fe4172ed5ba3d277655b248090"
+        "version": "2026.10.18",
+        "sha256": "5f23b0cfb71be0a44970eb5d3ad49ba3db52616d7a583d594697bd9ee1bf2065"
       },
       {
         "path": "usr/local/lib/python3.11/site-packages/h11-0.16.0.dist-info/METADATA",
@@ -1637,10 +1637,10 @@
         "sha256": "043aecb571af7189e8a6c528f5d8e32545f1b2cdfaaf761d51e6d5b67ea3ca81"
       },
       {
-        "path": "usr/local/lib/python3.11/site-packages/certifi-2026.7.22.dist-info/METADATA",
+        "path": "usr/local/lib/python3.11/site-packages/certifi-2026.10.18.dist-info/METADATA",
         "name": "certifi",
-        "version": "2026.7.22",
-        "sha256": "ef5af1638fbb23676ac3c5777dfcfc2cd9c348fe4172ed5ba3d277655b248090"
+        "version": "2026.10.18",
+        "sha256": "5f23b0cfb71be0a44970eb5d3ad49ba3db52616d7a583d594697bd9ee1bf2065"
       },
       {
         "path": "usr/local/lib/python3.11/site-packages/h11-0.16.0.dist-info/METADATA",
@@ -1731,6 +1731,6 @@
       }
     }
   },
-  "added_inventory_sha256": "ab7b1c67c6714ed3ad3db93a85692d754f16d06dc0cc530302e64f08d4ff5cf6",
+  "added_inventory_sha256": "eb4a71415218f975726029bf2a9c788e72615999fba4506a23759493e8b77249",
   "added_inventory_paths": 4659
 }
