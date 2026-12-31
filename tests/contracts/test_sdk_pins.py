@@ -60,14 +60,14 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Spec 01 Appendix A, first paragraph: "reference's installed pydantic_ai_slim-1.107.1 (with pydantic
 # 2.13.4, fastmcp 3.4.4, mcp 1.28.1)", pydantic since moved to 2.14.2; section 1: "PydanticAI is pinned at 1.107.1". Since then
-# security patches moved PydanticAI to 1.107.7 and fastmcp to 3.4.10. pydantic-graph is pydantic-ai-slim's own pin (it requires
+# security patches moved PydanticAI to 1.107.7, fastmcp to 3.4.10 and mcp to 1.30.0. pydantic-graph is pydantic-ai-slim's own pin (it requires
 # pydantic-graph==1.107.7).
 APPENDIX_A_VERSIONS = {
     "pydantic-ai-slim": "1.107.7",
     "pydantic-graph": "1.107.7",
     "pydantic": "2.14.2",
     "fastmcp": "3.4.10",
-    "mcp": "1.28.1",
+    "mcp": "1.30.0",
 }
 
 # The state Appendix A gives a row. The name in the entry is the one that resolves:

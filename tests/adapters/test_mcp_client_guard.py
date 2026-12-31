@@ -8,9 +8,13 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from pydantic_ai import RunContext
+from pydantic_ai.models.test import TestModel
+from pydantic_ai.usage import RunUsage
 
 from agentogami.adapters import mcp as adapter
 from agentogami.adapters.mcp.review import propose_pins
+from agentogami.contracts import McpAllowEntry
 from agentogami.kernel.compose.mcp import McpBindingSpec
 from tests.adapters.mcp_client_fixtures import KEY, Keys, serve
 
@@ -112,6 +116,30 @@ def test_a_response_body_over_the_cap_is_cut_not_buffered(monkeypatch):
                                       guard=adapter.McpGuard(allow_private_network=True))
     result = asyncio.run(run())
     assert result["status"] == "unverified"
+
+
+@pytest.mark.parametrize("transport,path", [("streamable-http", "/mcp"), ("sse", "/sse")])
+@pytest.mark.parametrize("status", [307, 308])
+def test_a_redirect_never_replays_a_tool_call(transport, path, status):
+    """307 and 308 keep the method and the body, so following one sends the tool call again. The server applies the effect at
+    both addresses and counts it: one call is one effect, over Streamable HTTP and over the SSE fallback."""
+    async def run():
+        async with serve(transport=transport, path=path) as (url, fake):
+            guard = adapter.McpGuard(allow_private_network=True)
+            review = await propose_pins(_binding(url), server_id="c", allow={}, secrets=Keys(), guard=guard)
+            allow = {"lookup": McpAllowEntry.model_validate({"effect": "read", "scopes": ["tools.read"],
+                                                             "schema": review["proposed_allowlist_patch"]["lookup"]["schema"]})}
+            toolset = await adapter.build_toolset(_binding(url), server_id="c", secrets=Keys(), allow=allow, guard=guard)
+            ctx = RunContext(deps=None, model=TestModel(), usage=RunUsage())
+            with pytest.raises((adapter.MCPTransportError, TimeoutError)):   # the call, or the close of the broken session
+                async with toolset:
+                    tools = await toolset.get_tools(ctx)
+                    fake.redirect = status
+                    await asyncio.wait_for(toolset.call_tool("mcp__c__lookup", {"thing": "7"}, ctx, tools["mcp__c__lookup"]), 5)
+            return fake
+    fake = asyncio.run(run())
+    assert len(fake.effects) == 1, fake.effects
+    assert "/moved" not in fake.effects and fake.calls == []
 
 
 def test_discovery_reports_read_only_only_for_the_boolean_true_and_cleans_descriptions(caplog):
