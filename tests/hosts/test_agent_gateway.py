@@ -256,7 +256,7 @@ def test_the_agent_is_sent_only_the_listed_headers_and_never_a_cookie_a_forwardi
                    "CF-Ray": "abc", "CF-IPCountry": "IR", "True-Client-IP": "1.2.3.4", "X-Agentogami-Key": "0" * 12,
                    "X-Agentogami-Gateway": "forged", "X-Agentogami-Anything": "1", "Proxy-Authorization": "Basic eA==",
                    "Origin": "https://evil.test", "Referer": "https://evil.test/x", "Host": "evil.test", "X-Amz-Date": "1",
-                   "Idempotency-Key": "idem-1", "X-Agentogami-Session": "sess-1", "Accept": "application/json",
+                   "Idempotency-Key": "idem-1", "X-Agentogami-Session": "sess-1", "X-Agentogami-Voice": "on", "Accept": "application/json",
                    "User-Agent": "dev-script/1.0", "Accept-Encoding": "br"}
         response = await gw.chat(token, **planted)
         return token, key_id, response, gw.calls
@@ -264,10 +264,10 @@ def test_the_agent_is_sent_only_the_listed_headers_and_never_a_cookie_a_forwardi
     token, key_id, response, calls = scenario(state_db, tmp_path, body)
     [call] = calls
     sent = {name.lower(): value for name, value in call.headers.items()}
-    assert set(sent) <= {"connection", "host", "content-type", "accept", "idempotency-key", "x-agentogami-session", "user-agent", "accept-encoding",
-                         "content-length", "x-agentogami-gateway", "x-agentogami-key"}, set(sent)
+    assert set(sent) <= {"connection", "host", "content-type", "accept", "idempotency-key", "x-agentogami-session", "x-agentogami-voice", "user-agent",
+                         "accept-encoding", "content-length", "x-agentogami-gateway", "x-agentogami-key"}, set(sent)
     assert sent["x-agentogami-key"] == key_id and sent["x-agentogami-gateway"] != "forged" and len(sent["x-agentogami-gateway"]) == 64
-    assert sent["idempotency-key"] == "idem-1" and sent["x-agentogami-session"] == "sess-1" and sent["user-agent"] == "dev-script/1.0"
+    assert sent["idempotency-key"] == "idem-1" and sent["x-agentogami-session"] == "sess-1" and sent["x-agentogami-voice"] == "on" and sent["user-agent"] == "dev-script/1.0"
     assert sent["accept-encoding"] == "identity" and sent["host"] == "aklive-aaaaaaaaaaaa-ui:8080"
     assert token not in repr(call.headers) and token not in str(call.url) and token.encode() not in call.content
     assert response.status_code == 200

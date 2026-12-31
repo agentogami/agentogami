@@ -16,6 +16,7 @@ Describe the job, and Agentogami builds, tests and runs the AI agent for your bu
 | Page | What it covers | Time |
 |---|---|---|
 | [Use your agent](USE-YOUR-AGENT.md) | The four ways people reach a live agent: the chat page, the website widget, the OpenAI-style API and MCP. Keys, limits and errors. | 10 min |
+| [Talk to your agent by voice](VOICE.md) | Connect a voice platform to a live agent: the address, the headers, the waits, and how fast it answers. | 6 min |
 
 ## Run it
 
