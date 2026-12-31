@@ -6,6 +6,9 @@
   asked the client first. The platform now reads the request's fixed text with a GraphQL parser: exactly one query without a directive is a
   read, everything else is a write that asks first or is refused, and an input only ever becomes a variable
   (docs/ADDING-A-CONNECTION.md, "A GraphQL API"). New dependency: `graphql-core` 3.3.3 (MIT).
+- A live agent can answer a voice platform. With the request header `X-Agentogami-Voice: on` on `/v1/chat/completions`, the answer leaves
+  sentence by sentence as the model writes it, a note such as "Let me check." is spoken before a tool runs, and nothing asks to take spoken
+  words back. Without the header nothing changes.
 - A ready connection can say that each account has an address of its own (`https://{shop}.shops.example.com`): the Brain asks for that one
   part first, and it can only name another account at the same vendor, never another server. And it can use a client ID and a client
   secret: two cards ask for the two values, the platform exchanges them for a token that ends after some hours, renews it by itself, and

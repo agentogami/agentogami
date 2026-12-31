@@ -159,6 +159,11 @@ class TestKernelOwnedDefaults:
             1_000_000, 200, 20_000, 4_000)
         assert raised_file.MAX_RIGHT_ANSWER == feedback_rows.MAX_PROPER_ANSWER == 2_000
 
+    def test_a_spoken_answer_leaves_in_pieces_of_at_least_twenty_characters(self) -> None:
+        # REFERENCE-PARAMETERS "Shortest piece of a spoken answer" row (OBSERVED: LiveKit Agents)
+        from agentogami.hosts import delivery_widget
+        assert delivery_widget.SPOKEN_PIECE_CHARS == 20
+
     def test_a_live_agents_new_raised_answers_wake_its_designer_at_most_once_a_day(self) -> None:
         # REFERENCE-PARAMETERS "A live agent's new raised answers wake its designer" rows (PROPOSED)
         from agentogami.hosts import improve_on_feedback as wake
