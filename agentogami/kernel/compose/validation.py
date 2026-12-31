@@ -37,7 +37,8 @@ The rules, in order. Each refuses its spec in every profile and environment unle
 - `output-fills-window`: a model or fallback whose `max_output` plus the gateway's `FRAMING_TOKENS` is not below its
   `window`: no request could fit its input and its output limit, so every one would stop with `context` (02.53's
   fit, `gateway/model.py`; the 02.53 review's F4);
-- `unpriced`: in `prod`, a model or fallback whose input and output prices are both 0;
+- `unpriced`: in `prod`, a model or fallback whose input and output prices are both 0, except on the operator's own server
+  (`server: ollama` or `vllm`), which charges nothing per token;
 - `cache-unchecked`: a model or fallback with `cache: on` and no `cache_checked`, the date of the admin's
   one-conversation check that its cache markers are read. `auto` and `off` need none;
 - `echo-unsupported`: a model or fallback with `reasoning_echo: true` whose type ignores it:
@@ -661,11 +662,14 @@ def _output_fills_window(facts: _Facts) -> Iterable[_Found]:
 
 
 def _unpriced(facts: _Facts) -> Iterable[_Found]:
-    # The schema requires prices; zero is the only way to write "unpriced", and a spend limit cannot bound it.
+    # The schema requires prices; zero is the only way to write "unpriced", and a spend limit cannot bound it. On the operator's own
+    # server (`server: ollama` or `vllm`) nobody charges per token: 0 is the price, and there is no spend to bound.
     if facts.env != _PROD:
         return
     for use in facts.uses:
-        if use.found is not None and use.found.model.prices.input == 0 and use.found.model.prices.output == 0:
+        if use.found is None or use.found.provider.server != "gateway":
+            continue
+        if use.found.model.prices.input == 0 and use.found.model.prices.output == 0:
             yield (
                 use.where,
                 f"{use.model_id} is unpriced in prod: its input and output prices are both 0, so no spend limit "

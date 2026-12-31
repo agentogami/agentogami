@@ -1,0 +1,12 @@
+# Gives the Ollama of deploy/compose.ollama.yml the NVIDIA cards of this machine. It needs the NVIDIA Container Toolkit
+# (https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html); check it first with
+# `docker run --rm --gpus all ollama/ollama:0.40.26 --version`.
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

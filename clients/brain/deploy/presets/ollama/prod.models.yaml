@@ -1,0 +1,7 @@
+# clients/brain/deploy/presets/ollama/prod.models.yaml: every role on the local chat model. One model for all roles, because a
+# graphics card that holds one good model rarely holds two, and Ollama would unload one to load the other at every step.
+roles:
+  main: { model: "local:local-chat", max_output_tokens: 16384 }
+  summarizer: { model: "local:local-chat" }
+  client: { model: "local:local-chat", max_output_tokens: 8192 }
+  embedding: { model: "local:baai/bge-m3" }

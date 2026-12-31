@@ -125,7 +125,8 @@ def with_deploy_models(root: Path, env: str, spec: AgentSpec) -> AgentSpec:
     gives one; a role agent.yaml does not have must give it. One generated agent.yaml then serves dev and prod, each on the
     models its deploy file serves. Like the route and thinking files, it sits beside the deploy file, so the deploy file's
     schema and the contracts are unchanged. No file: the spec as it is. Refused by place (`DeployFileRefused`, rule `models`):
-    a file that is not this shape, and the `embedding` role, whose model a knowledge index is pinned to. That every model is
+    a file that is not this shape, and an `embedding` role that names another model than agent.yaml's (a knowledge index is
+    pinned to its model): it may only move that model to another provider, such as a local server. That every model is
     one the deploy file serves is compose's own check of the resulting spec, at start and in `agentogami check`."""
     where = f"deploy/{env}.models.yaml"
     path = deploy_models_file(root, env)
@@ -143,10 +144,16 @@ def with_deploy_models(root: Path, env: str, spec: AgentSpec) -> AgentSpec:
         first = refused.errors(include_url=False, include_input=False, include_context=False)[0]
         raise DeployModelsRefused(f'{where}:{".".join(str(part) for part in first["loc"]) or "(file)"}',
                                   f'is refused: {first["msg"]}') from None
-    if "embedding" in roles:
-        raise DeployModelsRefused(f"{where}:roles.embedding", "the embedding model is not chosen here: a knowledge index is "
-                                                              "pinned to the model it was embedded with")
     data = spec.model_dump(mode="json")
+    if "embedding" in roles:
+        # The same model on another provider (a local server) reads the same index; another model would need every document
+        # embedded again. A fallback is another provider's answer to the same question, which the embedding gateway does not take.
+        pinned = (data["models"].get("embedding") or {}).get("model", "").partition(":")[2]
+        provider, _, name = roles["embedding"].model.partition(":")
+        if not provider or not pinned or name != pinned or roles["embedding"].fallback:
+            raise DeployModelsRefused(f"{where}:roles.embedding", "the embedding model is not chosen here: a knowledge index is "
+                                      "pinned to the model it was embedded with. Name the same model on another provider"
+                                      + (f" (<provider>:{pinned})" if pinned else "") + ", without a fallback")
     for role, given in roles.items():
         current = data["models"].get(role) or {}
         limit = given.max_output_tokens or current.get("max_output_tokens")

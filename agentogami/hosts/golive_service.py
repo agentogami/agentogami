@@ -17,7 +17,9 @@ Dockerfile) with the Docker socket's group added, never as root:
    `group_add`, writes requests; the deployer moves them), `state/` 0750 (the deployer writes; the app reads it, mounted read-only);
 4. writes the deployer's config into the home (`golive.yaml`, 0600), from the platform's own deploy file: every provider the
    platform has is a provider a served agent may use, at the same `base_url`. Ports, image and environment come from the service's
-   environment (`docker-compose.yml`). Model calls of served agents go straight to the providers; a smoke chat is off;
+   environment (`docker-compose.yml`). Model calls of served agents go straight to the providers; a smoke chat is off. When the
+   model server is a container of this stack (`deploy/compose.ollama.yml`), `AGENTOGAMI_GOLIVE_NETWORK` names the Docker network
+   it is on, and only the served agents' apps join it;
 5. writes the provider keys the served agents get (`provider.env`, 0600): exactly the `api_key` references of those providers,
    each resolved as the platform resolves it (a key set in Studio's Operator area first, then the environment), and nothing else
    of the environment, so the platform's database address and Studio's sign-in token never reach a served agent. A key changed in
@@ -89,8 +91,10 @@ def config_doc(environ: Mapping[str, str], deploy: Mapping[str, Any], home: Path
     if not providers:
         raise ServiceRefused('the deploy file names no provider with a base_url')
     subnets = (environ.get('AGENTOGAMI_GOLIVE_SUBNETS') or '').strip()
+    network = (environ.get('AGENTOGAMI_GOLIVE_NETWORK') or '').strip()
     return {
         **({'subnet_range': subnets} if subnets else {}),
+        **({'network': network} if network else {}),
         'spool': str(spool), 'home': str(home), 'image': image,
         'env': (environ.get('AGENTOGAMI_ENV') or 'prod').strip(),
         'ui_dist': (environ.get('AGENTOGAMI_UI_DIR') or '/app/ui-dist').strip(),
