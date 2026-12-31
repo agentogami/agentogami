@@ -6,7 +6,7 @@
 # On a machine with an NVIDIA card, add deploy/compose.ollama-gpu.yml (.env.ollama.example says how).
 #
 # `ollama-models` runs once at each start. It downloads a model only when it is not there yet, so later starts need no internet,
-# and gives each the name the preset uses: `local-chat` (your OLLAMA_CHAT_MODEL with the 65,536-token window the preset declares;
+# and gives each the name the preset uses: `local-chat` (your OLLAMA_CHAT_MODEL with the 131,072-token window the preset declares;
 # Ollama takes no window from a request and cuts long prompts without an error) and `baai/bge-m3` (knowledge search).
 services:
   ollama:
@@ -38,7 +38,7 @@ services:
         have() { ollama show "$$1" >/dev/null 2>&1; }
         have "$$CHAT_MODEL" || ollama pull "$$CHAT_MODEL"
         have bge-m3 || ollama pull bge-m3
-        printf 'FROM %s\nPARAMETER num_ctx 65536\n' "$$CHAT_MODEL" > /tmp/Modelfile
+        printf 'FROM %s\nPARAMETER num_ctx 131072\n' "$$CHAT_MODEL" > /tmp/Modelfile
         ollama create local-chat -f /tmp/Modelfile
         ollama cp bge-m3 baai/bge-m3
     restart: "no"

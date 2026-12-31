@@ -2,7 +2,7 @@
 preset `presets/ollama`), and the embedding model on another provider than the one agent.yaml names.
 
 Pinned here: the preset names no provider outside the stack, so nothing leaves the machine and no key is needed; the setup step makes
-every model name the preset uses; every model gets the 64,000-token window it declares; each key reference reaches both the app and the
+every model name the preset uses; every model gets the window it declares; each key reference reaches both the app and the
 Go live deployer; nothing is published on the host; and a served agent joins only the network the model server is on.
 
 Attack-asserting: the deployment's models file cannot put ANOTHER embedding model on the Brain (its knowledge index is pinned to one),
@@ -106,6 +106,8 @@ def test_every_chat_model_has_the_window_the_setup_step_gives_it_and_costs_nothi
     given = int(re.search(r"PARAMETER num_ctx (\d+)", script)[1])
     chat = {name: row for name, row in rows.items() if name != "baai/bge-m3"}
     assert chat and all(row["window"] == given >= MINIMUM_CONTEXT_LENGTH for row in chat.values())
+    # The Brain starts a conversation at about 32,000 tokens; at 65,536 its fifth turn after a build did not fit (a run with a local model)
+    assert given >= 131_072
     for name, row in rows.items():
         assert {value for key, value in row["prices"].items() if key != "currency"} == {0}, name
         assert re.search(rf"(create|cp \S+) {re.escape(name)}\b", script), f"{name}: the setup step makes no model of this name"

@@ -83,6 +83,8 @@ services:
       AGENTOGAMI_PROVIDER_KEYS: /data/provider-keys.json
       # Go live: the app writes a person's Go live, Start and Stop into the spool, and the `golive` service below serves them.
       AGENTOGAMI_GOLIVE_DIR: /golive
+    # A model server you run on this computer is http://host.docker.internal:<port> from in here, on Linux as on Docker Desktop.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     # the deployer's own group (hosts/golive_service.py GOLIVE_UID): what the app hands the deployer is readable by it and no one else
     group_add: ["10002"]
     volumes:

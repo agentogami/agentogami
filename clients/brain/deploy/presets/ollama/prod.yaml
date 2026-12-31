@@ -15,7 +15,7 @@ providers:
       # The chat model of every role: the Brain, built agents, the self-test's checker and summaries. It is an alias the compose
       # file makes from OLLAMA_CHAT_MODEL with exactly this window: Ollama takes no window from a request.
       local-chat:
-        window: 65536
+        window: 131072
         max_output: 16384
         cache: "off"
         prices: { currency: USD, input: 0, output: 0, cache_read: 0, cache_write: 0 }
