@@ -11,6 +11,7 @@ The date records this development entry, not a publication date.
   image you built earlier keeps the old certificate list until you build it again.
 - Security update of the PDF reader: pypdf 7.2.0. It sets the spaces between words better in some PDFs, so the text of a file you upload again
   can differ in its spaces from the text read before.
+- Security update of the MCP SDK (`mcp` 1.30.0). It follows some redirects by itself, so both of our MCP clients now allow none: a redirect never sends a tool call twice.
 - A ready connection can describe a plain web API. An entry of `kind: http` names each request it makes (`tools.requests`: method, path,
   inputs), the Brain opens its card with one call and the live check calls its probe. A `GET` is a read and everything else asks the
   person first, whatever the file says; the key is never in the file; entries without requests stay as they were

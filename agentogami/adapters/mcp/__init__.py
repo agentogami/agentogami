@@ -542,10 +542,13 @@ def _install_diagnostic_factory() -> None:
 
 def _http_client_factory(**kwargs: Any):
     # Keep the pinned SDK's authentication/timeouts/cleanup defaults, but never
-    # replay a potentially applied POST at a redirect target (I7).
+    # replay a potentially applied POST at a redirect target (I7). The SDK's transports
+    # follow a same-origin 307/308 themselves, whatever `follow_redirects` says, up to
+    # the client's `max_redirects` (mcp 1.30.0 shared/_httpx_utils.py:stream_within_origin): zero.
     kwargs.pop("follow_redirects", None)
     client = create_mcp_http_client(**kwargs)
     client.follow_redirects = False
+    client.max_redirects = 0
     return client
 
 
