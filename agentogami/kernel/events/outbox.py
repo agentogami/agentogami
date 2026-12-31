@@ -70,13 +70,16 @@ from weakref import WeakKeyDictionary
 from sqlalchemy import insert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from agentogami.contracts import Event, EventDraft, Run
+from agentogami.contracts import Event, EventDraft, EventType, Run
 from agentogami.kernel.events import wake
 from agentogami.kernel.events.redact import redact_payload
 from agentogami.kernel.events.registry import validate_payload
 from agentogami.kernel.state import SqlUnitOfWork, tables
 
 __all__ = ["SCHEMA_VERSION", "emit", "envelope", "prepare_payload"]
+
+# The events whose commit leaves a run for a worker to claim: a saved run, and one asked to go on.
+_CLAIMABLE = frozenset({EventType.RUN_ADMITTED, EventType.RUN_RESUME_REQUESTED})
 
 SCHEMA_VERSION = 1  # the envelope's own version (spec 01 section 4.2; design section 5 L481)
 
@@ -211,6 +214,10 @@ async def _flush(uow: SqlUnitOfWork, queue: _Queue) -> None:
 
 async def _wake(queue: _Queue) -> None:
     """The unit's `after_commit` hook (work item 02.21): wake this process's cursor streams of the runs
-    whose events just committed. It runs only once the commit has landed, and a rollback runs no
-    `after_commit` hook (`agentogami.kernel.state.uow`), so a rolled-back unit wakes no one."""
-    wake.notify({draft.run_id for draft, _ in queue.events})
+    whose events just committed, and its worker's claim loop when one of those runs waits to be claimed. It runs
+    only once the commit has landed, and a rollback runs no `after_commit` hook (`agentogami.kernel.state.uow`),
+    so a rolled-back unit wakes no one."""
+    names = {draft.run_id for draft, _ in queue.events}
+    if any(draft.type in _CLAIMABLE for draft, _ in queue.events):
+        names.add(wake.CLAIMABLE)
+    wake.notify(names)

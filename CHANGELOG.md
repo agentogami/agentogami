@@ -33,6 +33,8 @@ The date records this development entry, not a publication date.
 - Fix: a model on vLLM can call a tool that takes no arguments. One tool marked strict made vLLM check every call by a grammar that
   refuses a call without arguments from Qwen, so the model invented one, was refused each time, and the Brain could not finish its turn.
 - Fix: the budget lets a reranker's call through. It refused each one, so a configured reranker was never used.
+- An answer starts sooner in every channel. The worker looked for new messages once a second, so a message waited up to a second before
+  the model was asked; a message saved in the same process now starts at once.
 - Security updates of Studio's npm packages: markdown-it 15.0.3, react-router-dom 6.30.6, postcss 8.5.35, browserslist 4.30.0, source-map-js 1.3.0 and baseline-browser-mapping 2.11.46.
 - Security update of Studio's build tool: Vite 6.4.6 with esbuild 0.25.12. No page changes, and the built files keep their names.
 - Security updates of dependencies: PydanticAI 1.107.7, fastmcp 3.4.10, and certifi 2026.10.18 in the inputs of the sandbox image. A sandbox
