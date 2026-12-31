@@ -57,7 +57,7 @@ def _pdf(texts, *, outline=(), password=None):
     parents = []
     for title, number, depth in outline:
         del parents[depth:]
-        item = writer.add_outline_item(title, number, parent=parents[-1] if parents else None)
+        item = writer.add_outline_item(title=title, page_number=number, parent=parents[-1] if parents else None)
         parents.append(item)
     if password is not None:
         writer.encrypt(password, owner_password="owner")

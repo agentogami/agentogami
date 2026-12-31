@@ -34,7 +34,7 @@ def pdf_of(pages, outline=()):
         stream.set_data(body.encode())
         page[NameObject("/Contents")] = writer._add_object(stream)
     for title, number in outline:
-        writer.add_outline_item(title, number)
+        writer.add_outline_item(title=title, page_number=number)
     output = io.BytesIO()
     writer.write(output)
     return output.getvalue()

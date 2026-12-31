@@ -10,6 +10,10 @@ The date records this development entry, not a publication date.
 - Security update of Studio's build tool: Vite 6.4.6 with esbuild 0.25.12. No page changes, and the built files keep their names.
 - Security updates of dependencies: PydanticAI 1.107.7, fastmcp 3.4.10, and certifi 2026.10.18 in the inputs of the sandbox image. A sandbox
   image you built earlier keeps the old certificate list until you build it again.
+- Security update of the PDF reader: pypdf 7.2.0. It places the spaces between words differently, mostly nearer to the page, so the text of a
+  file you upload again can differ in its spaces.
+- Fix: in the text of a PDF, a raised footnote number no longer reads as the last digit of the value before it (10,837 with footnote 1 was
+  read as 10,8371). A number that stands higher or lower than the number beside it now gets a space.
 - Security update of the MCP SDK (`mcp` 1.30.0). It follows some redirects by itself, so both of our MCP clients now allow none: a redirect never sends a tool call twice.
 - A ready connection can describe a plain web API. An entry of `kind: http` names each request it makes (`tools.requests`: method, path,
   inputs), the Brain opens its card with one call and the live check calls its probe. A `GET` is a read and everything else asks the

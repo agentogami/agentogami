@@ -7,8 +7,8 @@ import threading
 import zipfile
 
 import pytest
-from pypdf import PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NullObject, NumberObject
 
 from agentogami.kernel.dispatch import attachment_conversion as conversion
 
@@ -47,6 +47,76 @@ def _pdf(*, text="Hello PDF", pages=1, password=None, texts=None):
     output = io.BytesIO()
     writer.write(output)
     return output.getvalue()
+
+
+def _drawn_pdf(content):
+    """One page whose content stream is `content`; /F1 is Helvetica, in which a digit is 0.556 of the font size wide."""
+    raw = PdfReader(io.BytesIO(_pdf()))
+    writer = PdfWriter(clone_from=raw)
+    stream = DecodedStreamObject()
+    stream.set_data(content.encode())
+    writer.pages[0][NameObject("/Contents")] = writer._add_object(stream)
+    output = io.BytesIO()
+    writer.write(output)
+    return output.getvalue()
+
+
+def _drawn_text(content):
+    return conversion._convert_sync(_drawn_pdf(content), "pdf").text
+
+
+@pytest.mark.parametrize("content,text", [
+    # A footnote number behind a value, as TeX writes it (font, then a move) and as Word and Google Docs do (a text object of its own)
+    ("BT /F1 10 Tf 20 100 Td (1,250) Tj /F1 6 Tf 25.02 4 Td (1) Tj /F1 10 Tf 3.34 -4 Td ( million) Tj ET", "1,250 1 million"),
+    ("BT /F1 10 Tf 20 100 Td (1250) Tj ET BT /F1 6 Tf 1 0 0 1 42.24 104 Tm (1) Tj ET", "1250 1"),
+    # The same font at another matrix scale, as design programs write it
+    ("BT /F1 1 Tf 10 0 0 10 20 100 Tm (1250) Tj 6 0 0 6 42.24 104 Tm (1) Tj 10 0 0 10 45.58 100 Tm ( million) Tj ET", "1250 1 million"),
+    # A lowered index, the footnote number in front of its own text, and one behind the end of a sentence
+    ("BT /F1 10 Tf 20 100 Td (1250) Tj /F1 6 Tf 22.24 -1.5 Td (2) Tj ET", "1250 2"),
+    ("BT /F1 6 Tf 20 104 Td (1) Tj /F1 10 Tf 3.34 -4 Td (2021 estimate) Tj ET", "1 2021 estimate"),
+    ("BT /F1 10 Tf 20 100 Td (in 2020.) Tj /F1 6 Tf 35.58 4 Td (3) Tj ET", "in 2020. 3"),
+    # A page upside up in a mirrored coordinate system, as browsers write it
+    ("1 0 0 -1 0 200 cm BT /F1 10 Tf 1 0 0 -1 20 100 Tm (1250) Tj ET BT /F1 6 Tf 1 0 0 -1 42.24 96 Tm (1) Tj ET", "1250 1"),
+])
+def test_a_raised_or_lowered_number_never_reads_as_part_of_the_number_beside_it(content, text):
+    assert _drawn_text(content) == text
+
+
+@pytest.mark.parametrize("content,text", [
+    ("BT /F1 10 Tf 20 100 Td (1250) Tj /F1 6 Tf 22.24 0 Td (1) Tj ET", "12501"),                  # smaller, not moved
+    ("BT /F1 10 Tf 20 100 Td (12) Tj /F1 10 Tf 11.12 0.5 Td (50) Tj ET", "1250"),                 # moved by less than the share
+    ("BT /F1 10 Tf 20 100 Td (km) Tj /F1 6 Tf 13.33 4 Td (2) Tj ET", "km2"),                      # an index of a letter
+    ("BT /F1 10 Tf 20 100 Td (1250 ) Tj /F1 6 Tf 25.02 4 Td (1) Tj ET", "1250 1"),                # a space is there already
+    ("BT /F1 10 Tf 0 1 -1 0 100 20 Tm (1250) Tj ET BT /F1 6 Tf 0 1 -1 0 96 42.24 Tm (1) Tj ET", "12501"),  # rotated
+])
+def test_only_a_moved_number_beside_a_number_gets_a_space(content, text):
+    assert _drawn_text(content) == text
+
+
+def test_right_to_left_text_keeps_the_order_pypdf_gives_it():
+    """pypdf orders right-to-left text run by run, so a run split at another matrix scale would come out in another order."""
+    reader = PdfReader(io.BytesIO(_drawn_pdf(
+        "BT /F1 1 Tf 10 0 0 10 20 100 Tm (CB) Tj 8 0 0 8 40 100 Tm (A) Tj ET BT /F1 10 Tf 20 60 Td (1250) Tj /F1 6 Tf 22.24 4 Td (1) Tj ET")))
+    page = reader.pages[0]
+    page["/Resources"]["/Font"]["/F1"].get_object()[NameObject("/Encoding")] = DictionaryObject({
+        NameObject("/Differences"): ArrayObject([NumberObject(65), *map(NameObject, ("/afii57415", "/afii57416", "/afii57418"))])})
+    plain = page.extract_text()
+    assert "\u0627" in plain and conversion._page_runs(page, split=True)[0] != plain
+    assert plain.endswith("12501") and conversion._page_text(page) == plain[:-1] + " 1"   # split at a new font all the same
+
+
+def test_reading_a_page_leaves_the_page_as_it_was():
+    page = PdfReader(io.BytesIO(_drawn_pdf("BT /F1 1 Tf 10 0 0 10 20 100 Tm (1250) Tj 6 0 0 6 42.24 104 Tm (1) Tj ET"))).pages[0]
+    contents = page.raw_get("/Contents")
+    assert conversion._page_text(page) == "1250 1"
+    assert page.raw_get("/Contents") is contents
+
+
+@pytest.mark.parametrize("contents", [NullObject(), DictionaryObject(), ArrayObject([NullObject()])])
+def test_a_page_with_unusable_contents_is_an_empty_page_and_no_refusal(contents):
+    page = PdfReader(io.BytesIO(_pdf())).pages[0]
+    page[NameObject("/Contents")] = contents
+    assert page.extract_text() == "" and conversion._page_text(page) == ""
 
 
 def test_attachment_conversion_approved_limits_and_format_preflight():
