@@ -8,6 +8,8 @@ The date records this development entry, not a publication date.
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
 - Security updates of dependencies: PydanticAI 1.107.7, fastmcp 3.4.10, and certifi 2026.10.18 in the inputs of the sandbox image. A sandbox
   image you built earlier keeps the old certificate list until you build it again.
+- Tests: the parameters of the calls that continue a run are now compared in every pull request, and three skill tests also pass with pytest's
+  `tmp_path_retention_policy=failed`.
 - A ready connection can describe a plain web API. An entry of `kind: http` names each request it makes (`tools.requests`: method, path,
   inputs), the Brain opens its card with one call and the live check calls its probe. A `GET` is a read and everything else asks the
   person first, whatever the file says; the key is never in the file; entries without requests stay as they were

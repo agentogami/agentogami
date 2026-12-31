@@ -136,8 +136,11 @@ def test_skill_pin_requests_nonblocking_safe_open_for_regular_files(tmp_path, mo
         # the normal fixture with flags supported by the actual host.
         return original(path, flags if native_nonblock else flags & ~nonblock, *args, **kwargs)
 
-    monkeypatch.setattr(os, "open", checked_open)
-    assert skill_pins.skill_tree_pin(root) == PIN
+    # Undone before the test ends: pytest removes `tmp_path` through `os.open` and `os.scandir` too (with
+    # `tmp_path_retention_policy=failed` while the test's own patches are still in place).
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "open", checked_open)
+        assert skill_pins.skill_tree_pin(root) == PIN
     assert opened == ["SKILL.md", "Z.md", "a.md"]
 
 
@@ -288,9 +291,10 @@ def test_skill_tree_rejects_case_colliding_directory_components(tmp_path, monkey
                                      SimpleNamespace(name="foo", path=str(tmp_path / "right"))]))
         return original(path)
 
-    monkeypatch.setattr(skill_pins.os, "scandir", linux_case_entries)
-    with pytest.raises(skill_pins.SkillPinRefused):
-        skill_pins._listing(tmp_path)
+    with monkeypatch.context() as patched:   # undone before pytest removes `tmp_path`, which calls `os.scandir`
+        patched.setattr(skill_pins.os, "scandir", linux_case_entries)
+        with pytest.raises(skill_pins.SkillPinRefused):
+            skill_pins._listing(tmp_path)
 
 
 @pytest.mark.parametrize("boundary", ["hardlink", "file-size", "file-count", "total-size"])
@@ -447,8 +451,9 @@ def test_skill_pin_parent_retarget_during_enumeration_never_reads_outside_bytes(
         stream = fdopen(fd, *args, **kwargs)
         return NoOutsideRead(stream) if os.fstat(fd).st_ino in outside_ids else stream
 
-    monkeypatch.setattr(skill_pins.os, "scandir", retarget_parent)
-    monkeypatch.setattr(skill_pins.os, "fdopen", guarded_fdopen)
-    with pytest.raises(skill_pins.SkillPinRefused):
-        skill_pins.skill_tree_pin(root)
+    with monkeypatch.context() as patched:   # undone before pytest removes `tmp_path`, which calls `os.scandir`
+        patched.setattr(skill_pins.os, "scandir", retarget_parent)
+        patched.setattr(skill_pins.os, "fdopen", guarded_fdopen)
+        with pytest.raises(skill_pins.SkillPinRefused):
+            skill_pins.skill_tree_pin(root)
     assert changed == [True]
