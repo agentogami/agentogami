@@ -1,0 +1,49 @@
+# A made-up entry for the connector kit's tests. "Example Orders" does not exist, and its addresses are under example.com
+# (reserved for examples). It is not part of the shipped catalog (agentogami/data/connections/).
+# docs/ADDING-A-CONNECTION.md walks through it as the example of a plain web API.
+catalog_version: 1
+slug: example_orders
+name: Example Orders
+also_called: [exampleorders.com, "order system"]
+what_it_gives: Products, orders and their delivery status.
+kind: http
+reach:
+  url: https://api.orders.example.com/v2
+auth:
+  type: key
+tools:
+  read: [list_products, get_order]
+  write: [add_order_note]
+  personal_data: [get_order, add_order_note]
+  requests:
+    list_products:
+      method: GET
+      path: /products
+      query: {limit: "{limit}", active: true}
+      params:
+        - {name: limit, type: integer}
+      description: The products on sale with their price. limit is how many, at most 100.
+    get_order:
+      method: GET
+      path: /orders/{order_number}
+      params:
+        - {name: order_number, type: string, required: true}
+      description: One order by its number, with its status and delivery address.
+    add_order_note:
+      method: POST
+      path: /orders/{order_number}/notes
+      params:
+        - {name: order_number, type: string, required: true}
+        - {name: text, type: string, required: true}
+      body: {note: {text: "{text}"}}
+      description: Adds a note for the shop's team to one order.
+steps:
+  - Sign in to Example Orders as the owner.
+  - Open Settings, then API keys, and press Create key.
+  - Give it the permissions to read products and orders, and copy the key.
+probe: list_products
+note: >-
+  An order system. list_products gives what is on sale; get_order gives one order by the number the customer has;
+  add_order_note writes to the shop's team and asks the client first.
+source: https://docs.orders.example.com/api
+reviewed: 2026-12-30

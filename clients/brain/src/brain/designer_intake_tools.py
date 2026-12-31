@@ -24,7 +24,8 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from agentogami.api import NEVER, EffectClass, NativeToolLostResponseFixture, ToolOutcome, ToolSpec, tool
-from brain.connector_drafts import ConnectorArgs
+from brain import tool_text
+from brain.connector_drafts import CatalogConnectorArgs, ConnectorArgs
 from brain.facts import CONNECTIONS_CLOSED, CUSTOM_TOOLS_CLOSED, connections_closed, custom_tools_closed
 from brain.proposal import PROPOSAL_REPLAY_WINDOW_S
 from brain.tool_text import UPLOAD_PLACE
@@ -253,7 +254,9 @@ def _connector_resource(args, ctx):
     return destination.resource()
 
 
-@tool(ToolSpec(name='propose_connector', version='1', input_model=ConnectorArgs, scopes=('workspace.propose',),
+# A ready connection (source `catalog`) is offered where find_connection is; the other prompts keep their schema byte for byte.
+@tool(ToolSpec(name='propose_connector', version='1',
+    input_model=CatalogConnectorArgs if tool_text.PROMPT in ('p13', 'p13l') else ConnectorArgs, scopes=('workspace.propose',),
     effect=EffectClass.WRITE_IDEMPOTENT, approval=NEVER, resolve_resource=_connector_resource,
     resolve_preconditions=lambda args, ctx: _connector(ctx)[1].preconditions(),
     # untrusted: a listing holds a stranger's server's own words, and the mark is per tool, not per source
@@ -291,7 +294,7 @@ async def propose_connector(action, ctx):
         from brain.connector_drafts import MCP_PREFIX
         known['said'] = () if bound.client_said is None else await bound.client_said()
         held = await asyncio.to_thread(destination.held_runs, (MCP_PREFIX if sent['source'] == 'mcp_discover' else '') + sent['name'])
-        sent['runs'], refused = answered(ConnectorArgs.model_validate(sent).runs, known['said'], held)
+        sent['runs'], refused = answered(CatalogConnectorArgs.model_validate(sent).runs, known['said'], held)
         if refused is not None:
             return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': refused}))
     if sent.get('source') == 'mcp_discover' and getattr(bound, 'mcp', None) is not None:

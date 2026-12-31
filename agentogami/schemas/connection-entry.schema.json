@@ -34,6 +34,38 @@
       "title": "Auth",
       "type": "object"
     },
+    "Param": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "required": {
+          "default": false,
+          "description": "Whether every call gives it. One that stands in the path is always required.",
+          "title": "Required",
+          "type": "boolean"
+        },
+        "type": {
+          "enum": [
+            "string",
+            "integer",
+            "number",
+            "boolean"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "title": "Param",
+      "type": "object"
+    },
     "Reach": {
       "additionalProperties": false,
       "properties": {
@@ -48,6 +80,96 @@
         "url"
       ],
       "title": "Reach",
+      "type": "object"
+    },
+    "Request": {
+      "additionalProperties": false,
+      "description": "What one tool of a web API sends: the fields a connector made in conversation has (agentogami/connector_recipes.py).",
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For a write: the JSON object it sends; a value that is exactly {param} is that input.",
+          "title": "Body"
+        },
+        "description": {
+          "description": "What the agent reads about the tool: what it gives or changes, and what each input means. Your own words.",
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Fixed headers the API asks for (a version), never the key.",
+          "title": "Headers",
+          "type": "object"
+        },
+        "method": {
+          "description": "GET is a read and is listed in tools.read; every other method is a write and is listed in tools.write.",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "params": {
+          "items": {
+            "$ref": "#/$defs/Param"
+          },
+          "maxItems": 40,
+          "title": "Params",
+          "type": "array"
+        },
+        "path": {
+          "description": "The path after reach.url, with {param} where an input goes.",
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "description": "The query string: a fixed value, or exactly {param}. An input that is not given is left out.",
+          "title": "Query",
+          "type": "object"
+        }
+      },
+      "required": [
+        "method",
+        "path",
+        "description"
+      ],
+      "title": "Request",
       "type": "object"
     },
     "Scopes": {
@@ -96,6 +218,17 @@
           "maxItems": 40,
           "title": "Read",
           "type": "array"
+        },
+        "requests": {
+          "description": "For kind http: what each tool sends, by its name, one for every tool in read and write. Without it the entry is not opened from the catalog.",
+          "maxProperties": 40,
+          "patternProperties": {
+            "^[A-Za-z0-9._-]{1,128}$": {
+              "$ref": "#/$defs/Request"
+            }
+          },
+          "title": "Requests",
+          "type": "object"
         },
         "reviewed_digest": {
           "anyOf": [
