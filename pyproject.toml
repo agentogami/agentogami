@@ -22,12 +22,12 @@ classifiers = [
 ]
 # The kernel's approved substrate is required at stage 2's gate (design §13.1).
 # These are the unchanged exact pins from the former kernel extra (spec 01 §2).
-# Versions: PydanticAI and pydantic-graph 1.107.1, pydantic 2.14.2 (spec 01 §1–2);
+# Versions: PydanticAI and pydantic-graph 1.107.7, pydantic 2.14.2 (spec 01 §1–2);
 # provider SDKs/fastmcp/mcp from reference backend/uv.lock (anthropic L178, openai L2792,
 # fastmcp L1055, mcp L2532); google-genai pinned to current release.
 dependencies = [
-    "pydantic-ai-slim==1.107.1",
-    "pydantic-graph==1.107.1",
+    "pydantic-ai-slim==1.107.7",
+    "pydantic-graph==1.107.7",
     "pydantic==2.14.2",
     # genai-prices 0.1.x zeroes OpenAI usage (0.1.13 rechecked); retain reference backend/pyproject.toml's pin.
     # tests/test_kernel_usage_extraction.py proves this precaution.
@@ -35,8 +35,8 @@ dependencies = [
     "anthropic==0.117.0",
     "openai==2.45.0",
     "google-genai==2.33.0",
-    "fastmcp==3.4.4",
-    "mcp==1.28.1",
+    "fastmcp==3.4.10",
+    "mcp==1.30.0",
     "sqlalchemy[asyncio]==2.0.55",
     "alembic==1.20.1",
     "psycopg[binary]==3.3.7",
@@ -85,7 +85,7 @@ mysql = ["PyMySQL==1.2.3"]
 # uvicorn, exact pins. `python -m agentogami.hosts` needs it; nothing below `agentogami/hosts/api.py` imports either.
 #     pip install -e '.[kernel,service]'
 # Versions: fastapi moved on from the version reference locks by Dependabot #72; uvicorn is the version mcp's
-# own requirement already installs with the kernel extra (reference locks 0.42.0, older than mcp 1.28.1's resolve).
+# own requirement already installs with the kernel extra (reference locks 0.42.0, older than mcp's resolve).
 # Starlette comes with fastapi, at the version fastmcp and mcp already resolve.
 service = [
     "fastapi==0.162.0",

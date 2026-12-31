@@ -156,9 +156,9 @@ def test_test_dependencies_are_group_only_in_manifest_and_wheel(wheel: zipfile.Z
 def test_stage_two_kernel_pins_are_required_in_manifest_and_offline_wheel(wheel: zipfile.ZipFile) -> None:
     """A plain install receives exactly the approved kernel dependencies."""
     approved = {
-        "pydantic-ai-slim==1.107.1", "pydantic-graph==1.107.1", "pydantic==2.14.2",
+        "pydantic-ai-slim==1.107.7", "pydantic-graph==1.107.7", "pydantic==2.14.2",
         "genai-prices==0.0.71", "anthropic==0.117.0", "openai==2.45.0",
-        "google-genai==2.33.0", "fastmcp==3.4.4", "mcp==1.28.1",
+        "google-genai==2.33.0", "fastmcp==3.4.10", "mcp==1.30.0",
         "sqlalchemy[asyncio]==2.0.55", "alembic==1.20.1", "psycopg[binary]==3.3.7",
         "pyyaml==6.0.3", "pypdf==6.21.4", "pathspec==1.1.1", "h11==0.16.0",
         "sqlglot==27.29.0",  # Pinned permissive SQL AST parser for the isolated test-world

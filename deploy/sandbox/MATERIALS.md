@@ -20,7 +20,7 @@ bundle layout below; original image notice paths are identified separately.
 | Subject | SHA256 / immutable identity |
 | --- | --- |
 | Approved image manifest | `sha256:ad52492bc7d32b713c0ebd1c384e52d0c6b8937fe1908643ec09df7bff82711a` |
-| Native lock, committed LF bytes | `e4b2c80f86368e6f3457b27116d3105b0ab1e33f20753a99429a12cc3e48a690` |
+| Native lock, committed LF bytes | `298f1a8e5c7be83e8497befa87b73f4c822fea43a98e7efad3ab6defe49e59ab` |
 | Source packet `source-materials-manifest-v2.json` | `78a99465c485a35dd433976f993309c8ac1b1731c3051ea088e75934980a8b46` |
 | Official NumPy 2.2.6 sdist | `e29554e2bef54a90aa5cc07da6ce955accb83f21ab5de01a62c8478897b264fd` |
 

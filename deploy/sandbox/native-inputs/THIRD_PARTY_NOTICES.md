@@ -27,7 +27,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-## wheel: certifi/certifi-2026.7.22.dist-info/licenses/LICENSE
+## wheel: certifi/certifi-2026.10.18.dist-info/licenses/LICENSE
 
 This package contains a modified version of ca-bundle.crt:
 

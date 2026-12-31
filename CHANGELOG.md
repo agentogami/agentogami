@@ -32,6 +32,10 @@ The date records this development entry, not a publication date.
 - Fix: a model on vLLM can call a tool that takes no arguments. One tool marked strict made vLLM check every call by a grammar that
   refuses a call without arguments from Qwen, so the model invented one, was refused each time, and the Brain could not finish its turn.
 - Fix: the budget lets a reranker's call through. It refused each one, so a configured reranker was never used.
+- Security updates of Studio's npm packages: markdown-it 15.0.3, react-router-dom 6.30.6, postcss 8.5.35, browserslist 4.30.0, source-map-js 1.3.0 and baseline-browser-mapping 2.11.46.
+- Security updates of dependencies: PydanticAI 1.107.7, fastmcp 3.4.10, and certifi 2026.10.18 in the inputs of the sandbox image. A sandbox
+  image you built earlier keeps the old certificate list until you build it again.
+- Security update of the MCP SDK (`mcp` 1.30.0). It follows some redirects by itself, so both of our MCP clients now allow none: a redirect never sends a tool call twice.
 - A ready connection can describe a plain web API. An entry of `kind: http` names each request it makes (`tools.requests`: method, path,
   inputs), the Brain opens its card with one call and the live check calls its probe. A `GET` is a read and everything else asks the
   person first, whatever the file says; the key is never in the file; entries without requests stay as they were

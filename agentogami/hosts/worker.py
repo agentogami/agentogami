@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 
 # Owner bug 2026-11-04: the sentences of `UnexpectedModelBehavior` (and its subclasses) that are logged, each matched whole:
-# the SDK's fixed sentences at the pinned pydantic-ai-slim 1.107.1 and the gateway's own (`kernel/gateway/model.py`
+# the SDK's fixed sentences at the pinned pydantic-ai-slim 1.107.7 and the gateway's own (`kernel/gateway/model.py`
 # `_after_a_cut_off`, `_content_filtered`). Any other sentence of the class can carry model output, tool arguments or a
 # provider's validation input (`_parts_manager.py` L180/254/347, `messages.py` L2682/2687, `models/openai.py` L1078,
 # `models/google.py` L1800), which redaction does not mask, so only its class is logged.
