@@ -31,7 +31,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import httpx
@@ -44,13 +44,13 @@ from agentogami.adapters.http.sanitize import REDACTED
 from agentogami.adapters.http.web import literal_not_public
 from agentogami.connector_recipes import (MAX_TOOLS, PARAM_TYPES as _PARAM_TYPES, PREFIX, REQUEST_TIMEOUT_S, TOOL_TIMEOUT_S,
                                         TEMPLATE as _TEMPLATE, HEADER as _HEADER, WRITE_METHODS, canonical as _canonical,
-                                        MAX_KEEP_FIELDS, MAX_SAID_CHARS, check, destinations_of, field_path, fill_path, hosts_of, http_recipe,
+                                        MAX_KEEP_FIELDS, MAX_SAID_CHARS, check, destinations_of, field_path, fill_path, hosts_of, http_recipe, is_read,
                                         method_override, module_name, origin_of,
                                         read_declaration, read_source, refs_of, source_of, tools_of, version, visitor_reads, runs_answer)
 from agentogami.contracts import OutcomeKind, SecretRef, ToolOutcome
 
 __all__ = ["PREFIX", "Recipe", "RecipeRefused", "TOOL_TIMEOUT_S", "WRITE_REFUSALS", "call", "declaration_of", "decode",
-           "destinations_of", "fake_transport", "hosts_of", "http_recipe", "kept", "method_override", "module_name", "origin_of", "probe",
+           "destinations_of", "fake_transport", "hosts_of", "http_recipe", "is_read", "kept", "method_override", "module_name", "origin_of", "probe",
            "read_declaration", "read_source", "refs_of", "source_of", "tools_of", "version", "visitor_reads"]
 
 _NAME = re.compile(r'[a-z][a-z0-9_]{0,63}')
@@ -165,9 +165,9 @@ def _tool_of(tool: dict, auth_wires: set[tuple[str, str]]) -> dict:
     override = method_override(tool)
     if override is not None:
         raise RecipeRefused(f'{tool["name"]} is a read but sends {override}, which can make a server change data: leave it out')
-    if tool['method'] != 'GET' and tool['method'] not in WRITE_METHODS:
+    if not is_read(tool) and tool['method'] not in WRITE_METHODS:
         raise RecipeRefused(f'{tool["name"]} uses {tool["method"]}, which a connector does not send')
-    if 'body' in tool and tool['method'] == 'GET':
+    if 'body' in tool and is_read(tool):
         raise RecipeRefused(f'{tool["name"]} sends a body, which a read connector tool does not')
     if 'body' in tool and (tool.get('body_format') != 'json' or not isinstance(tool['body'], dict)):
         raise RecipeRefused(f'{tool["name"]} sends a form or non-object body; a connector write sends a JSON object')
@@ -204,6 +204,10 @@ def _tool_of(tool: dict, auth_wires: set[tuple[str, str]]) -> dict:
                 'headers': fields['headers'], 'params': params}
     if 'body' in tool:
         declared['body'] = _body_of(tool['name'], tool['body'], renamed)
+    if 'graphql' in tool:   # the text as it is: no `{name}` in it is ever an argument
+        declared['graphql'] = tool['graphql']
+        if tool.get('variables'):
+            declared['variables'] = _body_of(tool['name'], tool['variables'], renamed)
     if tool.get('description'):
         declared['description'] = tool['description']
     # RF-27 / the document's marks (connector_recipes' grammar checks them when the declaration is decoded)
@@ -233,7 +237,7 @@ def _mark(tools: list[dict], public, keep, lookup, runs) -> None:
         if unknown:
             raise RecipeRefused(f'{what} names {", ".join(unknown[:5])}, which is not one of this connector\'s operations: '
                                 + ', '.join(by_name)[:1500])
-        writes = [name for name in names if by_name[name]['method'] != 'GET']
+        writes = [name for name in names if not is_read(by_name[name])]
         if what == 'runs':
             reads = [name for name in names if name not in writes]
             if reads:
@@ -299,7 +303,7 @@ def declaration_of(draft: dict, *, name: str, owner: dict, probe: str | None = N
     drafted = [tool for tool in spec.get('tools') or [] if isinstance(tool, dict)]
     by_name = {tool['name']: tool for tool in drafted}
     if operations is None:
-        chosen = [tool for tool in drafted if tool.get('method') == 'GET']
+        chosen = [tool for tool in drafted if is_read(tool)]
     else:
         missing = [item for item in operations if item not in by_name]
         if missing:
@@ -329,9 +333,9 @@ def declaration_of(draft: dict, *, name: str, owner: dict, probe: str | None = N
             continue
         if isinstance(value, str) and wire.lower() not in ('authorization', 'cookie'):
             headers[wire] = value
-    if probe is not None and probe not in {tool['name'] for tool in tools if tool['method'] == 'GET'}:
+    if probe is not None and probe not in {tool['name'] for tool in tools if is_read(tool)}:
         raise RecipeRefused(f'the probe {probe[:64]!r} is not one of the connector\'s reads: '
-                            + ', '.join(tool['name'] for tool in tools if tool['method'] == 'GET')[:1500])
+                            + ', '.join(tool['name'] for tool in tools if is_read(tool))[:1500])
     declaration = {'v': 1, 'name': name, 'title': str(draft.get('name') or name)[:80],
                    'owner': {key: str(owner[key]) for key in ('client_id', 'tenant_id', 'subject_id')},
                    'base_url': spec['base_url'], 'auth': declared_auth, 'headers': headers, 'tools': tools,
@@ -438,6 +442,29 @@ def _body(template: Any, args: dict) -> Any:
 _ABSENT = object()
 
 
+def _sent_body(tool: dict, args: dict) -> dict | None:
+    """The JSON body of one call. A GraphQL text goes out as the file has it, with the arguments beside it and never in it."""
+    if 'graphql' in tool:
+        return {'query': tool['graphql'], 'variables': _body(tool.get('variables', {}), args)}
+    return _body(tool['body'], args) if 'body' in tool else None
+
+
+def _answered(tool: dict, result):
+    """The kit's result of a GraphQL request, which an API answers with a 200 also when it could not do it: a failure when `errors` came
+    with nothing in `data`. Without `data` nothing ran (GraphQL specification, section 7.1); a change that began and gave
+    nothing is `uncertain`, as any lost answer. An answer with some data stays a success: its `errors` stand beside it."""
+    body = result.body
+    if 'graphql' not in tool or result.kind is not OutcomeKind.SUCCESS or not isinstance(body, dict) or not body.get('errors'):
+        return result
+    data = body.get('data')
+    if any(value is not None for value in data.values()) if isinstance(data, dict) else data is not None:
+        return result
+    first = body['errors'][0] if isinstance(body['errors'], list) else None
+    said = str(first.get('message') or '')[:500] if isinstance(first, dict) else ''
+    return replace(result, body=None, error=f'The API answered with an error: {said or "it did not say which"}',
+                   kind=OutcomeKind.UNCERTAIN if 'data' in body and not is_read(tool) else OutcomeKind.NO_EFFECT_FAILURE)
+
+
 def _kept(value: Any, paths: list[list[str]]) -> Any:
     if isinstance(value, list):
         return [_kept(item, paths) for item in value if isinstance(item, dict)]
@@ -477,11 +504,11 @@ async def call(recipe: Recipe, tool_name: str, args: dict, *, client: httpx.Asyn
     except ValueError as refused:   # a path value that is missing, empty or a dot segment: refused before any request
         return ToolOutcome.no_effect_failure(model_result={'error': 'arguments_refused', 'status': None,
                                                            'message': str(refused)})
-    writing = tool['method'] != 'GET'
-    body = _body(tool['body'], args) if writing and 'body' in tool else None
+    writing = not is_read(tool)
     result = await HttpConnector(client, recipe.contract, secret=secret, env=env, tokens=tokens).send(
         tool['method'], path, timeout_s=REQUEST_TIMEOUT_S, params=params or None, headers=headers or None,
-        json_body=body)
+        json_body=_sent_body(tool, args))
+    result = _answered(tool, result)
     if on_result is not None:
         on_result(result)
     # The request as the kit sent it (no credential in it) rides beside the answer, so the client's staff can see
@@ -489,26 +516,41 @@ async def call(recipe: Recipe, tool_name: str, args: dict, *, client: httpx.Asyn
     sent = {} if result.request is None else {'request': _unbound(recipe, tool, args, result.request)}
     if result.kind is OutcomeKind.SUCCESS:
         receipt = {'status': result.status} if writing else None
-        return ToolOutcome.success(receipt=receipt, model_result={'status': result.status, 'body': result.body if whole else kept(tool, result.body), **sent})
+        partly = {} if 'graphql' not in tool or not isinstance(result.body, dict) or not result.body.get('errors') else {
+            'message': 'The API left out a part of this answer, so do not take what is missing for "there is none".'}
+        return ToolOutcome.success(receipt=receipt, model_result={
+            'status': result.status, 'body': result.body if whole else kept(tool, result.body), **partly, **sent})
     if writing and result.kind is OutcomeKind.UNCERTAIN:
         return ToolOutcome.uncertain(receipt={'status': result.status}, model_result={
             'error': 'outcome_unknown', 'status': result.status,
             'message': 'The request may or may not have changed data in the client\'s system. It is not sent again: '
                        'tell the client to check.', **sent})
-    error = ('not_sent' if not result.sent else 'no_answer' if result.status is None else f'http_{result.status}')
+    error = ('not_sent' if not result.sent else 'no_answer' if result.status is None else
+             'api_error' if 200 <= result.status < 300 else f'http_{result.status}')
     # an error the API worded may hold what `keep` leaves out, so such a read says only the status
     message = (result.error if not tool.get('keep') or result.status is None else
-               f'The API answered {result.status}. Its own words are not shown, because this read returns only chosen fields.')
+               f'The API answered {"with an error" if error == "api_error" else result.status}. Its own words are not shown, because this read returns only chosen fields.')
     return ToolOutcome.no_effect_failure(model_result={'error': error, 'status': result.status, 'message': message, **sent})
 
 
 _BOUND = 'agentogamiboundvalue'   # a stand-in path segment `path_segment` accepts, replaced by the mask once the path is filled
 
 
+def _masked(template: Any, sent: Any, bound: str) -> Any:
+    """`sent`, a body as it was recorded, with the mask wherever its template says `{bound}`."""
+    if template == bound:
+        return REDACTED
+    if isinstance(template, dict) and isinstance(sent, dict):
+        return {key: _masked(template.get(key), item, bound) for key, item in sent.items()}
+    if isinstance(template, list) and isinstance(sent, list) and len(template) == len(sent):
+        return [_masked(part, item, bound) for part, item in zip(template, sent)]
+    return REDACTED if isinstance(template, list) else sent
+
+
 def _unbound(recipe: Recipe, tool: dict, args: dict, sent: dict) -> dict:
     """review 1: the request record without the value the HOST bound (RF-27: a visitor-bound read's argument, the signed
     visitor id). The model never gave it, so its result does not hand it back: the parameter is masked by its declared name,
-    in the query and in the path, as the kit masks a query key by name. What was sent is unchanged."""
+    in the query, the path and a GraphQL request's variables, as the kit masks a query key by name. What was sent is unchanged."""
     name = tool.get('visitor')
     if not name or args.get(name) is None:
         return sent
@@ -522,7 +564,10 @@ def _unbound(recipe: Recipe, tool: dict, args: dict, sent: dict) -> dict:
         path = ('/'.join(REDACTED if '{' + name + '}' in part else seen for part, seen in zip(template, recorded))
                 if len(template) == len(recorded)
                 else (recipe.base_path + fill_path(tool, {**args, name: _BOUND})).replace(_BOUND, REDACTED))
-    return {**sent, 'query': query, 'path': path}
+    body = sent.get('body')
+    if 'graphql' in tool and isinstance(body, dict):
+        body = {**body, 'variables': _masked(tool.get('variables', {}), body.get('variables'), '{' + name + '}')}
+    return {**sent, 'query': query, 'path': path, **({} if 'body' not in sent else {'body': body})}
 
 
 def fake_transport(recipe: Recipe, *, effects: list | None = None) -> httpx.MockTransport:
@@ -532,21 +577,22 @@ def fake_transport(recipe: Recipe, *, effects: list | None = None) -> httpx.Mock
     client's live system. `effects` collects what was received, for a test."""
     patterns = []
     for tool in recipe.tools:
-        if tool['method'] == 'GET':
+        if is_read(tool):
             continue
         parts = [re.escape(piece) if index % 2 == 0 else '[^/]+'
                  for index, piece in enumerate(_TEMPLATE.split(recipe.base_path + tool['path']))]
-        patterns.append((tool['method'], re.compile(''.join(parts)), tool['name']))
+        patterns.append((tool['method'], re.compile(''.join(parts)), tool.get('graphql'), tool['name']))
 
     def answer(request: httpx.Request) -> httpx.Response:
-        found = next((name for method, pattern, name in patterns
-                      if request.method == method and pattern.fullmatch(request.url.path)), None)
-        if found is None:
-            return httpx.Response(404, json={'error': 'not_found', 'message': 'not an operation of this API'})
         try:
             received = json.loads(request.content) if request.content else None
         except ValueError:
             received = None
+        asked = received.get('query') if isinstance(received, dict) else None   # GraphQL operations share one address
+        found = next((name for method, pattern, text, name in patterns if request.method == method
+                      and pattern.fullmatch(request.url.path) and (text is None or text == asked)), None)
+        if found is None:
+            return httpx.Response(404, json={'error': 'not_found', 'message': 'not an operation of this API'})
         if effects is not None:
             effects.append((found, request.method, request.url.path, received))
         return httpx.Response(200, json={'ok': True, 'fake': True, 'operation': found, 'received': received})
@@ -578,8 +624,9 @@ async def probe(recipe: Recipe, *, client: httpx.AsyncClient, secret, env: str, 
     the credential card show it), never the answer."""
     if recipe.probe is None:
         return {'ok': False, 'error': KEY_NOT_CHECKED}
-    path, params, headers = _request(recipe, recipe.tool(recipe.probe), {})
+    tool = recipe.tool(recipe.probe)
+    path, params, headers = _request(recipe, tool, {})
     result = await HttpConnector(client, recipe.contract, secret=secret, env=env, tokens=tokens).send(
-        'GET', path, timeout_s=REQUEST_TIMEOUT_S, params=params or None, headers=headers or None)
-    error = key_error(result, example=False)
+        tool['method'], path, timeout_s=REQUEST_TIMEOUT_S, params=params or None, headers=headers or None, json_body=_sent_body(tool, {}))
+    error = key_error(_answered(tool, result), example=False)
     return {'ok': error is None, 'error': error}

@@ -6,6 +6,10 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- A ready connection can use a GraphQL API. Such an API takes reads and changes at one address by `POST`, so until now each read would have
+  asked the client first. The platform now reads the request's fixed text with a GraphQL parser: exactly one query without a directive is a
+  read, everything else is a write that asks first or is refused, and an input only ever becomes a variable
+  (docs/ADDING-A-CONNECTION.md, "A GraphQL API"). New dependency: `graphql-core` 3.3.3 (MIT).
 - A ready connection can say that each account has an address of its own (`https://{shop}.shops.example.com`): the Brain asks for that one
   part first, and it can only name another account at the same vendor, never another server. And it can use a client ID and a client
   secret: two cards ask for the two values, the platform exchanges them for a token that ends after some hours, renews it by itself, and
