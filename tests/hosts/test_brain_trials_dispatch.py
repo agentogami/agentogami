@@ -7,6 +7,7 @@ FOR UPDATE: refused by the read-only transaction, the table unchanged) and one w
 a READ (no operation row) and its result is labelled untrusted data."""
 import asyncio
 import json
+import re
 
 import pytest
 from psycopg import sql as pgsql
@@ -97,9 +98,10 @@ def test_a_try_reads_real_rows_of_its_tenant_refuses_writes_and_names_schema_pro
                 assert answer['rows_read'] is False and 'rows' not in answer, answer
                 assert answer['note'].startswith('No row was read: this connection is not marked'), answer
             assert not client_data_read(first), 'nothing was read, so the run stayed open'
-            shown = json.dumps(answers)
-            for value in ('victim', '900', 'tenant-a', 'mine'):
-                assert value not in shown, f'a row ({value}) of a shared database reached the brain'
+            shown = json.dumps(answers, ensure_ascii=False)   # no \u20ac: its last character would stand beside a figure
+            # 900 as a whole number: the answers also hold random hex ids, and three digits inside one are no row
+            for value in ('victim', '(?<![0-9a-f])900(?![0-9a-f])', 'tenant-a', 'mine'):
+                assert not re.search(value, shown), f'a row ({value}) of a shared database reached the brain'
             # Turn 2, the client marks the database as theirs alone
             marked = await client.post('/api/credentials/orders/dedicated', headers=ALICE,
                                        json={'dedicated': True, 'expected_revision': 0, 'expected_mark': 0})

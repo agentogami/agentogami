@@ -32,6 +32,8 @@ WRITES = {
     "an alias that hides a mutation's name": "query { mutation: ordersDelete { id } }",
     "a field called like a change": "query { shop { subscription } }",
     "a query called mutation": "query mutation { shop { name } }",
+    "a change in a fragment on the root of changes": "query Orders { ...Drop } fragment Drop on Mutation { ordersDelete { id } }",
+    "the same written inline": "query Orders { ... on Mutation { ordersDelete { id } } }",
     "a directive on the query": "query Orders @run(as: MUTATION) { shop { name } }",
     "a directive on a field": "query Orders { shop { name @include(if: true) } }",
     "a directive on a fragment": "query Orders { shop { ...Name } } fragment Name on Shop @live { name }",
@@ -50,6 +52,7 @@ REFUSED = {
     "only a fragment": "fragment Name on Shop { name }",
     "a batch": '[{"query": "{ shop { name } }"}]',
     "not GraphQL": "drop table orders",
+    "the id of a persisted query": "ecf4edb46db40b5132295c0291d62fb65d6759a9eedfa4d5d612dd5ec54a6b38",
     "an unfinished text": "query Orders { shop { name }",
     "nothing": "  ",
     "too deep": "{a" * 1900,
@@ -165,9 +168,10 @@ def test_a_text_that_is_no_text_proves_nothing(text):
         connector_recipes.check(_with(text))
 
 
-def test_a_post_whose_body_looks_like_a_query_stays_a_write():
-    """The proof is made from `graphql` alone: a free body may hold anything a parameter or an API makes of it."""
-    body = {"query": "{ shop { name } }"}
+@pytest.mark.parametrize("body", [{"query": "{ shop { name } }"},
+                                  {"extensions": {"persistedQuery": {"version": 1, "sha256Hash": "ecf4edb4"}}}], ids=["a query", "a persisted query"])
+def test_a_post_whose_body_looks_like_a_query_stays_a_write(body):
+    """The proof is made from `graphql` alone: a free body may hold anything a parameter or an API makes of it, and an id says nothing."""
     assert not connector_recipes.is_read({"method": "POST", "path": "/graphql.json", "body": body})
     found = connections.problems(_changed(graphql=None, variables=None, params=None, body=body))
     assert any("find_orders is listed as a read but is sent as POST" in problem for problem in found), found
@@ -176,6 +180,7 @@ def test_a_post_whose_body_looks_like_a_query_stays_a_write():
 # ---- nothing beside the text says what runs ----------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("fields", [
+    {"body": {"extensions": {"persistedQuery": {"version": 1, "sha256Hash": "ecf4edb4"}}}}, {"query": {"documentId": "ecf4edb4"}},  # a saved text
     {"body": {"query": "mutation { drop }"}}, {"body": {"operationName": "Drop"}}, {"body": [{"query": "{ a }"}]},   # a second body, a batch
     {"method": "GET"}, {"method": "PUT"},
     {"query": {"query": "mutation { drop }"}}, {"query": {"operationName": "{text}"}},          # a server may take it from the address

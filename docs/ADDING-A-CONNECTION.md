@@ -210,7 +210,7 @@ text does. Write that text in `graphql`, and give the inputs in `variables` (fro
 The platform reads the text with a GraphQL parser, each time it loads the entry or the connector made of it:
 
 - **One query is a read.** A `mutation` is a write and asks the person first. So does a query with a directive (`@...`), or with the
-  word `mutation` or `subscription` as a name anywhere in it, because the platform cannot vouch for it.
+  word `mutation` or `subscription` as a name anywhere in it (capitals too), because the platform cannot vouch for it.
 - **Exactly one operation**, with its fragments if it has any. Two operations, a subscription, a comment, a character outside plain
   ASCII or a text the parser cannot read are refused. Write a comment beside the text, in the YAML.
 - **An input goes into `variables` and nowhere else.** `{text}` stands there as a whole value; a `{name}` inside `graphql` is

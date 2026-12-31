@@ -44,9 +44,9 @@ every other MCP message is a plain request. A body nested too deeply to read is 
    checked the same way.
 
 **What reaches the agent.** The method and path above, a body, and only these request headers: `Content-Type`, `Accept`,
-`Idempotency-Key`, `X-Agentogami-Session`, `User-Agent`, plus the two assertions (`X-Agentogami-Gateway` with the agent's own secret,
-`HMAC-SHA256(AGENTOGAMI_SECRET_DEVELOPER_GATEWAY, workspace_id)`, and `X-Agentogami-Key` with the key's 12-hex id). Cookies,
-`Authorization` (the agent never sees the key), `X-Forwarded-*`, `CF-*` and every inbound `X-Agentogami-*` are dropped; the query
+`Idempotency-Key`, `X-Agentogami-Session`, `X-Agentogami-Voice`, `User-Agent`, plus the two assertions (`X-Agentogami-Gateway`
+with the agent's own secret, `HMAC-SHA256(AGENTOGAMI_SECRET_DEVELOPER_GATEWAY, workspace_id)`, and `X-Agentogami-Key` with the key's 12-hex id). Cookies,
+`Authorization` (the agent never sees the key), `X-Forwarded-*`, `CF-*` and every other inbound `X-Agentogami-*` are dropped; the query
 string is never forwarded. The upstream must match `^http://[a-z][a-z0-9-]{0,62}:8080$`, no environment proxy is used and no
 redirect is followed. The answer is streamed without buffering; 5 s to connect, 150 s without a byte. An upstream 401, 407 or
 redirect is the agent's misconfiguration and becomes 503 `agent_unavailable` (the agent's own text is not the caller's).
@@ -166,7 +166,7 @@ CONCURRENCY_RETRY_S = 5        # NET-NEW: a run in flight rarely ends sooner
 UPSTREAM_CONCURRENT = 40       # NET-NEW: calls in flight to ONE agent, any key, any kind. Well below its own pool (UPSTREAM_CONNECTIONS), so a saturated agent is answered 429 `agent_busy` by us and never starves its pool, let alone another agent's. Ten keys at the four-at-once rule fill it
 UPSTREAM_CONNECTIONS = 50      # NET-NEW: sockets of ONE agent's pool (a client per upstream, so one agent cannot exhaust another's); a little over UPSTREAM_CONCURRENT
 CONNECT_S, IDLE_S, WRITE_S = 5.0, 150.0, 30.0   # NET-NEW: a container on the same host answers at once; 150 s is the agent's longest silence we wait for. Cloudflare cuts a request silent for 100 s, so the deployer gives a platform-served agent an answer deadline of 90 s (`openai_timeout_s`): its own 202 `working` answer comes first
-PASSED_REQUEST_HEADERS = ("content-type", "accept", "idempotency-key", "x-agentogami-session", "user-agent")
+PASSED_REQUEST_HEADERS = ("content-type", "accept", "idempotency-key", "x-agentogami-session", "x-agentogami-voice", "user-agent")
 MCP_REQUEST_HEADERS = ("mcp-protocol-version",)   # phase 2: the MCP transport reads it (the SDK refuses a version it does not know)
 PASSED_RESPONSE_HEADERS = ("content-type", "x-agentogami-run-id", "retry-after")
 GATEWAY_HEADER, KEY_HEADER = "X-Agentogami-Gateway", "X-Agentogami-Key"

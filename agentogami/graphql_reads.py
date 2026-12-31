@@ -7,7 +7,8 @@ does stands in its text. That text is fixed in a reviewed file or a generated mo
 - `operation(text)` refuses a text that is not exactly one query or mutation with its fragments, or that the parser cannot read. A
   comment and a character outside plain ASCII are refused too: another parser might end a line where this one does not;
 - `only_reads(text)` is true for one operation of type `query` without a directive (a server gives a directive its own meaning) and
-  without the words `mutation` and `subscription` as a name anywhere. Everything else is a write, which asks first.
+  without the words `mutation` and `subscription` as a name anywhere, in any case: a fragment `on Mutation` names the root of the
+  changes, and that a server refuses it there is not for us to assume. Everything else is a write, which asks first.
 
 The rest is the standard's word, as a GET is safe by HTTP's: "the resolution of fields other than top-level mutation fields must always
 be side effect-free and idempotent" (GraphQL specification, October 2021, section 6.3.1). This module is data handling only: it knows no vendor and sends nothing."""
@@ -53,7 +54,7 @@ def _operation(text: str) -> Operation:
         if token.kind is TokenKind.COMMENT:
             raise ValueError("the GraphQL text holds a comment; write it beside the text, in the file")
         if token.kind is TokenKind.NAME:
-            names.add(token.value)
+            names.add(token.value.lower())
         token = token.next
     operations = [node for node in document.definitions if isinstance(node, OperationDefinitionNode)]
     others = [node for node in document.definitions if not isinstance(node, (OperationDefinitionNode, FragmentDefinitionNode))]
