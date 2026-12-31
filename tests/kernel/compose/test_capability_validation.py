@@ -69,7 +69,9 @@ def test_check_rejects_excluded_kernel_compat(monkeypatch: pytest.MonkeyPatch) -
     report = validate(spec(), deploy(), catalog=catalog)
     assert "kernel_compat excludes" in messages(report)
     assert not report.ok
-    descriptor.kernel_compat = ">=0.1.0,<0.2.0"
+    descriptor.kernel_compat = ">=0.1.0,<0.2.0"      # a range that ends at this release: its upper bound is not in it
+    assert "kernel_compat excludes" in messages(validate(spec(), deploy(), catalog=catalog))
+    descriptor.kernel_compat = ">=0.2.0,<0.3.0"
     assert "kernel_compat excludes" not in messages(validate(spec(), deploy(), catalog=catalog))
 
 
