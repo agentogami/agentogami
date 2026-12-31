@@ -88,6 +88,53 @@ def test_composed_embedding_role_is_owned_typed_and_works_inside_dispatch(compos
     assert len(embeddings) == 1 and embeddings[0]["actual"] == 14
 
 
+@pytest.mark.postgres
+@pytest.mark.parametrize("address", [None, "http://reranker:7997/v1"])
+def test_the_servers_reranker_comes_with_the_embedding_handle_and_orders_inside_dispatch(compose_db, monkeypatch, address):
+    """`AGENTOGAMI_RERANKER_URL`: the handle a search embeds with carries the reranker, and its call is a recorded attempt of the run."""
+    from agentogami.hosts.knowledge_wiring import reranker_at
+    observed, calls = [], []
+    declaration = _tool_spec()
+
+    def parts(context):
+        embedder = context.models("embedding")
+
+        async def lookup(ctx, **_args):
+            authorized_for(declaration, ctx)
+            observed.append(None if embedder.reranker is None else await embedder.reranker.order("q", ["a", "b"], top_n=2))
+            return "found knowledge"
+        tool = Tool.from_schema(lookup, name=declaration.name, description="Read knowledge",
+                                json_schema=declaration.input_model.model_json_schema(), takes_ctx=True)
+        return CapabilityParts(toolsets=(ToolsetBinding(toolset=FunctionToolset([tool]), specs=(declaration,)),))
+
+    catalog = _catalog(monkeypatch, embedding=PartsDescriptor("embedding-probe", parts))
+    raw, deploy = embedding_composition()
+    census = ToolCallCensus("anthropic", [ToolUse("cap.lookup"), Text("done")])
+    run = compose_db.seed_run()
+
+    async def go(engine):
+        async def answer(request):
+            if request.url.host == "reranker":
+                calls.append(request.url.path)
+                return httpx.Response(200, json={"results": [{"index": 1, "relevance_score": .9}, {"index": 0, "relevance_score": .1}],
+                                                 "usage": {"total_tokens": 9}})
+            return await census.handle_async_request(request)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+            made = composer(SqlUnitOfWorkFactory(engine), deploy=DeploySpec.model_validate(deploy),
+                secrets=DictSecrets({"assist-minimal/dev/anthropic": FAKE_KEY, "embedding/test-key": "synthetic-embedding-key"}),
+                catalog=catalog, client_root=EXAMPLE, ceiling=fixed_ceiling(["cap.lookup"]), http_client=client,
+                reranker=reranker_at({} if address is None else {"AGENTOGAMI_RERANKER_URL": address}))
+            assembled = await made.assemble(await made.register(AgentSpec.model_validate(raw)))
+            await assembled.engine.run("find knowledge", deps=run_deps(run, assembled.ceiling, scopes=("probe.read",)),
+                usage_limits=UsageLimits(count_tokens_before_request=False))
+    compose_db.run(go)
+    recorded = [row for row in compose_db.reservations(run) if row["role"] == "rerank"]
+    if address is None:
+        assert (observed, calls, recorded) == ([None], [], [])
+    else:
+        assert observed == [(1, 0)] and calls == ["/v1/rerank"] and len(recorded) == 1 and recorded[0]["actual"] == 0
+
+
 @pytest.mark.parametrize("invalid", [1, "true", None])
 def test_embedding_dimension_support_declaration_requires_strict_bool(invalid):
     from pydantic import ValidationError

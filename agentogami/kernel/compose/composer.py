@@ -202,6 +202,7 @@ from agentogami.kernel.gateway import (
 from agentogami.kernel.gateway.cache import MACHINE_TTL
 from agentogami.kernel.gateway.model import FIRST_TOKEN_S, LONG_THINKING_FIRST_TOKEN_S
 from agentogami.kernel.gateway.pricing import Prices, request_bound, usage_cost
+from agentogami.kernel.gateway.rerank import GovernedReranker, RerankPrices
 from agentogami.kernel.gateway.provider_types import ThinkingLevel
 from agentogami.kernel.policy.revisions import record_revision
 from agentogami.kernel.state import CLIENT_WIDE_TENANT, SqlUnitOfWorkFactory
@@ -465,6 +466,7 @@ class Composer:
         _model_choice_for=None,
         _route_for=None,
         _model_chains=None,
+        _reranker: ProviderModel | None = None,
     ) -> None:
         if not isinstance(deploy, DeploySpec):
             raise TypeError("deploy is the loaded deploy file: a DeploySpec (load_deploy)")
@@ -508,6 +510,7 @@ class Composer:
         self._skills = _skills
         self._task_artifacts = _task_artifacts
         self._memory = _memory
+        self._reranker = _reranker   # the server's optional reranker (hosts/knowledge_wiring.reranker_at), for every search
         self._sql_tools = _sql_tools
         self._kept_queries = _kept_queries
         self._http_recipes = _http_recipes   # W7a: the host's connector-recipe binder (hosts/http_recipes.RecipeTools)
@@ -809,6 +812,11 @@ class Composer:
                 models[role] = build_embedder(await self._provider_model(found, keys),
                     budget=self._budget, units=self._units, prices=_prices(found), http_client=self._http_client,
                     dimensions_supported=found.model.embedding_dimensions_supported)
+                if self._reranker is not None:
+                    # The operator's own model server: no price per call. It orders a search's passages, and never fails one.
+                    models[role].reranker = GovernedReranker(self._reranker, budget=self._budget, units=self._units,
+                        prices=RerankPrices(currency=found.model.prices.currency), http_client=self._http_client,
+                        fallback_on_timeout=True)
                 continue
             fallbacks = []
             for fallback in found.fallbacks:

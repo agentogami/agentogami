@@ -1,0 +1,48 @@
+# A reranker for the knowledge search, on an NVIDIA card: `baai/bge-reranker-v2-m3` on Infinity (about 2.5 GB of the card's memory).
+# Every search then gives it the best 4 passages for each one it returns, and it picks. Add this file to the end of COMPOSE_FILE with
+# any set of models, local or not; it needs the NVIDIA Container Toolkit. Not for a processor: 20 passages took 8 seconds there, and a
+# search waits no longer than that (it then keeps its own order).
+services:
+  reranker:
+    image: michaelf34/infinity:0.0.76
+    command: ["v2", "--engine", "torch", "--device", "cuda", "--url-prefix", "/v1", "--port", "7997",
+              "--model-id", "BAAI/bge-reranker-v2-m3", "--served-model-name", "baai/bge-reranker-v2-m3"]
+    environment:
+      DO_NOT_TRACK: "1"
+    volumes:
+      - reranker_model_cache:/app/.cache
+    restart: unless-stopped
+    networks: [default, models]
+    security_opt:
+      - "no-new-privileges:true"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7997/v1/models', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # The first start downloads the model (2.3 GB).
+      start_period: 20m
+
+  app:
+    environment:
+      AGENTOGAMI_RERANKER_URL: http://reranker:7997/v1
+
+  golive:
+    environment:
+      AGENTOGAMI_RERANKER_URL: http://reranker:7997/v1
+      # A live agent runs outside this stack's network; it joins the one the model servers are on, and nothing else of the stack.
+      AGENTOGAMI_GOLIVE_NETWORK: ${COMPOSE_PROJECT_NAME}_models
+
+networks:
+  models:
+    name: ${COMPOSE_PROJECT_NAME}_models
+
+volumes:
+  reranker_model_cache:

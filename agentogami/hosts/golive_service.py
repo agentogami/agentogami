@@ -117,6 +117,13 @@ def provider_env(deploy: Mapping[str, Any], resolve: Callable[[str], str | None]
     return ''.join(lines), missing
 
 
+def reranker_line(environ: Mapping[str, str]) -> str:
+    """The line of the provider env file that gives each served agent this server's reranker; empty when there is none."""
+    from agentogami.hosts.knowledge_wiring import RERANKER_URL_VAR, reranker_at
+    found = reranker_at(environ)
+    return '' if found is None else f'{RERANKER_URL_VAR}={found.base_url}\n'
+
+
 def resolver(environ: Mapping[str, str], store_path: Path = PROVIDER_KEYS) -> Callable[[str], str | None]:
     """The platform's own order: a key set in Studio's Operator area (the app's sealed store, read-only here), then the
     environment. A store that is not there, or does not read, leaves the environment."""
@@ -203,7 +210,7 @@ def main(environ: Mapping[str, str] | None = None) -> None:
     text, missing = provider_env(deploy, resolver(environ))
     if missing:
         _say('no key for ' + ', '.join(missing) + ': served agents that use it cannot answer until it is set')
-    _write(home / PROVIDER_ENV, text)
+    _write(home / PROVIDER_ENV, text + reranker_line(environ))
     _write(home / CONFIG_FILE, yaml.safe_dump(doc, sort_keys=False))
     from agentogami.hosts.package import POSTGRES_IMAGE, UI_IMAGE
     for image in (POSTGRES_IMAGE, UI_IMAGE):

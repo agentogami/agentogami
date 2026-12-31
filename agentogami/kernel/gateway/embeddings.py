@@ -205,6 +205,8 @@ def request_batches(inputs: tuple[str, ...], window: int | None) -> list[tuple[s
 
 class GovernedEmbedder:
     role = "embedding"
+    # The deployment's optional `GovernedReranker` for searches with this handle (compose sets it); it orders what they found.
+    reranker: Any = None
 
     def __init__(self, provider: ProviderModel, *, budget: Budget, units: SqlUnitOfWorkFactory,
                  prices: Prices, http_client: httpx.AsyncClient | None, dimensions: int | None,

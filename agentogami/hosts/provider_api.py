@@ -825,10 +825,10 @@ def provider_api_router(
         _require_owner_person(principal)
         mode = _deployment_mode(request)
         if body.default_reranker:
-            # No retrieval path re-ranks today, so a saved reranker would change nothing: refused, never stored as a no-op.
+            # The reranker is the server's own (`AGENTOGAMI_RERANKER_URL`), so one saved here would change nothing: refused, never a no-op.
             raise HTTPException(status_code=422, detail={
                 "code": "reranker_not_supported", "field": "default_reranker",
-                "message": "Re-ranking is not available yet; leave the reranker unset."})
+                "message": "Re-ranking is a setting of this server (AGENTOGAMI_RERANKER_URL), not of a workspace; leave the reranker unset."})
         # Each saved default takes effect (hosts/byok_runtime.py), so each must be one this deployment can run. The brain and
         # embedding models are this deployment's own rows, stored by their row (`managed:<model>`); an empty id is "not chosen".
         sent = body.model_dump(exclude_none=True, exclude={"billing_mode", "default_reranker"})
