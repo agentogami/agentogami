@@ -63,6 +63,13 @@ comes first, as for a failed run, so a client that reads the marks withdraws wha
 being written gets no live text (it would start mid-answer): the saved answer, once, whole. A stream past its wait that had
 sent answer text sends `WORKING_TEXT` after `"\n\n"`. Sources and progress steps are not sent here. The non-streamed answer is the run's final output.
 
+**`X-Agentogami-Voice: on`: the answer is spoken** (docs/VOICE.md). A voice platform reads the stream aloud as it comes, so the text
+leaves by the sentence instead of after the hold (`delivery_widget.spoken_end`), a note before a tool call is spoken, and nothing is
+withdrawn: no `retract` chunk is sent, and a fixed sentence or a saved answer that differs is spoken after what was said, with
+`"replaced": true` as above. Thinking text, a claim to be the gateway's own assistant and a typed answer before its check are held as
+without the header. An answer past its wait says `SPOKEN_WORKING_TEXT`, which reads no run id aloud. `off` is the same as no header;
+any other value is `400`.
+
 Pattern from hermes-agent@0a374d167 gateway/platforms/api_server.py:_openai_error (L933: the error envelope),
 api_server_openai_routes.py:_handle_chat_completions (L636: messages to one input, a stable session id, the chunk
 and finish shapes) and api_server.py:_handle_models (L2502), with changes: the principal and the session belong to the
@@ -91,7 +98,7 @@ from agentogami.hosts.run_citations import run_citations
 from agentogami.hosts.run_refusal import REFUSAL_MARK, close_unconfirmed, content_filter_refusal, unconfirmed_answer
 from agentogami.kernel.policy import scope_of
 
-__all__ = ["LIMIT_TEXT", "OpenAIError", "WAITING_TEXT", "WORKING_TEXT", "final_text", "joinable_run", "openai_error_handler", "openai_router", "outcome", "rest_of"]
+__all__ = ["LIMIT_TEXT", "OpenAIError", "SPOKEN_WORKING_TEXT", "WAITING_TEXT", "WORKING_TEXT", "final_text", "joinable_run", "openai_error_handler", "openai_router", "outcome", "rest_of"]
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +108,8 @@ ENDED_FOR_THE_CALLER = TERMINAL_RUN_STATUSES | {RunStatus.WAITING_APPROVAL, RunS
 WAITING_TEXT = "This request needs approval from the team before it can continue."
 # The answer to a request that outlived its wait; the run goes on and the caller reads it by its id.
 WORKING_TEXT = "The answer is still being written. Read it by its run id ({run_id}) when it is ready."
+# The same for an answer that is spoken: the run id is in `x_agentogami` and the header, where nobody hears it.
+SPOKEN_WORKING_TEXT = "I need a little longer for this. Please ask me again in a moment."
 # review: a run cut short at a limit saved the text of its last response with words in it, which is the note the model
 # wrote beside a tool call (no limit reason cuts the answer itself), so a customer reads this sentence instead.
 LIMIT_TEXT = "The agent stopped before it could finish this answer. Please ask again, or ask a narrower question."
@@ -340,6 +349,10 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
         header = request.headers.get("x-agentogami-session", "").strip()
         if header and (len(header) > _MAX_SESSION_HEADER or not header.isprintable()):
             raise OpenAIError(400, "Invalid X-Agentogami-Session", param="X-Agentogami-Session")
+        spoken = request.headers.get("x-agentogami-voice", "").strip().lower()
+        if spoken not in ("", "on", "off"):
+            raise OpenAIError(400, "X-Agentogami-Voice is on or off", param="X-Agentogami-Voice")
+        voice = spoken == "on"
         idem = request.headers.get("idempotency-key", "").strip()
         if idem and (len(idem) > _MAX_SESSION_HEADER or not idem.isprintable()):
             raise OpenAIError(400, "Invalid Idempotency-Key", param="Idempotency-Key")
@@ -394,7 +407,7 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
         if not stream:
             current = await await_run(run_id, principal, deadline)
             if current is None:   # 202 with the run id, never a 5xx a proxy would replace with its own page
-                return JSONResponse(working(completion_id, model, created, run_id), status_code=202, headers=headers)
+                return JSONResponse(working(completion_id, model, created, run_id, voice), status_code=202, headers=headers)
             return JSONResponse(_completion(completion_id, model, created, current, await cited(current, principal),
                                             await refused(current, principal), await unconfirmed(current, principal)), headers=headers)
 
@@ -407,7 +420,7 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
             try:
                 async with kernel.deltas.subscribe(run_id, follow=True) as feed:
                     frames = sse_frames(kernel.events.stream(scope_of(principal), run_id, 0), deltas=feed, stop=stop)
-                    shown = AnswerFilter(answer_hold(kernel.spec, OPENAI_HOLD_CHARS))   # a typed answer: whole
+                    shown = AnswerFilter(answer_hold(kernel.spec, OPENAI_HOLD_CHARS), spoken=voice)   # a typed answer: whole
                     try:
                         async for chunk in frames:
                             if time.monotonic() >= deadline:
@@ -423,7 +436,8 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
                                     yield _chunk(completion_id, model, created, {"content": piece})
                                 elif kind == "retract":
                                     sent, separate = "", True
-                                    yield _chunk(completion_id, model, created, {"content": ""}, extra={"retract": True})
+                                    if not voice:   # spoken words cannot be withdrawn
+                                        yield _chunk(completion_id, model, created, {"content": ""}, extra={"retract": True})
                                 elif kind == "refresh":
                                     latest = await result(run_id, principal)
                                     if latest.status in ENDED_FOR_THE_CALLER:
@@ -438,20 +452,20 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
                 current = await await_run(run_id, principal, min(deadline, time.monotonic() + 1.0))
             if current is None:   # The stream ends as an answer that is still being written, with its run id
                 lead = "\n\n" if anything else ""
-                yield _chunk(completion_id, model, created, {"content": lead + WORKING_TEXT.format(run_id=run_id)})
+                yield _chunk(completion_id, model, created, {"content": lead + working_text(run_id, voice)})
                 yield _chunk(completion_id, model, created, {}, "stop", {"run_id": run_id, "status": "working"})
             else:
                 content, finish, extra = outcome(current, await cited(current, principal), await refused(current, principal),
                                                  await unconfirmed(current, principal))
                 if content is None:  # failed with no text: an envelope in the stream, as the 502 of the other mode
-                    if sent:   # what already left was never the answer
+                    if sent and not voice:   # what already left was never the answer
                         yield _chunk(completion_id, model, created, {"content": ""}, extra={"retract": True})
                     err = OpenAIError(502, "The agent did not produce a response", kind="server_error",
                                       code="agent_incomplete", extra={"x_agentogami": extra})
                     yield f"data: {json.dumps(_envelope(err))}\n\n".encode()
                 else:
                     fixed_sentence = (extra or {}).get("refused") is not None or finish == "length"
-                    if sent and fixed_sentence:
+                    if sent and fixed_sentence and not voice:
                         # A refusal and a limit answer a fixed sentence, never the model's words: a client that reads the marks
                         # withdraws what it holds first, as for a failed run (the sentence follows as before, `replaced` too)
                         yield _chunk(completion_id, model, created, {"content": ""}, extra={"retract": True})
@@ -472,10 +486,13 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
         """The platform's fixed sentence when the run stopped on an action whose outcome is unknown (hosts/run_refusal.py)."""
         return await unconfirmed_answer(kernel, principal, current, delivery.widget.language if delivery.widget else "auto")
 
-    def working(completion_id: str, model: str, created: int, run_id: str) -> dict[str, Any]:
+    def working_text(run_id: str, voice: bool) -> str:
+        return SPOKEN_WORKING_TEXT if voice else WORKING_TEXT.format(run_id=run_id)
+
+    def working(completion_id: str, model: str, created: int, run_id: str, voice: bool) -> dict[str, Any]:
         """The body of a request that outlived its wait: a completion, so an OpenAI SDK reads it without raising."""
         return {"id": completion_id, "object": "chat.completion", "created": created, "model": model,
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": WORKING_TEXT.format(run_id=run_id)},
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": working_text(run_id, voice)},
                              "finish_reason": "stop"}],
                 "x_agentogami": {"run_id": run_id, "status": "working"}}
 
