@@ -610,6 +610,35 @@ def test_openai_stream_a_retry_that_joins_a_run_being_written_gets_the_saved_ans
 
 
 @postgres
+def test_openai_stream_a_first_request_with_an_idempotency_key_gets_live_text_when_the_worker_already_has_its_run(
+        api_db: PgSchema, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The worker takes a saved run within milliseconds, so a run that no longer waits is no sign of a request sent again: only a
+    key the host already holds is. Here the run is always taken before the route reads it."""
+    root = delivery_client(tmp_path, widget=False)
+    settings = settings_for(api_db, tmp_path, root)
+    answer = _words("answer", 160)
+
+    async def scenario():
+        async with serving_delivery(settings, root, replies=[Text(answer, chunk_chars=8, delay=0.02)]) as api:
+            start = api.kernel.runtime._start_authenticated
+
+            async def taken_at_once(*args, **kwargs):
+                run_id = await start(*args, **kwargs)
+                while (await mine(api, "SELECT status FROM runs"))[0]["status"] == "admitted":
+                    await asyncio.sleep(0.01)
+                return run_id
+
+            monkeypatch.setattr(api.kernel.runtime, "_start_authenticated", taken_at_once)
+            async with working(api.kernel):
+                return await asyncio.wait_for(api.client.post("/v1/chat/completions", headers={**ALICE, "Idempotency-Key": "key-1"},
+                                                              json=chat(user("a question"), user="a", stream=True)), 60)
+
+    chunks = sse_chunks(on_the_host(root, scenario()).text)
+    pieces = [c["choices"][0]["delta"]["content"] for c in chunks[1:-2]]
+    assert "".join(pieces) == answer and len(pieces) > 1, "the answer left as it was written, not whole at the end"
+
+
+@postgres
 def test_openai_stream_an_idempotency_key_replay_of_a_run_being_written_gets_the_saved_answer_once_whole(api_db: PgSchema, tmp_path: Path) -> None:
     """review: the same `Idempotency-Key` sent again is returned the stored run with no conflict, so it is a join too, and the
     same rule holds as for a retry that meets the busy conversation. (with the same question asked again joins the run that is being written. Its live text starts mid-answer (the
