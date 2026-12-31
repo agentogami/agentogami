@@ -17,6 +17,18 @@ The date records this development entry, not a publication date.
   deploy file for `prod` may give a declared local server (`server: ollama` or `vllm`) the price 0.
 - Fix: a document can be read with a local embedding model. A request was given up after 5 seconds, which a model server needs to load the
   model, so the upload was refused each time.
+- The whole stack also runs on vLLM, on SGLang, or on any OpenAI-compatible model server you already have: `cp .env.vllm.example .env`,
+  then `docker compose up -d --wait`. The embedding model runs beside it on the processor (docs/PROVIDERS.md, section 5).
+- A knowledge search can use a reranker on this machine: add `deploy/compose.local-reranker.yml` to `COMPOSE_FILE`, or name a server you
+  run in `AGENTOGAMI_RERANKER_URL`. Every search then lets it pick from four times as many passages; when it does not answer, the search
+  keeps its own order.
+- Fix: an agent answers on a local model whose chat template takes one system message. Such a model (Qwen on vLLM, for one) refused every
+  request of a live agent, and the visitor read "That did not work. Please try again."
+- Fix: the budget lets a reranker's call through. It refused each one, so a configured reranker was never used.
+- A ready connection can describe a plain web API. An entry of `kind: http` names each request it makes (`tools.requests`: method, path,
+  inputs), the Brain opens its card with one call and the live check calls its probe. A `GET` is a read and everything else asks the
+  person first, whatever the file says; the key is never in the file; entries without requests stay as they were
+  (docs/ADDING-A-CONNECTION.md, "A web API").
 - Fix: a fallback model that rejects the request itself (HTTP 400), or that its provider no longer has (404), no longer ends a request the next model of the chain can answer.
   A provider can reject every request for one of its models for a while, a well-formed one included. When that model was the second
   of a chain of three, a run that had left its first model stopped there and the third was never asked. The request now goes on to the
@@ -31,6 +43,7 @@ The date records this development entry, not a publication date.
   the file you confirmed. A served agent writes a log line when a document it carries is left out.
 - A build card you approved also confirms the new file it names: returning to an earlier version after that no longer stops to ask, and "Refresh knowledge" names a new file on its card and in its question. A start that stopped for a new file says so, with its button, on the website card too.
 - Fix: "Run the self-test again" after a document of the agent was replaced, removed or left without text no longer runs a test that cannot ask a question. It does not start, and one sentence in every language of Studio names the document and says what to do: the questions were made for the earlier file, and a new build gets a test for the documents the agent has now. A test whose questions never reached the agent says that it could not run and why, no longer that its questions "were answered".
+- Ready connections: the pull request checks now test every entry when an entry file changes, and the first live check of a new entry works without a digest and prints the one to paste, as the guide says.
 - A live agent moves to another version without a gap. A Go live for a new version, a return to another version and a refresh of the
   knowledge start the new version beside the one that answers, check it, and only then move the visitors; the old one stays up to two
   minutes more so that answers under way can end. When the new version does not start, the old one goes on answering and Studio says

@@ -123,7 +123,8 @@ def designer_parts():
     from agentogami.hosts.custom_tools import module_for
     from agentogami.hosts.http_recipes import stage
     from agentogami.hosts.client_mcp import stage as stage_mcp
-    return {'engine': brain_designer_ops, 'importer': spec_import, 'stager': stage, 'registrar': module_for,
+    from agentogami import connections
+    return {'catalog': connections, 'engine': brain_designer_ops, 'importer': spec_import, 'stager': stage, 'registrar': module_for,
             'mcp_stager': stage_mcp, 'purity': impurity if tool_text.at_p13() else None}
 
 

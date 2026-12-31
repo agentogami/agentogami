@@ -11,8 +11,9 @@ reaches the vendor's server; the test suite stays offline.
   runs against the server; your browser opens the server's sign-in page and comes back to a one-time address on this machine
   (127.0.0.1, a port the system picks). The token stays in this process's memory and is never written or printed.
 
-Only `kind: mcp` entries have a live check in this version. Every connection is the platform's guarded one: https, public
-addresses only, no redirect.
+An mcp entry's server is listed and its probe called. An http entry with `tools.requests` has nothing to list: the check calls its
+probe, by the code that runs a connector's tools, and prints what each tool sends. Nothing else is called. Every connection is the
+platform's guarded one: https, public addresses only, no redirect.
 """
 from __future__ import annotations
 
@@ -27,13 +28,29 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import yaml
+
 from agentogami import connections
 
 KEY_VARIABLE = "CONNECTION_KEY"
 SIGN_IN_WAIT_S = 300      # how long the script waits for you to finish signing in, in seconds
+NOT_REVIEWED = "sha256:" + "0" * 64      # stands in, in memory only, for the digest an entry does not have yet; matches no tools
 
 
 # ---- pure parts (tested offline: tests/connections/test_check_connection_entry.py) --------------------------------------------
+
+def load(path: Path) -> connections.Entry:
+    """The entry in `path` after the offline checks; ValueError naming each problem. The one thing it may still lack is the
+    `reviewed_digest` of an mcp entry, which this script is there to print: the report then says so and does not pass."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    tools = raw.get("tools") if isinstance(raw, dict) else None
+    if isinstance(tools, dict) and raw.get("kind") == "mcp" and tools.get("reviewed_digest") is None:
+        raw = {**raw, "tools": {**tools, "reviewed_digest": NOT_REVIEWED}}
+    found = connections.problems(raw, slug=path.stem)
+    if found:
+        raise ValueError(f"{path.name}: " + "; ".join(found))
+    return connections.Entry.model_validate(raw)
+
 
 def served(tools: Iterable) -> tuple[dict[str, str], dict[str, bool]]:
     """({name: served pin}, {name: the server's own read-only mark}) of the tools a server listed (`mcp.types.Tool` objects)."""
@@ -93,6 +110,18 @@ def callback_answer(request_line: str, state: str) -> tuple[str, str | None]:
     if not code:
         raise ValueError("the answer carries no code")
     return code, query.get("iss", [None])[0]
+
+
+def http_report(entry: connections.Entry, probe_error: str | None) -> tuple[list[str], bool]:
+    """The lines for a web API: what each tool sends and how it runs, and whether the probe answered (its answer is never shown)."""
+    lines = [f"The entry has {len(entry.tools.requests)} tool(s) at {entry.reach.url}:"]
+    for name in [*entry.tools.read, *entry.tools.write]:
+        request = entry.tools.requests[name]
+        runs = "read" if name in entry.tools.read else "write, asks first"
+        lines.append(f"  {name:32} {runs:18} {request.method:6} {request.path}")
+    lines.append(f"OK: the probe {entry.probe} answered." if probe_error is None else
+                 f"FAIL: the probe {entry.probe} did not answer: {probe_error}")
+    return lines, probe_error is None
 
 
 # ---- live parts ------------------------------------------------------------------------------------------------------------
@@ -155,10 +184,30 @@ async def _list_and_probe(entry: connections.Entry, headers: dict[str, str]):
             return tools, probe_error
 
 
+def _web_client():
+    from agentogami.adapters.http.web import create_web_client
+    return create_web_client()
+
+
+async def _probe_http(entry: connections.Entry, key: str) -> str | None:
+    """The probe of a web API with your key, as the card's Test sends it: None, or the kind of its failure (never the answer)."""
+    from agentogami.adapters.http import recipe
+    from agentogami.contracts import Secret
+    plan = connections.connector(entry)
+    declaration = recipe.declaration_of(plan["draft"], name=entry.slug, probe=plan["probe"], auth=plan["auth"],
+                                        owner=dict.fromkeys(("client_id", "tenant_id", "subject_id"), "check"))
+
+    async def secret(ref):
+        return Secret(key)
+    async with _web_client() as client:
+        return (await recipe.probe(recipe.decode(declaration), client=client, secret=secret, env="live-check"))["error"]
+
+
 async def _check(path: Path) -> int:
-    entry = connections.load_entry(path)     # the offline checks first; a problem stops here
-    if entry.kind != "mcp":
-        print(f"{path.name}: only kind mcp has a live check in this version; this entry is kind {entry.kind}.")
+    entry = load(path)     # the offline checks first; a problem stops here
+    if entry.kind != "mcp" and not entry.tools.requests:
+        print(f"{path.name}: the live check runs on kind mcp and on kind http with tools.requests; this entry is kind {entry.kind} "
+              "without requests.")
         return 1
     if entry.auth.type == "oauth_registered":
         print(f"{path.name}: sign-in with a registered app is not available yet, so it cannot be checked live.")
@@ -168,12 +217,18 @@ async def _check(path: Path) -> int:
         if not key:
             print(f"Set the environment variable {KEY_VARIABLE} to your test account's key, then run the check again.")
             return 1
+        if entry.kind == "http":
+            lines, ok = http_report(entry, await _probe_http(entry, key))
+            return _finish(lines, ok)
         headers = {entry.auth.header: key} if entry.auth.header else {"Authorization": f"Bearer {key}"}
     else:
         headers = {"Authorization": f"Bearer {await _sign_in(entry)}"}
     tools, probe_error = await _list_and_probe(entry, headers)
     pins, hints = served(tools)
-    lines, ok = report(entry, pins, hints, probe_error)
+    return _finish(*report(entry, pins, hints, probe_error))
+
+
+def _finish(lines: list[str], ok: bool) -> int:
     print("\n".join(lines))
     print("PASSED: paste this output into your pull request." if ok else "NOT PASSED: see above.")
     return 0 if ok else 1

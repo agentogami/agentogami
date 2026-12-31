@@ -14,7 +14,8 @@ files that depend on the change while they fit a time BUDGET of estimated test s
 (scripts/test_durations.json: the home server's last full run, seconds per file). Files are taken in this order, the
 cheapest first inside each tier, so the same change always gives the same selection:
   1. every test file the change added or modified (still existing), whatever the budget;
-  2. `tests/**/test_<leaf>*.py` for every changed module (`agentogami/x/y.py` -> `test_y*`, `scripts/z.py` -> `test_z*`);
+  2. `tests/**/test_<leaf>*.py` for every changed module (`agentogami/x/y.py` -> `test_y*`, `scripts/z.py` -> `test_z*`), and
+     the test folder that WALKED names for a changed file (the ready connections, whose tests walk the folder);
   3. the test files that read a changed module by its path (`"agentogami/x/y.py"`, the same path in quoted parts joined
      with `/`, or a folder of it and then the rest: `HOSTS = ROOT / "agentogami/hosts"` and `HOSTS / "y.py"`): they check
      the module's text and mostly import nothing from it, and they go before the importers, which often fill the budget;
@@ -362,10 +363,19 @@ class Plan:
 # that test (a root file such as THIRD_PARTY_NOTICES.md is looked up by no other rule, and the test reads the lock, not the file).
 LOCKS = {"agentogami/adapters/renderer-assets/inputs.lock.json": "tests/test_renderer_release_inputs.py"}
 
+# Files whose tests walk a whole folder, or read them through the module that loads them, so no test spells a new file's path:
+# a change to the file, or to anything in the folder, runs every test of the test folder named beside it. Without this a pull
+# request that only adds a ready connection (one data file) is green although nothing read the entry.
+WALKED = {
+    "agentogami/data/connections": "tests/connections",
+    "agentogami/schemas/connection-entry.schema.json": "tests/connections",
+    "scripts/check_connection_entry.py": "tests/connections",
+}
+
 
 def _dependents(root: Path, changed: list[str], deleted: set[str], tests: list[str]):
-    """(tier 2 files named after a changed module, tier 3 files that read one by its path, tier 4 files that import a changed
-    module or name another changed file)."""
+    """(tier 2 files named after a changed module, or in a folder WALKED names; tier 3 files that read one by its path; tier 4
+    files that import a changed module or name another changed file)."""
     leaf_named: set[str] = set()
     by_path: set[str] = set()
     by_import: set[str] = set()
@@ -393,6 +403,9 @@ def _dependents(root: Path, changed: list[str], deleted: set[str], tests: list[s
             leaf = Path(name).stem if name.startswith("scripts/") and name.endswith(".py") else None
         if leaf:
             leaf_named |= {t for t in tests if Path(t).name.startswith(f"test_{leaf}")}
+    for source, folder in WALKED.items():
+        if any(name == source or name.startswith(source + "/") for name in changed):
+            leaf_named |= {t for t in tests if t.startswith(folder + "/")}
     for lock, check in LOCKS.items():
         try:
             recorded = json.loads((root / lock).read_text(encoding="utf-8"))["sources"]

@@ -83,7 +83,7 @@ class ConnectorArgs(BaseModel):
 
     @model_validator(mode='after')
     def _marks_fit_the_source(self):
-        web = self.source in ('openapi', 'curl')
+        web = self.source in ('openapi', 'curl', 'catalog')
         if (self.keep or self.lookup) and not web:
             raise ValueError('lookup and keep name the reads of a web API (source openapi or curl)')
         if self.reads is not None and self.source != 'mcp_discover':
@@ -99,6 +99,19 @@ class ConnectorArgs(BaseModel):
     def _sign_in_is_for_mcp(self):
         if self.auth is not None and self.auth.kind == 'oauth_sign_in' and self.source not in ('mcp', 'mcp_discover'):
             raise ValueError('a sign-in is only for an MCP server')
+        return self
+
+
+# `ConnectorArgs` with source `catalog`: a ready connection of a web API (find_connection), by its slug as `name`. Its address, requests,
+# key and test come from the reviewed entry; the call only chooses among them. A subclass, so the prompts without the catalog keep
+# propose_connector's schema as it was. No docstring: it would go into the schema the model reads, on every request.
+class CatalogConnectorArgs(ConnectorArgs):
+    source: Literal['openapi', 'curl', 'mcp', 'mcp_discover', 'catalog']
+
+    @model_validator(mode='after')
+    def _the_entry_says_it(self):
+        if self.source == 'catalog' and (self.auth, self.probe, self.source_url) != (None, None, None):
+            raise ValueError('a ready connection (source catalog) brings its own address, key and test: leave auth, probe and source_url out')
         return self
 
 
@@ -326,8 +339,9 @@ def _request(raw) -> str:
 
 
 class BrainConnectorDestination(BrainNoteDestination):
-    def __init__(self, bound, importer=None, stager=None, mcp_stager=None):
+    def __init__(self, bound, importer=None, stager=None, mcp_stager=None, catalog=None):
         super().__init__(bound)
+        self.catalog = catalog     # the host's ready connections (agentogami/connections.py: staging), or None: none here
         self.mcp_stager = mcp_stager   # item C: the host's MCP server stager (hosts/client_mcp.stage); None: this host cannot
         self.importer = importer   # the host's pure OpenAPI/curl importer; None: this host cannot import
         self.stager = stager       # W7a: the host's connector stager (hosts/http_recipes.stage); None: drafts only
@@ -445,7 +459,7 @@ class BrainConnectorDestination(BrainNoteDestination):
         # WR1: the stored args are frozen JSON (a list arrives as a tuple, which the strict model refuses), so the
         # operations the brain names were refused as a validation error; validate their plain JSON form instead
         raw = prepared.model_dump(mode='json')['args']
-        args = ConnectorArgs.model_validate(raw)
+        args = CatalogConnectorArgs.model_validate(raw)
         return self._apply(args, action.idempotency_key, _request(raw), check=check, discovered=discovered,
                            said=said, prepared_hash=prepared.preconditions.get('drafts_hash'))
 
@@ -459,6 +473,37 @@ class BrainConnectorDestination(BrainNoteDestination):
         request = _request(args.model_dump(mode='json', exclude_none=True))
         key = f'folder:{request}' + (f':{_digest(self._text())}' if again else '')
         return self._apply(args, key, request, check=check, discovered=discovered, said=said, prepared=False)
+
+    def open_catalog(self, slug, key, check=None):
+        """The connector of the ready connection `slug` for its card (record_connection_need with catalog): staged now with the entry's
+        reads, or the one this workspace already made of the same entry, whose choices then stay. Returns (staged, None) or
+        (None, the refusal's words). `key`: the card's own idempotency key, so a repeated call finds its first result."""
+        plan = None if self.catalog is None else self.catalog.staging(slug)
+        if plan is None or plan['connector'] is None:
+            return None, 'ready connections are unavailable on this host'
+        held = self.read()['drafts'].get(slug) or {}
+        if held.get('staged') and held.get('spec') == plan['connector']['draft']['spec']:
+            return held['staged'], None
+        args = CatalogConnectorArgs(name=slug, source='catalog', text=slug)
+        outcome = self._apply(args, f'catalog:{key}', _request(args.model_dump(mode='json', exclude_none=True)), check=check, prepared=False)
+        result = json.loads(outcome.model_result)
+        if not result.get('ok'):
+            return None, result['error']
+        return self.read()['drafts'][slug]['staged'], None
+
+    def _from_catalog(self, args):
+        """(draft, auth, probe) of the ready connection `args.name`; ValueError in plain words. A read the entry marks as other people's
+        data is never public: `lookup` gives one record to the person who has its identifier."""
+        plan = None if self.catalog is None else self.catalog.staging(args.name)
+        if plan is None or plan['connector'] is None:
+            raise ValueError(f'there is no ready connection to a web API named {args.name!r}; find_connection lists the ready connections')
+        personal = [name for name in args.public or () if name in plan['personal_data']]
+        if personal:
+            raise ValueError(f'{", ".join(personal)} shows other people\'s data, so it cannot be public: leave it for the team, or name it in '
+                             'lookup with the identifier its owner has')
+        made = plan['connector']
+        probe = made['probe'] if args.operations is None or made['probe'] in args.operations else None
+        return made['draft'], made['auth'], probe
 
     def _apply(self, args, key, request, *, check=None, discovered=None, said=(), prepared=True, prepared_hash=None):
         """The one write of a connector request, under the writer lock: a replay of its key answers its first result; a
@@ -484,14 +529,21 @@ class BrainConnectorDestination(BrainNoteDestination):
                 return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': refused}))
             if mcp:
                 return self._mcp(args, document, key, request, discovered, runs)
-            if self.importer is None:
+            auth, probe = None if args.auth is None else args.auth.model_dump(exclude_none=True), args.probe
+            if args.source == 'catalog':
+                try:
+                    draft, auth, probe = self._from_catalog(args)
+                except ValueError as error:
+                    return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': str(error)[:1000]}))
+            elif self.importer is None:
                 return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False,
                     'error': 'importing connectors is unavailable on this host'}))
-            try:
-                draft = (self.importer.from_openapi(args.text, source_url=args.source_url) if args.source == 'openapi'
-                         else self.importer.from_curl(args.text))
-            except self.importer.SpecImportError as error:
-                return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': str(error)[:1000]}))   # P58: read whole
+            else:
+                try:
+                    draft = (self.importer.from_openapi(args.text, source_url=args.source_url) if args.source == 'openapi'
+                             else self.importer.from_curl(args.text))
+                except self.importer.SpecImportError as error:
+                    return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': str(error)[:1000]}))   # P58: read whole
             if args.name not in document['drafts'] and len(document['drafts']) >= MAX_DRAFTS:
                 return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False,
                     'error': f'at most {MAX_DRAFTS} connector drafts per workspace'}))
@@ -500,8 +552,7 @@ class BrainConnectorDestination(BrainNoteDestination):
                 try:
                     marks = {key: value for key, value in (('public', args.public), ('lookup', args.lookup), ('keep', args.keep),
                         ('runs', runs)) if value}
-                    staged = self.stager(self.bound, args.name, draft, operations=args.operations, probe=args.probe,
-                        auth=None if args.auth is None else args.auth.model_dump(exclude_none=True), **marks)
+                    staged = self.stager(self.bound, args.name, draft, operations=args.operations, probe=probe, auth=auth, **marks)
                 except ValueError as error:   # the recipe's refusal: plain words naming what to change
                     return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False,
                         'error': str(error)[:1000], 'drafted_operations': [tool.get('name') for tool in

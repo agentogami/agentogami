@@ -107,3 +107,56 @@ def test_a_key_entry_without_the_key_in_the_environment_stops_before_any_connect
     monkeypatch.delenv(script.KEY_VARIABLE, raising=False)
     assert script.main([str(path)]) == 1
     assert script.KEY_VARIABLE in capsys.readouterr().out
+
+
+def _without_digest(tmp_path, **changes):
+    """A key entry as a contributor first writes it (docs/ADDING-A-CONNECTION.md, step 1): no reviewed_digest yet."""
+    raw = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+    raw.update(auth={"type": "key"}, steps=["Open Settings, then API keys."])
+    raw.update(changes)
+    raw["tools"] = {name: value for name, value in raw["tools"].items() if name != "reviewed_digest"}
+    path = tmp_path / f"{raw['slug']}.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return path
+
+
+def test_the_first_check_of_an_entry_without_a_digest_prints_the_one_to_paste(script, tmp_path, monkeypatch, capsys):
+    async def listed(entry, headers):
+        return TOOLS, None
+    monkeypatch.setattr(script, "_list_and_probe", listed)
+    monkeypatch.setenv(script.KEY_VARIABLE, "k")
+    path = _without_digest(tmp_path)
+    digest = connections.reviewed_digest(script.served(TOOLS)[0], ["list_event_types", "get_availability"])
+    assert script.main([str(path)]) == 1                 # a first check never passes: nobody has reviewed the tools yet
+    said = capsys.readouterr().out
+    assert f"  reviewed_digest: {digest}" in said and "NOT PASSED: see above." in said
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    raw["tools"]["reviewed_digest"] = digest             # step 4: paste it and run the check again
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    assert script.main([str(path)]) == 0
+    assert "PASSED: paste this output" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("changes, reason", [
+    ({"reach": {"url": "http://mcp.bookings.example.com/mcp"}}, "is not an https address"),
+    ({"note": "Use the token xoxb-1234567890-abcdefghijkl for the workspace."}, "secret-shaped value"),
+    ({"probe": "create_booking"}, "the probe is one of the read tools"),
+])
+def test_a_missing_digest_excuses_no_other_problem_of_the_entry(script, tmp_path, monkeypatch, capsys, changes, reason):
+    async def reached(entry, headers):
+        raise AssertionError("the server was reached")
+    monkeypatch.setattr(script, "_list_and_probe", reached)
+    monkeypatch.setenv(script.KEY_VARIABLE, "k")
+    assert script.main([str(_without_digest(tmp_path, **changes))]) == 1
+    assert reason in capsys.readouterr().out
+
+
+def test_a_digest_that_is_no_digest_is_still_refused_and_the_catalog_still_wants_one(script, tmp_path, capsys):
+    path = _without_digest(tmp_path)
+    with pytest.raises(ValueError, match="reviewed_digest"):
+        connections.load_entry(path)                     # what ships still carries the reviewed digest
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    raw["tools"]["reviewed_digest"] = "to do"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    assert script.main([str(path)]) == 1
+    assert "tools.reviewed_digest" in capsys.readouterr().out
