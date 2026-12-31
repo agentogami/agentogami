@@ -1,7 +1,8 @@
 # The embedding model of the knowledge search on this machine: `baai/bge-m3` (1,024 dimensions, over 100 languages) on Infinity, on the
 # processor. Part of the vLLM and SGLang stacks (.env.vllm.example); deploy/compose.ollama.yml brings its own and does not need it.
 #
-# The preset `vllm` reads it at http://infinity:7997/v1. From this machine it is http://127.0.0.1:7997/v1 (Studio, Models & Providers).
+# The preset `vllm` reads it at http://infinity:7997/v1, and so does Studio (Models, the card Infinity). From this machine it is
+# http://127.0.0.1:7997/v1.
 services:
   infinity:
     image: michaelf34/infinity:0.0.76-cpu

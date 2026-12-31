@@ -120,12 +120,53 @@ sudo systemctl restart ollama
 OLLAMA_HOST=172.17.0.1 ollama list   # the command line needs the address too from now on
 ```
 
+### vLLM and SGLang
+
+vLLM answers several questions at the same time, where Ollama takes them one after the other: on the same 24 GB card the first self-test took 8 minutes instead of 20. It needs Linux (or Windows with WSL 2), an NVIDIA card with 24 GB, and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+
+```bash
+git clone https://github.com/agentogami/agentogami.git && cd agentogami
+cp .env.vllm.example .env
+docker compose up -d --wait
+```
+
+The first start downloads the chat model (18 GB) and the embedding model (2.3 GB, which runs on the processor). Open **http://127.0.0.1:8080** and sign in with `agm-local-dev-token`.
+
+**SGLang** instead of vLLM: in `.env`, use the second `COMPOSE_FILE` line.
+
+**A server you already run**, vLLM, SGLang, LM Studio or anything else that speaks the OpenAI format: use the third `COMPOSE_FILE` line and set `MODEL_SERVER=host.docker.internal:8000`, or `<address>:<port>` for another machine. The server must
+
+- serve the model under the name `local-chat` (`--served-model-name local-chat`),
+- give it a window of 100,000 tokens or more (`--max-model-len 100000`, on SGLang `--context-length 100000`),
+- call tools, with the thinking kept apart from the answer. On vLLM that takes `--enable-auto-tool-choice`, `--tool-call-parser` and `--reasoning-parser`; the [list of parsers](https://docs.vllm.ai/en/latest/features/tool_calling.html) names the pair for each model family. SGLang finds them itself with `auto`,
+- listen on more than `127.0.0.1` when it runs on Linux beside Docker (`--host 172.17.0.1` is Docker's own address).
+
+A model with a smaller window than 100,000 tokens needs its number changed in `clients/brain/deploy/presets/vllm/prod.yaml` (`window`). It must be 64,000 or more, and the Brain then runs out of room in a long conversation.
+
+What was tried on one 24 GB card:
+
+| Model | Server | Result |
+|---|---|---|
+| `RedHatAI/Qwen3.8-27B-INT4` (the default) | vLLM 0.36.0 | The Brain designed, built and tested a question-and-answer agent and put it live. 11 of 11 self-test questions passed |
+| `openai/gpt-oss-20b` | vLLM 0.36.0 | Fast (169 tokens a second) and good for agents. As the Brain it wrote broken tool calls and did not finish an agent |
+
+### A reranker for the knowledge search
+
+A reranker reads the passages a search found and puts the best first. It helps when your documents are many or alike. It needs an NVIDIA card with about 2.5 GB free, and works with every setup, local or with a provider key: add one file to the end of `COMPOSE_FILE` in `.env`, then run `docker compose up -d --wait`.
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:deploy/compose.local-reranker.yml
+```
+
+The default chat models fill a 24 GB card, so with them the reranker needs a second card. A reranker you already run (Infinity, or another server with `POST /rerank`) goes in `AGENTOGAMI_RERANKER_URL` instead ([Self-hosting](SELF-HOSTING.md)). When it does not answer within 8 seconds, the search keeps its own order.
+
 ### Connect a local server in Studio
 
-For a stack that already runs with a provider key. Open **Models & Providers**, choose the card (**Ollama**, **LM Studio**, **vLLM or SGLang**, **Infinity**), enter the address and press **Connect**. Studio finds the models the server has, and you choose one under **New agents answer with** or in one agent's settings.
+For a stack that already runs with a provider key. Open the user menu, then **Models**, and find **Models on this machine**. On the card of your server (**Ollama**, **vLLM or SGLang**, which also takes LM Studio at port 1234, or **Infinity**) check the address and press **Connect**. Studio finds the models the server has, and you choose one under **New agents answer with** or in one agent's settings.
 
 - From the stack's containers, a server on the same machine is `http://host.docker.internal:<port>/v1`, not `localhost`. On Linux it must listen on more than `127.0.0.1` (see above).
 - The Brain itself stays on the model of its deploy file.
+- Your choice counts where you try the agent in Studio. An agent that goes live on this server answers visitors with the model it was built with; for a live agent on a local model, use one of the ready setups above.
 
 ### Setting the context window on Ollama
 
