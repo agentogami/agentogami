@@ -21,7 +21,7 @@ NUMPY_WHEEL_SHA256 = 'ba10f8411898fc418a521833e014a77d3ca01c15b0c6cdcce6a0d2897e
 # recipe-v3 payload set (exact pins).
 REVIEWED_WHEELS = {('pandas', '2.3.3'), ('numpy', '2.2.6'), ('python-dateutil', '2.9.0.post0'), ('pytz', '2025.2'),
     ('tzdata', '2025.2'), ('six', '1.17.0'), ('httpx', '0.28.1'), ('httpcore', '1.0.9'), ('h11', '0.16.0'),
-    ('anyio', '4.15.1'), ('idna', '3.20'), ('certifi', '2026.7.22'), ('typing_extensions', '4.16.0')}
+    ('anyio', '4.15.1'), ('idna', '3.20'), ('certifi', '2026.10.18'), ('typing_extensions', '4.16.0')}
 LICENCE_FIELD = re.compile(r'(?im)^(?:SPDX-License-Identifier|License):[ \t]*(\S[^\n]*)$')
 FILES_FIELD = re.compile(r'(?im)^Files:[ \t]*(\S[^\n]*)$')
 GRANT = re.compile(r'(?i)terms of the GNU (?:Affero )?General Public License|'

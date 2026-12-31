@@ -5,7 +5,7 @@
   "subject": {
     "native_lock": {
       "path": "native-lock.json",
-      "sha256": "0d5c6930dee216e7279a4beea4d26d86aa5600443a8538b0ba79a6064a85460d",
+      "sha256": "298f1a8e5c7be83e8497befa87b73f4c822fea43a98e7efad3ab6defe49e59ab",
       "content_source": "committed Git blob (LF); preserve bytes when exporting"
     },
     "approved_image_manifest": "sha256:7114e99c8a600037524f2c5d6fb27a2cfd365000003148dbbddb99f02840d827",
@@ -2157,14 +2157,14 @@
     "member_count": 154,
     "members": {
       "THIRD_PARTY_NOTICES.md": {
-        "sha256": "f77efdb688e5e5a9689dcc6d9e4497a3ada7a8ef72e95ebe4207a3c4ec2ba305",
-        "bytes": 271838
+        "sha256": "fb8a7374c8ebef6f72f0c71be530e8ce132f881c5c9d97ab38f49bf784a4171e",
+        "bytes": 271839
       },
       "licenses/wheels/anyio/anyio-4.15.1.dist-info/licenses/LICENSE": {
         "sha256": "5361ac9dc58f2ef5fd2e9b09c68297c17f04950909bbc8023bdb82eacf22c2b0",
         "bytes": 1081
       },
-      "licenses/wheels/certifi/certifi-2026.7.22.dist-info/licenses/LICENSE": {
+      "licenses/wheels/certifi/certifi-2026.10.18.dist-info/licenses/LICENSE": {
         "sha256": "e93716da6b9c0d5a4a1df60fe695b370f0695603d21f6f83f053e42cfc10caf7",
         "bytes": 989
       },

@@ -5,7 +5,7 @@ evaluation runs stayed unknown until it was traced by hand. A kernel error's mes
 any other error's text may hold connector or customer data, so its class alone is logged.
 
 Owner bug 2026-11-04: the SDK's `UnexpectedModelBehavior` (and its subclasses) adds its sentence only when the whole
-sentence is one of the SDK's or the gateway's fixed sentences at the pinned version (pydantic-ai-slim 1.107.1); every other
+sentence is one of the SDK's or the gateway's fixed sentences at the pinned version (pydantic-ai-slim 1.107.7); every other
 sentence (a stream parser's repr of a part, a provider's validation error, plain customer words, anything with a newline)
 logs the class alone, as any foreign error does. The patterns are ASCII, and a finish or block reason is one plain word.
 The retry that spent the budget is named by its class; a tool by its name only when it is one of compose's output tools
