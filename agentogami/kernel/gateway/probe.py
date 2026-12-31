@@ -16,7 +16,7 @@ Three steps (a fourth on an Ollama server), each stopping the check when it fail
    event), `delivery` (`burst` when the first word came in the last tenth of the time, `delivery_of`, else
    `stream`), and the level sent (`thinking`) with `thinking_outcome`: `accepted` when the provider
    answered it, `refused` when the gateway's own rule refuses it for this model (`ThinkingRefused`, which a run's compose
-   raises too), and then nothing is sent. The whole answer gets `PROBE_TIMEOUT_S` (`timed_out`). pilot_client's lesson
+   raises too), and then nothing is sent. The whole answer gets `PROBE_TIMEOUT_S`, on a local server `LOCAL_PROBE_TIMEOUT_S` (`timed_out`). pilot_client's lesson
   : a probe on another client than production's hid a provider default
    that cost seconds per answer. It is the one accepted exception to "every model request is admitted and recorded before
    it is sent" (design I2; (4), accepted by the owner in (9)): an operator step outside any run, with no
@@ -62,6 +62,7 @@ _log = logging.getLogger(__name__)
 
 ANTHROPIC_VERSION = "2023-06-01"  # the Messages API version header the Anthropic SDK sends (anthropic 0.117.0)
 PROBE_TIMEOUT_S = 15.0
+LOCAL_PROBE_TIMEOUT_S = 60.0   # a local server loads its model first, or finishes reading another request's long prompt
 PROBE_PROMPT = "Count from 1 to 30, separated by spaces."  # an answer long enough to show a stream from a burst
 PROBE_MAX_OUTPUT = 8192  # the exports' own role output limit, when no role's is given (model_portal.DEFAULT_MAX_OUTPUT)
 BURST_SHARE = 0.9  # the first word in the last tenth of the whole answer's time: one burst (live check ra2)
@@ -121,6 +122,10 @@ def _headers(wire: str, key: str | None) -> dict[str, str]:
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
+def _answer_time(server: Server) -> float:
+    return PROBE_TIMEOUT_S if server == "gateway" else LOCAL_PROBE_TIMEOUT_S
+
+
 async def probe_provider(wire: str, base_url: str, key: str | None, *, model: str | None = None, live: bool = False,
                          http_client: httpx.AsyncClient | None = None, server: Server = "gateway",
                          thinking: ThinkingLevel | None = None, max_output_tokens: int = PROBE_MAX_OUTPUT,
@@ -131,7 +136,7 @@ async def probe_provider(wire: str, base_url: str, key: str | None, *, model: st
     compares it with what the server gives the model; elsewhere it is not used."""
     if wire not in ("anthropic", "openai", "gemini"):
         raise ValueError("the wire is anthropic, openai or gemini")
-    client = http_client or httpx.AsyncClient(timeout=PROBE_TIMEOUT_S, follow_redirects=False)
+    client = http_client or httpx.AsyncClient(timeout=_answer_time(server), follow_redirects=False)
     root, headers = _root(wire, base_url), _headers(wire, key)
     steps: list[ProbeStep] = []
     try:
@@ -197,7 +202,7 @@ async def _live(wire: str, base_url: str, key: str | None, model: str, client: h
 
     measured = {"thinking": thinking}
     try:
-        await clock.within(answer(), PROBE_TIMEOUT_S)
+        await clock.within(answer(), _answer_time(server))
     except NoProgress:
         times = timing.record()
         return ProbeStep("live", False, "timed_out", first_word_ms=times.get("first_word_ms"),

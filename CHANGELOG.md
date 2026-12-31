@@ -27,6 +27,8 @@ The date records this development entry, not a publication date.
   request of a live agent, and the visitor read "That did not work. Please try again."
 - Fix: the Brain's conversation no longer shows a "Brain" with nothing under it. A local model can write an empty line before each tool
   call, and each one became a message.
+- Fix: "Test connection" gives a local model server 60 seconds. It failed a healthy server at 15, while the server loaded its model or
+  finished another question.
 - Fix: the budget lets a reranker's call through. It refused each one, so a configured reranker was never used.
 - A ready connection can describe a plain web API. An entry of `kind: http` names each request it makes (`tools.requests`: method, path,
   inputs), the Brain opens its card with one call and the live check calls its probe. A `GET` is a read and everything else asks the
