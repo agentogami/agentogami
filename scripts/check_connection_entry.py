@@ -7,13 +7,15 @@ the entry's probe, and prints the `reviewed_digest` to paste into the entry. It 
 reaches the vendor's server; the test suite stays offline.
 
 - `auth.type: key`: the key is read from the environment variable CONNECTION_KEY. It is never an argument and never printed.
+- `auth.type: client_credentials`: the two values are read from CONNECTION_CLIENT_ID and CONNECTION_CLIENT_SECRET, the same way.
 - `auth.type: oauth`: the platform's own sign-in code (`hosts/mcp_oauth.begin` and `finish`, with dynamic client registration)
   runs against the server; your browser opens the server's sign-in page and comes back to a one-time address on this machine
   (127.0.0.1, a port the system picks). The token stays in this process's memory and is never written or printed.
 
 An mcp entry's server is listed and its probe called. An http entry with `tools.requests` has nothing to list: the check calls its
 probe, by the code that runs a connector's tools, and prints what each tool sends. Nothing else is called. Every connection is the
-platform's guarded one: https, public addresses only, no redirect.
+platform's guarded one: https, public addresses only, no redirect. An entry with a part of its address left open
+(`https://{shop}.vendor.example`) takes your test account's part with `--address`.
 """
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ import yaml
 from agentogami import connections
 
 KEY_VARIABLE = "CONNECTION_KEY"
+VALUE_VARIABLES = {"client_id": "CONNECTION_CLIENT_ID", "client_secret": "CONNECTION_CLIENT_SECRET"}   # for client_credentials
 SIGN_IN_WAIT_S = 300      # how long the script waits for you to finish signing in, in seconds
 NOT_REVIEWED = "sha256:" + "0" * 64      # stands in, in memory only, for the digest an entry does not have yet; matches no tools
 
@@ -189,8 +192,9 @@ def _web_client():
     return create_web_client()
 
 
-async def _probe_http(entry: connections.Entry, key: str) -> str | None:
-    """The probe of a web API with your key, as the card's Test sends it: None, or the kind of its failure (never the answer)."""
+async def _probe_http(entry: connections.Entry, values: Mapping[str, str]) -> str | None:
+    """The probe of a web API with your key, as the card's Test sends it: None, or the kind of its failure (never the answer).
+    `values`: the key under "", or the client ID and the client secret under the names their refs end with."""
     from agentogami.adapters.http import recipe
     from agentogami.contracts import Secret
     plan = connections.connector(entry)
@@ -198,13 +202,17 @@ async def _probe_http(entry: connections.Entry, key: str) -> str | None:
                                         owner=dict.fromkeys(("client_id", "tenant_id", "subject_id"), "check"))
 
     async def secret(ref):
-        return Secret(key)
+        return Secret(next(value for end, value in values.items() if ref.secret.endswith(end)))
     async with _web_client() as client:
         return (await recipe.probe(recipe.decode(declaration), client=client, secret=secret, env="live-check"))["error"]
 
 
-async def _check(path: Path) -> int:
+async def _check(path: Path, address: str | None = None) -> int:
     entry = load(path)     # the offline checks first; a problem stops here
+    if entry.reach.asks is not None and address is None:
+        print(f"{path.name}: give your test account's part of {entry.reach.url} with --address: {entry.reach.asks}")
+        return 1
+    entry = connections.filled(entry, address)
     if entry.kind != "mcp" and not entry.tools.requests:
         print(f"{path.name}: the live check runs on kind mcp and on kind http with tools.requests; this entry is kind {entry.kind} "
               "without requests.")
@@ -218,9 +226,16 @@ async def _check(path: Path) -> int:
             print(f"Set the environment variable {KEY_VARIABLE} to your test account's key, then run the check again.")
             return 1
         if entry.kind == "http":
-            lines, ok = http_report(entry, await _probe_http(entry, key))
+            lines, ok = http_report(entry, await _probe_http(entry, {"": key}))
             return _finish(lines, ok)
         headers = {entry.auth.header: key} if entry.auth.header else {"Authorization": f"Bearer {key}"}
+    elif entry.auth.type == "client_credentials":
+        values = {end: os.environ.get(variable) or "" for end, variable in VALUE_VARIABLES.items()}
+        if not all(values.values()):
+            print(f"Set the environment variables {' and '.join(VALUE_VARIABLES.values())} to your test account's values, then run the "
+                  "check again.")
+            return 1
+        return _finish(*http_report(entry, await _probe_http(entry, values)))
     else:
         headers = {"Authorization": f"Bearer {await _sign_in(entry)}"}
     tools, probe_error = await _list_and_probe(entry, headers)
@@ -237,9 +252,10 @@ def _finish(lines: list[str], ok: bool) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="The live check of one ready connection entry.")
     parser.add_argument("entry", type=Path, help="the entry file, agentogami/data/connections/<slug>.yaml")
+    parser.add_argument("--address", help="your test account's own part of the address, for an entry whose reach.url has {name} in it")
     args = parser.parse_args(argv)
     try:
-        return asyncio.run(_check(args.entry))
+        return asyncio.run(_check(args.entry, args.address))
     except ValueError as error:
         print(f"NOT PASSED: {error}")
         return 1

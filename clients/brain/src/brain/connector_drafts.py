@@ -474,27 +474,34 @@ class BrainConnectorDestination(BrainNoteDestination):
         key = f'folder:{request}' + (f':{_digest(self._text())}' if again else '')
         return self._apply(args, key, request, check=check, discovered=discovered, said=said, prepared=False)
 
-    def open_catalog(self, slug, key, check=None):
-        """The connector of the ready connection `slug` for its card (record_connection_need with catalog): staged now with the entry's
+    def held_url(self, slug):
+        """The address of the connector this workspace already made under the name `slug`, or None."""
+        return ((self.read()['drafts'].get(slug) or {}).get('spec') or {}).get('base_url')
+
+    def open_catalog(self, plan, key, check=None):
+        """The connector of the ready connection of `plan` (connections.staging) for its card (record_connection_need with catalog): staged now with the entry's
         reads, or the one this workspace already made of the same entry, whose choices then stay. Returns (staged, None) or
         (None, the refusal's words). `key`: the card's own idempotency key, so a repeated call finds its first result."""
-        plan = None if self.catalog is None else self.catalog.staging(slug)
-        if plan is None or plan['connector'] is None:
+        slug = plan['slug']
+        if self.catalog is None:
             return None, 'ready connections are unavailable on this host'
         held = self.read()['drafts'].get(slug) or {}
         if held.get('staged') and held.get('spec') == plan['connector']['draft']['spec']:
             return held['staged'], None
         args = CatalogConnectorArgs(name=slug, source='catalog', text=slug)
-        outcome = self._apply(args, f'catalog:{key}', _request(args.model_dump(mode='json', exclude_none=True)), check=check, prepared=False)
+        request = args.model_dump(mode='json', exclude_none=True) | ({'url': plan['url']} if plan['own_address'] else {})
+        outcome = self._apply(args, f'catalog:{key}', _request(request), check=check, prepared=False, plan=plan)
         result = json.loads(outcome.model_result)
         if not result.get('ok'):
             return None, result['error']
         return self.read()['drafts'][slug]['staged'], None
 
-    def _from_catalog(self, args):
-        """(draft, auth, probe) of the ready connection `args.name`; ValueError in plain words. A read the entry marks as other people's
+    def _from_catalog(self, args, plan=None):
+        """(draft, auth, probe) of the ready connection `args.name`; ValueError in plain words. `plan`: the entry as its card opens it now;
+        without one the account's own part of the address is the one this workspace's connector already has. A read the entry marks as other people's
         data is never public: `lookup` gives one record to the person who has its identifier."""
-        plan = None if self.catalog is None else self.catalog.staging(args.name)
+        if plan is None and self.catalog is not None:
+            plan = self.catalog.staging(args.name, held=self.held_url(args.name))
         if plan is None or plan['connector'] is None:
             raise ValueError(f'there is no ready connection to a web API named {args.name!r}; find_connection lists the ready connections')
         personal = [name for name in args.public or () if name in plan['personal_data']]
@@ -505,7 +512,7 @@ class BrainConnectorDestination(BrainNoteDestination):
         probe = made['probe'] if args.operations is None or made['probe'] in args.operations else None
         return made['draft'], made['auth'], probe
 
-    def _apply(self, args, key, request, *, check=None, discovered=None, said=(), prepared=True, prepared_hash=None):
+    def _apply(self, args, key, request, *, check=None, discovered=None, said=(), prepared=True, prepared_hash=None, plan=None):
         """The one write of a connector request, under the writer lock: a replay of its key answers its first result; a
         prepared call (`prepared`) lands only on the drafts it was prepared against (`prepared_hash`). `said`: what the client
         typed (client_words.Said); an answer in `runs` that is not in it is refused, so a caller that gives none lets nothing through."""
@@ -532,7 +539,7 @@ class BrainConnectorDestination(BrainNoteDestination):
             auth, probe = None if args.auth is None else args.auth.model_dump(exclude_none=True), args.probe
             if args.source == 'catalog':
                 try:
-                    draft, auth, probe = self._from_catalog(args)
+                    draft, auth, probe = self._from_catalog(args, plan)
                 except ValueError as error:
                     return ToolOutcome.no_effect_failure(model_result=json.dumps({'ok': False, 'error': str(error)[:1000]}))
             elif self.importer is None:

@@ -100,7 +100,9 @@ def _auth_of(spec: dict, tools: list[dict], name: str, chosen: dict | None) -> d
         if kind == 'oauth2_client_credentials' and isinstance(chosen.get('token_url'), str):
             return {'kind': 'oauth2_client_credentials', 'token_url': chosen['token_url'],
                     'client_id': _ref(name, 'client_id'), 'client_secret': _ref(name, 'client_secret'),
-                    'scope': chosen.get('scope') or None}
+                    'scope': chosen.get('scope') or None,
+                    # only when the API reads the token from a header of its own, so every other declaration keeps its hash
+                    **({'header': chosen['header']} if chosen.get('header') else {})}
         raise RecipeRefused('auth must be one of: none, bearer, header (with its header name), query (with its '
                             'parameter name), basic, oauth2_client_credentials (with its token_url)')
     drafted = spec.get('auth')
@@ -373,7 +375,8 @@ def _auth(raw: dict | None):
     if kind == 'basic':
         return BasicAuth(username=SecretRef(secret=raw['username']), password=SecretRef(secret=raw['password']))
     return OAuth2ClientCredentials(token_url=raw['token_url'], client_id=SecretRef(secret=raw['client_id']),
-                                   client_secret=SecretRef(secret=raw['client_secret']), scope=raw['scope'])
+                                   client_secret=SecretRef(secret=raw['client_secret']), scope=raw['scope'],
+                                   header=raw.get('header', 'Authorization'))
 
 
 def decode(declaration: dict) -> Recipe:
