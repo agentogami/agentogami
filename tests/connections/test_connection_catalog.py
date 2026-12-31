@@ -17,6 +17,7 @@ REPO = HERE.parents[1]
 CATALOG = REPO / "agentogami" / "data" / "connections"
 SCHEMA = REPO / "agentogami" / "schemas" / "connection-entry.schema.json"
 FIXTURE = HERE / "example_bookings.yaml"
+FIXTURES = sorted(HERE.glob("example_*.yaml"))
 
 
 def _raw():
@@ -27,7 +28,7 @@ def _entries():
     return sorted(CATALOG.glob("*.yaml"))
 
 
-@pytest.mark.parametrize("path", [*_entries(), FIXTURE], ids=lambda path: path.name)
+@pytest.mark.parametrize("path", [*_entries(), *FIXTURES], ids=lambda path: path.name)
 def test_every_entry_passes_every_check(path):
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert connections.problems(raw, slug=path.stem) == []
@@ -56,7 +57,7 @@ def test_the_shipped_schema_is_the_one_the_format_writes():
 def test_every_entry_parses_against_the_json_schema_too():
     jsonschema = pytest.importorskip("jsonschema")
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
-    for path in [*_entries(), FIXTURE]:
+    for path in [*_entries(), *FIXTURES]:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
         jsonschema.validate(json.loads(json.dumps(raw, default=str)), schema)
     broken = {**_raw(), "kind": "ftp"}
