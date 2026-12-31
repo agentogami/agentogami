@@ -17,6 +17,8 @@ This module is pure data handling (no network, no import of the brain):
 - `connector(entry)` is an http entry's requests (`tools.requests`) as the draft that `propose_connector` makes of an API's document:
   the same fields, checked by the same grammar (`connector_recipes.check`) and run by the same code, so a tool's class comes from
   the method that is sent, whatever the file says; the file says the same or it does not ship;
+- `filled(entry, address)` puts the one part of the address that differs per account (`https://{shop}.vendor.example`, `reach.asks`) in
+  its place: a single host label, so nothing the model or a person gives can lead a request or a key to another vendor's host;
 - `find(query)` is what the designer's `find_connection` returns, and `staging(slug)` what `record_connection_need` with
   `catalog` stages: the address, the sign-in and the scopes come from the entry, never from the model.
 
@@ -41,7 +43,7 @@ from urllib.parse import urlsplit
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
-__all__ = ["CATALOG_VERSION", "Entry", "MAX_FOUND", "MAX_STEPS", "catalog", "connector", "entry_for_url", "find", "load_entry", "problems",
+__all__ = ["CATALOG_VERSION", "Entry", "MAX_FOUND", "MAX_STEPS", "address_of", "catalog", "connector", "entry_for_url", "filled", "find", "load_entry", "problems",
            "reviewed_digest", "reviewed_reads", "schema_text", "served_pin", "staging"]
 
 _log = logging.getLogger(__name__)
@@ -53,6 +55,7 @@ MAX_NOTE_CHARS = 600     # NET-NEW: the note for the agent, about five lines
 MAX_ALSO_CALLED = 12     # NET-NEW: other names a person may use for the system
 MAX_PATH_CHARS = 512     # NET-NEW: the path of one request of a web API; the vendors' own are well under a hundred characters
 MAX_ABOUT_CHARS = 300    # = the description a connector's tool may have (connector_recipes._tool)
+MAX_ASK_CHARS = 200      # NET-NEW: the plain words that ask a person for the part of the address only they know
 MAX_TOOLS = 40           # = client_mcp.MAX_TOOLS: the most tools an agent takes from one server
 MAX_SCOPE_CHARS = 200    # = client_mcp.MAX_SCOPE_CHARS: the scope a sign-in asks for, joined with spaces
 
@@ -61,6 +64,9 @@ _TOOL = r"^[A-Za-z0-9._-]{1,128}$"                      # = a tool name a client
 _SCOPE = r"^[A-Za-z0-9:._/+-]{1,100}$"                  # one RFC 6749 scope token, plain characters (client_mcp._SCOPE)
 _HEADER = r"^[A-Za-z][A-Za-z0-9-]{0,63}$"               # = client_mcp._HEADER
 _FIELD = r"^[a-z][a-z0-9_]{0,63}$"                      # = connector_recipes._NAME: a connector's tool and its inputs
+_BLANK = re.compile(r"\{([a-z][a-z0-9_]{0,31})\}")       # the part of an address that differs per account
+_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")   # one label of a host name (RFC 1123), lower case
+_SAMPLE = "example"                                     # stands in the blank where only the rest of the address is judged
 _KEY_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie"})
 _DIGEST = r"^sha256:[0-9a-f]{64}$"
 _PRIVATE_SUFFIXES = (".local", ".localhost", ".internal", ".lan", ".home.arpa", ".corp", ".intranet")
@@ -74,16 +80,24 @@ class _Strict(BaseModel):
 
 
 class Reach(_Strict):
-    url: Annotated[str, StringConstraints(max_length=2048)] = Field(
-        description="The vendor's own server address (https, public; for kind mcp the remote MCP endpoint).")
+    url: Annotated[str, StringConstraints(max_length=2048)] = Field(description=(
+        "The vendor's own server address (https, public; for kind mcp the remote MCP endpoint). For kind http, when each account has a "
+        "host of its own, its first label is {name}: https://{shop}.vendor.example/api."))
+    asks: Annotated[str, StringConstraints(min_length=1, max_length=MAX_ASK_CHARS)] | None = Field(default=None, description=(
+        "For an address with {name} in it: what to ask the person for, in plain words, with an example. They give only that part."))
 
 
 class Auth(_Strict):
-    type: Literal["oauth", "oauth_registered", "key"] = Field(description=(
+    type: Literal["oauth", "oauth_registered", "key", "client_credentials"] = Field(description=(
         "oauth: the person signs in on the card (the server registers clients itself); oauth_registered: needs an app the "
-        "operator registers (not available yet); key: the person pastes one key on the card."))
+        "operator registers (not available yet); key: the person pastes one key on the card; client_credentials (kind http): the person "
+        "pastes a client ID and a client secret, each on its own card, and the platform exchanges them for a short-lived token."))
     header: Annotated[str, StringConstraints(pattern=_HEADER)] | None = Field(default=None, description=(
         "For type key only: the header the key goes in. Leave it out to send the key as a bearer token."))
+    token_url: Annotated[str, StringConstraints(max_length=2048)] | None = Field(default=None, description=(
+        "For type client_credentials: the vendor's token address (https, public), with the same {name} as reach.url or none."))
+    token_header: Annotated[str, StringConstraints(pattern=_HEADER)] | None = Field(default=None, description=(
+        "For type client_credentials: the header the API reads the token from. Leave it out to send it as a bearer token."))
 
 
 class Scopes(_Strict):
@@ -163,22 +177,45 @@ class Entry(_Strict):
             self._requests_rules(read, write)
         if self.auth.header is not None and self.auth.type != "key":
             raise ValueError("auth.header is for a key only")
-        if self.auth.type == "key" and not self.steps:
+        if self.auth.type in ("key", "client_credentials") and not self.steps:
             raise ValueError("a key entry says in steps where the person finds the key")
+        self._token_rules()
+        self._address_rules()
         if len(" ".join(self.scopes.read)) > MAX_SCOPE_CHARS or len(" ".join(self.scopes.write)) > MAX_SCOPE_CHARS:
             raise ValueError(f"the scopes joined with spaces are at most {MAX_SCOPE_CHARS} characters")
         if len(self.also_called) != len({name.casefold() for name in self.also_called}):
             raise ValueError("a name is listed twice in also_called")
         return self
 
+    def _token_rules(self):
+        if self.auth.type != "client_credentials":
+            if self.auth.token_url is not None or self.auth.token_header is not None:
+                raise ValueError("auth.token_url and auth.token_header are for client_credentials only")
+            return
+        if self.kind != "http" or self.auth.token_url is None:
+            raise ValueError("client_credentials is for kind http and names the vendor's token address in auth.token_url")
+        if (self.auth.token_header or "").casefold() == "cookie":
+            raise ValueError("auth.token_header is not a cookie")
+
+    def _address_rules(self):
+        """At most one part of the address is the person's own: the whole first label of the vendor's host, in `reach.url` and, with
+        the same name, in `auth.token_url`. Everything after it is the file's, so a value can only ever name one account there."""
+        blank = _blank(self.reach.url, "reach.url")
+        if (blank is None) != (self.reach.asks is None):
+            raise ValueError("reach.asks says what to ask for the {name} in reach.url: give both or neither")
+        if blank is not None and self.kind != "http":
+            raise ValueError("an address with {name} in it is for kind http only")
+        if self.auth.token_url is not None and _blank(self.auth.token_url, "auth.token_url") not in (None, blank):
+            raise ValueError("auth.token_url has another {name} than reach.url")
+
     def _requests_rules(self, read, write):
         if self.kind != "http":
             raise ValueError("tools.requests is for kind http only")
-        if self.auth.type != "key":
-            raise ValueError("an http entry with requests takes a key (auth.type key)")
+        if self.auth.type not in ("key", "client_credentials"):
+            raise ValueError("an http entry with requests takes a key (auth.type key or client_credentials)")
         if set(self.tools.requests) != read | write:
             raise ValueError("tools.requests holds one request for each tool in read and write, and no other")
-        held = _KEY_HEADERS | ({self.auth.header.casefold()} if self.auth.header else set())
+        held = _KEY_HEADERS | {name.casefold() for name in (self.auth.header, self.auth.token_header) if name}
         for name, request in self.tools.requests.items():
             if name in read and request.method != "GET":
                 raise ValueError(f"{name} is listed as a read but is sent as {request.method}: only a GET is a read, so list it in write")
@@ -191,6 +228,50 @@ class Entry(_Strict):
             loose = [param.name for param in request.params if not param.required and "{" + param.name + "}" in request.path]
             if loose:
                 raise ValueError(f"{name}: {loose[0]} stands in the path, so it is required: true")
+
+
+# ---- the part of an address that differs per account ----------------------------------------------------------------------
+
+def _blank(url: str, where: str) -> str | None:
+    """The name of the one `{name}` in `url`, or None; ValueError when it stands anywhere but as the whole first label of a host that
+    still names the vendor by itself (at least two labels), so that no value can reach a host the file does not name."""
+    names = _BLANK.findall(url)
+    if not names and "{" not in url and "}" not in url:
+        return None
+    match = re.match(r"https://\{([a-z][a-z0-9_]{0,31})\}((?:\.[a-z0-9-]+){2,})(?=[/:]|$)", url)
+    if match is None or len(names) != 1 or url.count("{") != 1 or url.count("}") != 1:
+        raise ValueError(f"{where}: a {{name}} stands once, as the whole first part of the vendor's own host (https://{{shop}}.vendor.example)")
+    return match.group(1)
+
+
+def filled(entry: Entry, address: str | None) -> Entry:
+    """`entry` with the part of its address the person gave in place of `{name}`; the entry itself when it has none. ValueError in plain
+    words for a value that is missing, not wanted, or more than the one label (a dot, a slash, an @, a port, a capital)."""
+    blank = _blank(entry.reach.url, "reach.url")
+    if blank is None:
+        if address is not None:
+            raise ValueError(f"{entry.name} has one fixed address, so it takes no address of the client's")
+        return entry
+    if address is None:
+        raise ValueError(f"{entry.name} needs one part of its address first. Ask the client: {entry.reach.asks} "
+                         "Then call record_connection_need again with that part in address.")
+    if not isinstance(address, str) or not _LABEL.fullmatch(address):
+        raise ValueError(f"the address of {entry.name} takes only the part in place of {{{blank}}} in {urlsplit(entry.reach.url).netloc}: "
+                         "lowercase letters, digits and hyphens, nothing before or after it")
+    token_url = entry.auth.token_url
+    return entry.model_copy(update={
+        "reach": entry.reach.model_copy(update={"url": entry.reach.url.replace(f"{{{blank}}}", address), "asks": None}),
+        "auth": entry.auth.model_copy(update={"token_url": token_url and token_url.replace(f"{{{blank}}}", address)})})
+
+
+def address_of(entry: Entry, url: Any) -> str | None:
+    """The person's own part of `url`, when `url` is the address of `entry` with that part filled in; None otherwise."""
+    blank = _blank(entry.reach.url, "reach.url")
+    if blank is None or not isinstance(url, str):
+        return None
+    before, after = entry.reach.url.split(f"{{{blank}}}")
+    given = url[len(before):len(url) - len(after)] if url.startswith(before) and url.endswith(after) else ""
+    return given if _LABEL.fullmatch(given) else None
 
 
 def schema_text() -> str:
@@ -252,15 +333,17 @@ def problems(raw: Any, *, slug: str | None = None) -> list[str]:
     except ValidationError as error:
         found.extend(f"{'.'.join(str(part) for part in item['loc']) or 'entry'}: {item['msg']}" for item in error.errors())
         return found
-    for path, url in (("reach.url", entry.reach.url), ("source", entry.source)):
-        why = address_problem(url)
+    judged = entry if entry.reach.asks is None else filled(entry, _SAMPLE)
+    for path, url in (("reach.url", judged.reach.url), ("auth.token_url", judged.auth.token_url), ("source", entry.source)):
+        why = None if url is None and path == "auth.token_url" else address_problem(url)
         if why:
             found.append(f"{path} {why}")
-    parts = urlsplit(entry.reach.url)
-    if parts.query or parts.fragment:
-        found.append("reach.url has a query or a fragment")
+    for path, url in (("reach.url", judged.reach.url), ("auth.token_url", judged.auth.token_url)):
+        parts = urlsplit(url or "")
+        if parts.query or parts.fragment:
+            found.append(f"{path} has a query or a fragment")
     if not found and entry.tools.requests:
-        found.extend(_connector_problems(entry))
+        found.extend(_connector_problems(judged))
     if slug is not None and slug != entry.slug:
         found.append(f"the file is named {slug}.yaml but its slug is {entry.slug}")
     return found
@@ -281,7 +364,7 @@ def _connector_problems(entry: Entry) -> list[str]:
 
 def connector(entry: Entry) -> dict | None:
     """The requests of an http entry as the draft the connector stager takes (the shape `adapters/http/spec_import` gives), how it
-    takes its key and the read that tests it; None for an entry without requests."""
+    takes its key and the read that tests it; None for an entry without requests. An entry whose address has a blank is `filled` first."""
     if entry.kind != "http" or not entry.tools.requests:
         return None
     tools = []
@@ -295,8 +378,14 @@ def connector(entry: Entry) -> dict | None:
         tools.append(tool)
     return {"draft": {"source": "catalog", "name": entry.name, "description": "", "warnings": [], "secret_refs": [], "operations": [],
                       "spec": {"base_url": entry.reach.url, "headers": {}, "tools": tools}},
-            "auth": {"kind": "header", "header": entry.auth.header} if entry.auth.header else {"kind": "bearer"},
-            "probe": entry.probe}
+            "auth": _connector_auth(entry), "probe": entry.probe}
+
+
+def _connector_auth(entry: Entry) -> dict:
+    if entry.auth.type == "client_credentials":
+        return {"kind": "oauth2_client_credentials", "token_url": entry.auth.token_url, "scope": " ".join(entry.scopes.read) or None,
+                **({"header": entry.auth.token_header} if entry.auth.token_header else {})}
+    return {"kind": "header", "header": entry.auth.header} if entry.auth.header else {"kind": "bearer"}
 
 
 def load_entry(path: Path) -> Entry:
@@ -382,6 +471,8 @@ def entry_for_url(url: str, entries: Mapping[str, Entry] | None = None) -> Entry
 
 _SIGN_IN = {"oauth": "the person signs in on the card (a Sign in button); nothing to type",
             "key": "the person pastes one key on the card; steps say where to find it",
+            "client_credentials": "the person pastes two values, a client ID and a client secret, each on its own card; steps say where to "
+                                  "find them",
             "oauth_registered": "needs an app the platform operator registers, which is not available yet"}
 
 
@@ -391,7 +482,8 @@ def _summary(entry: Entry) -> dict:
     return {"slug": entry.slug, "name": entry.name, "what_it_gives": entry.what_it_gives, "kind": entry.kind,
             "sign_in": _SIGN_IN[entry.auth.type], "steps": list(entry.steps), "reads": list(entry.tools.read),
             "writes": list(entry.tools.write), "personal_data": list(entry.tools.personal_data), "note": entry.note,
-            "open": (f"record_connection_need with catalog {entry.slug}" if ready else
+            "open": (f"record_connection_need with catalog {entry.slug}"
+                     + (f" and address; ask the client first: {entry.reach.asks}" if entry.reach.asks else "") if ready else
                      "not opened from the catalog yet: connect it as you would without it")}
 
 
@@ -421,22 +513,27 @@ def find(query: str, entries: Mapping[str, Entry] | None = None) -> dict:
     return {"count": len(entries), "found": [_summary(entry) for _, _, entry in scored[:MAX_FOUND]]}
 
 
-def staging(slug: str, entries: Mapping[str, Entry] | None = None) -> dict | None:
+def staging(slug: str, entries: Mapping[str, Entry] | None = None, *, address: str | None = None, held: Any = None) -> dict | None:
     """What `record_connection_need` with `catalog: slug` stages, all from the entry: the server's name and address, how it is
     signed in to and the scope it asks for, the words of the card, and for a web API its `connector`. None when there is no such
-    entry."""
+    entry. `address` is the person's own part of an address with a blank; without it the part in `held` (the address of the connector
+    already made of this entry) stays. ValueError in plain words when it is missing or not one label (`filled`)."""
     entry = (catalog() if entries is None else entries).get(slug)
     if entry is None:
         return None
+    own_address = entry.reach.asks is not None
+    entry = filled(entry, address if address is not None else address_of(entry, held))
     auth_kind = {"oauth": "oauth", "oauth_registered": "oauth_registered"}.get(
         entry.auth.type, "header" if entry.auth.header else "bearer")
+    # what the person pastes, one card each, when it is more than one key: {the end of the value's ref: its name on the vendor's page}
+    values = {"client_id": "client ID", "client_secret": "client secret"} if entry.auth.type == "client_credentials" else {}
     scope = " ".join(entry.scopes.read) or None
     made = connector(entry)
     # An MCP server's tools all come with it; a web API's change joins the agent only when the Brain names it
     changes = "Changes (each asks first): " if made is None else "Changes, only if the agent needs them (each asks first): "
     return {"slug": entry.slug, "name": entry.slug, "label": entry.name, "kind": entry.kind, "url": entry.reach.url, "auth_kind": auth_kind,
             "header": entry.auth.header, "scope": scope if auth_kind == "oauth" else None,
-            "service": f"{entry.name}: {entry.what_it_gives}"[:200],
+            "gives": entry.what_it_gives, "own_address": own_address, "service": f"{entry.name}: {entry.what_it_gives}"[:200],
             "card_scope": ("Reads: " + (", ".join(entry.tools.read) or "none") + ". " + changes
                            + (", ".join(entry.tools.write) or "none") + ".")[:512],
-            "connector": made, "personal_data": list(entry.tools.personal_data)}
+            "values": values, "connector": made, "personal_data": list(entry.tools.personal_data)}
