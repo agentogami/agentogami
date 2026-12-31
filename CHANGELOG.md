@@ -15,6 +15,8 @@
   answered that no file had arrived. Thanks to @jay23606 (#429).
 - An agent that has a document always in front of it is no longer told to write the document's name into its answer. The platform lists the
   document under the answer itself, in the chat page, the widget, Studio and `x_agentogami.citations` (`in_view: true`), on every answer.
+  The Brain no longer writes "cite the document each answer comes from" into a new agent. An agent built before keeps its own line until
+  its owner asks the Brain to change it.
 
 ## [0.2.0] - 2026-12-31
 

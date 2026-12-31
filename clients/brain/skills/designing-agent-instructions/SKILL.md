@@ -17,8 +17,7 @@ Write for this agent only, in short plain sentences, as rules it can follow, eac
   or terms: the agent then has them whole on every answer. Anything over the limit (4,000 tokens each, 8,000 in all)
   is searched.
   An agent that answers from documents has instructions that name what they cover (topics, languages, document
-  names), answer in the user's language, cite the document each answer comes from, and say so when the documents do
-  not say.
+  names), answer in the user's language, and say so when the documents do not say.
 - Skills (add_skill): a procedure the agent follows only for some requests (a refund, a monthly report, a reply template).
   Open writing-agent-skills before you write one.
 - Memory (add_capability memory): what the agent learns about each person.

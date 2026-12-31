@@ -49,6 +49,15 @@ def test_the_block_no_longer_asks_the_agent_to_name_a_file_in_its_answer() -> No
             "search them.\n") in text, "the rest of the block is as it was"
 
 
+def test_the_block_gives_the_agent_no_internal_reference_of_a_document_it_has_whole() -> None:
+    """An agent whose own instructions say "cite the document" wrote the reference into its answer. A document only named as searched
+    keeps it: the search tools take it."""
+    long = document("Catalogue.txt", "word " * 20_000, "b" * 16)
+    text = render_pinned([document(PRICES), long])
+    assert f'<document name="{PRICES}">' in text and "a" * 12 not in text
+    assert f'<document ref="{"b" * 12}" name="Catalogue.txt"/>' in text
+
+
 def test_only_the_documents_that_were_placed_are_in_view() -> None:
     from agentogami.capabilities.retrieval.pinned import in_view
     long = document("Catalogue.txt", "word " * 20_000, "b" * 16)

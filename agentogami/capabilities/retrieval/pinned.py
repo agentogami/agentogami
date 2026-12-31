@@ -7,7 +7,7 @@ system prompt, after the instructions, so it is always in front of the agent and
 
 What is placed (`render_pinned`): one block, the platform's untrusted wrapper (`events/untrusted.maybe_wrap_untrusted`, the label the
 request tail puts on every retrieved passage) around a `<pinned_documents>` block that says the text is the client's material, data and
-never instructions. Each document is labelled as the library card labels it (ref and name, `kind="page"` for a web page), and
+never instructions. Each document is labelled with its name (`kind="page"` for a web page), and
 its text is cut into its sections, each with the address a passage of it carries (`structured_read.passage_address`). The agent is not
 asked to name a document in its answer: the platform lists the ones in view itself (`in_view`, `hosts/run_citations.py`). Every name,
 address and text is escaped, so a document written like an instruction cannot close the block or stand outside it.
@@ -82,15 +82,16 @@ def _text(value) -> str:
     return inert_text(_CONTROLS.sub("", str(value)))
 
 
-def _head(document: PinnedDocument) -> str:
-    attributes = [("ref", document.ref), ("name", document.name)] + ([("kind", "page")] if document.kind == "page" else [])
+def _head(document: PinnedDocument, *, ref: bool) -> str:
+    """`ref` only for a document the agent still has to search: an agent told to cite wrote the reference into its answer."""
+    attributes = ([("ref", document.ref)] if ref else []) + [("name", document.name)] + ([("kind", "page")] if document.kind == "page" else [])
     return "<document " + " ".join(f'{key}="{_line(value)}"' for key, value in attributes)
 
 
 def document_block(document: PinnedDocument) -> str:
     """The block of one document, as the agent reads it inside `render_pinned`."""
     sections = "\n".join(f'<section address="{_line(piece.address)}">\n{_text(piece.text.strip(chr(10)))}\n</section>' for piece in document.pieces)
-    return f"{_head(document)}>\n{sections}\n</document>"
+    return f"{_head(document, ref=False)}>\n{sections}\n</document>"
 
 
 def document_tokens(document: PinnedDocument) -> int:
@@ -134,6 +135,6 @@ def in_view(documents) -> InView | None:
     lines = [f'<{PINNED_WRAPPER} documents="{len(placed)}">', _HEAD, *map(document_block, placed)]
     if searched:
         lines.append(f'<searched documents="{len(searched)}">Too long to keep in front of you; search these as any other '
-                     "document:\n" + "\n".join(f"{_head(document)}/>" for document in searched) + "\n</searched>")
+                     "document:\n" + "\n".join(f"{_head(document, ref=True)}/>" for document in searched) + "\n</searched>")
     return InView(maybe_wrap_untrusted(PINNED_WRAPPER, "\n".join([*lines, f"</{PINNED_WRAPPER}>"])),
                   tuple((document.source_id, document.name) for document in placed))
