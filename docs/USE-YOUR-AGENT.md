@@ -129,7 +129,7 @@ console.log(answer.choices[0].message.content);
 - **Send `user` for each of your customers.** A key stands for your whole system. The conversation is named by the key and the `user` field (or the `X-Agentogami-Session` header). Without it, two customers who both open with "Hi" share one conversation.
 - **The `model` name is ignored.** The agent answers as itself. `GET /v1/models` lists its name.
 - **`tools`, `functions` and `n` other than 1 are refused** with `400`. The agent's tools are part of the agent, not of the request.
-- **Streaming works.** Set `stream: true`.
+- **Streaming works.** Set `stream: true`. For an answer that is spoken, see [Talk to your agent by voice](VOICE.md).
 - **Sources.** Each answer carries `x_agentogami.citations`, a list of `{title, url}`.
 
 ### Slow answers and approvals
