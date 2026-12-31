@@ -1,0 +1,91 @@
+# Not checked live yet: `reviewed` is the day the requests were read in HubSpot's documentation. The person who runs the live check
+# (docs/ADDING-A-CONNECTION.md) sets the date of that run and takes this line out.
+catalog_version: 1
+slug: hubspot
+name: HubSpot
+also_called: [hubspot.com, "hubspot crm"]
+what_it_gives: Contacts, companies and deals of a HubSpot account, to look up; new contacts when the agent needs them.
+kind: http
+reach:
+  url: https://api.hubapi.com
+auth:
+  type: key
+scopes:
+  read: [crm.objects.contacts.read, crm.objects.companies.read, crm.objects.deals.read]
+  write: [crm.objects.contacts.write]
+tools:
+  read: [list_contacts, get_contact_by_email, get_contact, list_companies, get_company, list_deals, get_deal]
+  write: [create_contact]
+  personal_data: [list_contacts, get_contact_by_email, get_contact, list_deals, get_deal, create_contact]
+  requests:
+    list_contacts:
+      method: GET
+      path: /crm/objects/2026-09/contacts
+      query: {limit: "{limit}", after: "{after}", properties: "email,firstname,lastname,phone,company,lifecyclestage"}
+      params: [{name: limit, type: integer}, {name: after, type: string}]
+      description: >-
+        Contacts, page by page, in no order of relevance. limit is how many (at most 100, 10 when left out); after is the value
+        paging.next.after of the page before.
+    get_contact_by_email:
+      method: GET
+      path: /crm/objects/2026-09/contacts/{email}
+      query: {idProperty: email, properties: "email,firstname,lastname,phone,company,lifecyclestage", associations: "companies,deals"}
+      params: [{name: email, type: string, required: true}]
+      description: One contact by the exact email address, with the ids of its companies and deals. A 404 means that no contact has it.
+    get_contact:
+      method: GET
+      path: /crm/objects/2026-09/contacts/{contact_id}
+      query: {properties: "email,firstname,lastname,phone,company,lifecyclestage", associations: "companies,deals"}
+      params: [{name: contact_id, type: string, required: true}]
+      description: One contact by its HubSpot id, with the ids of its companies and deals.
+    list_companies:
+      method: GET
+      path: /crm/objects/2026-09/companies
+      query: {limit: "{limit}", after: "{after}", properties: "name,domain,phone,city,country,industry"}
+      params: [{name: limit, type: integer}, {name: after, type: string}]
+      description: >-
+        Companies, page by page, in no order of relevance. limit is how many (at most 100, 10 when left out); after is the value
+        paging.next.after of the page before.
+    get_company:
+      method: GET
+      path: /crm/objects/2026-09/companies/{company_id}
+      query: {properties: "name,domain,phone,city,country,industry", associations: "contacts,deals"}
+      params: [{name: company_id, type: string, required: true}]
+      description: One company by its HubSpot id, with the ids of its contacts and deals.
+    list_deals:
+      method: GET
+      path: /crm/objects/2026-09/deals
+      query: {limit: "{limit}", after: "{after}", properties: "dealname,amount,dealstage,pipeline,closedate"}
+      params: [{name: limit, type: integer}, {name: after, type: string}]
+      description: >-
+        Deals, page by page, in no order of relevance. limit is how many (at most 100, 10 when left out); after is the value
+        paging.next.after of the page before.
+    get_deal:
+      method: GET
+      path: /crm/objects/2026-09/deals/{deal_id}
+      query: {properties: "dealname,amount,dealstage,pipeline,closedate", associations: "contacts,companies"}
+      params: [{name: deal_id, type: string, required: true}]
+      description: One deal by its HubSpot id, with its amount, stage and close date and the ids of its contacts and companies.
+    create_contact:
+      method: POST
+      path: /crm/objects/2026-09/contacts
+      params:
+        - {name: email, type: string, required: true}
+        - {name: firstname, type: string}
+        - {name: lastname, type: string}
+      body: {properties: {email: "{email}", firstname: "{firstname}", lastname: "{lastname}"}}
+      description: Adds one new contact. A 409 means that a contact with this email exists already.
+steps:
+  - Sign in to HubSpot as a super admin, or as a user with the Developer tools access permission.
+  - Open Development, then Keys, then Service keys, and press Create service key.
+  - "Press Add new scope and tick crm.objects.contacts.read, crm.objects.companies.read and crm.objects.deals.read. Tick crm.objects.contacts.write only if the agent should add contacts."
+  - Press Update, then Create, and confirm.
+  - Open the new key, press Show and then Copy, and paste it on the card.
+probe: list_contacts
+note: >-
+  A CRM of contacts, companies and deals. To look up a person, use get_contact_by_email with their email address; its answer names the
+  ids of their deals and companies, which get_deal and get_company open. The lists go page by page and cannot search by name or
+  sort. The key sees the whole account, so these reads are for the client's team. create_contact adds a person: look the email up
+  first.
+source: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/contacts/guide
+reviewed: 2026-12-30
