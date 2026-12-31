@@ -144,7 +144,7 @@ def draft_checks(store, wid, manifest: dict, client_root) -> tuple[list[dict], i
             declared = recipe.decode(recipe.read_declaration(module, module_text(client_root, module)))
             for tool in declared.tools:
                 operation = tool['name']
-                if tool['method'] != 'GET' or recipe.method_override(tool) is not None:
+                if not recipe.is_read(tool) or recipe.method_override(tool) is not None:
                     items.append(_item('connector', declared.name, operation=operation, reason='changes_data', title=declared.title))
                     continue
                 found, last = check('connector_read', connector_read_hash(module, declared.version, operation))
@@ -364,7 +364,7 @@ def actions_of(manifest: dict, client_root) -> list[tuple[str, str, dict | None,
     connectors = [recipe.decode(recipe.read_declaration(module, module_text(client_root, module)))
                   for module in modules if module.startswith(CONN_PREFIX)]
     found = [(tool['name'], declared.title or declared.name, tool.get('runs'), False)
-             for declared in connectors for tool in declared.tools if tool['method'] != 'GET']
+             for declared in connectors for tool in declared.tools if not recipe.is_read(tool)]
     for server, declaration in sorted(client_mcp_servers(client_root, modules).items()):
         listed = declaration.get('tools') or {}
         for tool, entry in sorted((((spec.get('mcp') or {}).get(server) or {}).get('allow') or {}).items()):

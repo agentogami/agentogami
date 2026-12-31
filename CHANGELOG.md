@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- A ready connection can use a GraphQL API. Such an API takes reads and changes at one address by `POST`, so until now each read would have
+  asked the client first. The platform now reads the request's fixed text with a GraphQL parser: exactly one query without a directive is a
+  read, everything else is a write that asks first or is refused, and an input only ever becomes a variable
+  (docs/ADDING-A-CONNECTION.md, "A GraphQL API"). New dependency: `graphql-core` 3.3.3 (MIT).
 - A live agent can answer a voice platform. With the request header `X-Agentogami-Voice: on` on `/v1/chat/completions`, the answer leaves
   sentence by sentence as the model writes it, a note such as "Let me check." is spoken before a tool runs, and nothing asks to take spoken
   words back. Without the header nothing changes.

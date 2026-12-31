@@ -162,6 +162,7 @@ def test_stage_two_kernel_pins_are_required_in_manifest_and_offline_wheel(wheel:
         "sqlalchemy[asyncio]==2.0.55", "alembic==1.20.1", "psycopg[binary]==3.3.7",
         "pyyaml==6.0.3", "pypdf==7.2.0", "pathspec==1.1.1", "h11==0.16.0",
         "sqlglot==27.29.0",  # Pinned permissive SQL AST parser for the isolated test-world
+        "graphql-core==3.3.3",  # Reads a GraphQL request's fixed text to prove that it only reads (MIT)
         "jsonschema==4.26.0",  # A typed answer's schema check (MIT)
     }
     manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]

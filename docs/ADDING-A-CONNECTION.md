@@ -163,19 +163,21 @@ Each request under `tools.requests` has the tool's name (lowercase letters, digi
 
 | Field | What it holds |
 |---|---|
-| `method` | `GET` for a tool in `read`; `POST`, `PUT`, `PATCH` or `DELETE` for a tool in `write`. |
+| `method` | `GET` for a tool in `read`; `POST`, `PUT`, `PATCH` or `DELETE` for a tool in `write`. A GraphQL query is a `POST` in `read`; see "A GraphQL API". |
 | `path` | The path after `reach.url`, starting with `/`, with `{name}` where an input goes. |
 | `query` | The query string: a fixed value, or exactly `{name}`. An input that is not given is left out. |
 | `headers` | Fixed headers the API asks for, such as a version. Never the key. |
 | `params` | The inputs: `name`, `type` (`string`, `integer`, `number` or `boolean`) and `required` (left out: `false`). One that stands in the path is always required. |
 | `body` | For a write: the JSON object it sends. A value that is exactly `{name}` is that input. |
+| `graphql`, `variables` | For a GraphQL API, instead of `body`; see "A GraphQL API". |
 | `description` | What the agent reads about the tool, in your own words: what it gives or changes and what each input means. At most 300 characters. |
 
 What the platform does with it:
 
-- **The method decides.** A `GET` runs without asking, and every other method is a write that asks the person. The file has to say
-  the same: a `POST` listed under `read`, or a `GET` listed under `write`, fails the checks. An API that searches with a `POST`
-  cannot offer that search as a read yet; list it under `write` or leave it out.
+- **What is sent decides.** A `GET` runs without asking, and every other request is a write that asks the person. The file has to say
+  the same: a `POST` listed under `read`, or a `GET` listed under `write`, fails the checks. The one `POST` that is a read is a GraphQL
+  query (below), because its text proves it. An API that searches with any other `POST` cannot offer that search as a read; list it
+  under `write` or leave it out.
 - **The key stays out of the file.** The platform adds it to each call, as a bearer token or in the header `auth.header` names. A
   request that sends `Authorization` or a cookie of its own fails the checks.
 - **The card opens with the reads.** A write joins the agent only when the Brain names it, because the agent needs it.
@@ -185,6 +187,38 @@ What the platform does with it:
 
 There is no `reviewed_digest`: the requests are in the file you reviewed, so a server cannot change them. Ask only for the fields
 the agent needs when the API lets you choose them in the query.
+
+### A GraphQL API
+
+A GraphQL API answers every request at one address, by `POST`, so the method does not say whether a request changes something. Its
+text does. Write that text in `graphql`, and give the inputs in `variables` (from `tests/connections/example_graph.yaml`):
+
+```yaml
+    find_orders:
+      method: POST
+      path: /graphql.json
+      graphql: |
+        query Orders($query: String!, $first: Int!) {
+          orders(first: $first, query: $query) { nodes { name status } }
+        }
+      variables: {query: "{text}", first: 5}
+      params:
+        - {name: text, type: string, required: true}
+      description: At most five orders that match a text, such as an order number, with their status.
+```
+
+The platform reads the text with a GraphQL parser, each time it loads the entry or the connector made of it:
+
+- **One query is a read.** A `mutation` is a write and asks the person first. So does a query with a directive (`@...`), or with the
+  word `mutation` or `subscription` as a name anywhere in it (capitals too), because the platform cannot vouch for it.
+- **Exactly one operation**, with its fragments if it has any. Two operations, a subscription, a comment, a character outside plain
+  ASCII or a text the parser cannot read are refused. Write a comment beside the text, in the YAML.
+- **An input goes into `variables` and nowhere else.** `{text}` stands there as a whole value; a `{name}` inside `graphql` is
+  GraphQL's own and is never filled in. Name only variables the text declares, and give each one it requires.
+- **Nothing else says what runs.** Such a request has a fixed path, no `query`, no `body`, and no `Content-Type` header of its own.
+
+Ask in the text only for the fields the agent needs, and for a small number of records. An API that answers `200` with `errors` and no
+data has not answered: the platform treats it as a failed call.
 
 ### An address of its own per account
 
@@ -318,8 +352,8 @@ entry goes in `agentogami/data/connections/<slug>.yaml` and is checked against t
 
 Today an entry can describe a remote MCP server that a person signs in to (`auth.type: oauth`) or that takes a key the
 person pastes (`auth.type: key`), or a plain web API that takes a key or a client ID and secret. The Brain can
-find those entries and open their connection card, and the live check runs against them. Other kinds of connection (a server that needs a client registered with
-the vendor first, an API that searches with a `POST`, and more) are tracked in the project's public issues. An entry of another
+find those entries and open their connection card, and the live check runs against them. Other kinds of connection (a server
+that needs a client registered with the vendor first, a search by `POST` that is not GraphQL, and more) are tracked in the project's public issues. An entry of another
 kind is accepted by the format and shown by the Brain's lookup, but its card is not opened from the catalog and the live check
 does not run on it. This example is a remote MCP server; for a web API, write the entry as in "A web API" and leave out the
 digest in step 4.

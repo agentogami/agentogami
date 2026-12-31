@@ -232,7 +232,7 @@ class RecipeTools:
         return None if current is None else current.principal
 
     async def call(self, found, name, args, *, principal=None):
-        writing = found.tool(name)['method'] != 'GET'
+        writing = not recipe.is_read(found.tool(name))
         if writing and self._fake_writes:
             return await self._fake_call(found, name, args)
         tool = found.tool(name)
@@ -249,7 +249,7 @@ class RecipeTools:
         return await self._send(found, name, args)
 
     async def _send(self, found, name, args, *, whole=False):
-        writing = found.tool(name)['method'] != 'GET'
+        writing = not recipe.is_read(found.tool(name))
         started = False
         try:
             owner = await self._owner(found)
@@ -561,11 +561,11 @@ def stage(bound, name, draft, *, operations=None, probe=None, auth=None, public=
     principal, root = bound.principal, Path(bound.client.root).absolute()
     owner = {'client_id': principal.client_id, 'tenant_id': principal.tenant_id, 'subject_id': principal.subject_id}
     if probe is None:
-        # the first selected read that takes no argument tests the key (any GET is safe by HTTP's own rules)
+        # the first selected read that takes no argument tests the key (`is_read`: a GET is safe by HTTP's own rules)
         trial = recipe.declaration_of(draft, name=name, owner=owner, operations=operations, auth=auth, public=public or (), keep=keep,
                                       lookup=lookup, runs=runs)
         probe = next((tool['name'] for tool in trial['tools']
-                      if tool['method'] == 'GET' and not any(p['required'] for p in tool['params'])), None)
+                      if recipe.is_read(tool) and not any(p['required'] for p in tool['params'])), None)
     declaration = recipe.declaration_of(draft, name=name, owner=owner, operations=operations, probe=probe, auth=auth,
                                         public=public or (), keep=keep, lookup=lookup, runs=runs)
     module, source = recipe.module_name(declaration), recipe.source_of(declaration)
@@ -587,7 +587,7 @@ def stage(bound, name, draft, *, operations=None, probe=None, auth=None, public=
             os.fsync(stream.fileno())
     return {'module': module, 'refs': list(recipe.refs_of(declaration)), 'hosts': recipe.hosts_of(declaration),
             'tools': [tool['name'] for tool in declaration['tools']], 'probe': probe,
-            'writes': [tool['name'] for tool in declaration['tools'] if tool['method'] != 'GET'],
+            'writes': [tool['name'] for tool in declaration['tools'] if not recipe.is_read(tool)],
             'runs': {tool['name']: tool['runs'] for tool in declaration['tools'] if tool.get('runs')},   # the client's answers on them
             'visitor_reads': recipe.visitor_reads(declaration),   # RF-27: who on a public door may call each read
             'kept': {tool['name']: tool['keep'] for tool in declaration['tools'] if tool.get('keep')},

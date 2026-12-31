@@ -151,6 +151,21 @@
           "title": "Description",
           "type": "string"
         },
+        "graphql": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For a GraphQL API, instead of body, with method POST: the whole text of one query or one mutation, fixed. A query without a directive is a read; a text the platform cannot read is refused.",
+          "title": "Graphql"
+        },
         "headers": {
           "additionalProperties": {
             "type": "string"
@@ -160,7 +175,7 @@
           "type": "object"
         },
         "method": {
-          "description": "GET is a read and is listed in tools.read; every other method is a write and is listed in tools.write.",
+          "description": "GET is a read and is listed in tools.read; so is a POST whose graphql is one query. Every other request is a write and is listed in tools.write.",
           "enum": [
             "GET",
             "POST",
@@ -205,6 +220,12 @@
           },
           "description": "The query string: a fixed value, or exactly {param}. An input that is not given is left out.",
           "title": "Query",
+          "type": "object"
+        },
+        "variables": {
+          "additionalProperties": true,
+          "description": "With graphql: its variables by name; a value that is exactly {param} is that input. An input goes nowhere else.",
+          "title": "Variables",
           "type": "object"
         }
       },

@@ -467,12 +467,12 @@ class BrainTrials:
                     'message': f'This agent has no staged connector {connector!r} of yours: try one that propose_connector '
                                'staged in this conversation, by its name or module. Nothing was sent.'}
         tool = next((item for item in found.tools if item['name'] == operation), None)
-        reads = [item['name'] for item in found.tools if item['method'] == 'GET']
+        reads = [item['name'] for item in found.tools if recipe.is_read(item)]
         if tool is None:
             return {'ok': False, 'sent': False, 'error': 'no_such_operation',
                     'message': f'{found.name} has no operation {operation!r}; its reads: {", ".join(reads) or "none"}. '
                                'Nothing was sent.'}
-        if tool['method'] != 'GET':
+        if not recipe.is_read(tool):
             return {'ok': False, 'sent': False, 'error': 'changes_data',
                     'message': f'{operation} changes data ({tool["method"]}), so it is never tried: a try only reads. The '
                                'agent\'s self-test sends it to a made-up copy of the API. Nothing was sent.'}

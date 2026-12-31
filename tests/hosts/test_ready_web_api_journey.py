@@ -1,6 +1,7 @@
 """A ready connection to a plain web API, from the lookup to an answer of the built agent, over the real host: the Brain finds the
 entry, opens its card with one call, the client enters the key, the platform tests it with the entry's probe, and the approved
-agent reads the API with the key the platform adds. The entry is the kit's made-up one, and the API an `httpx.MockTransport`."""
+agent reads the API with the key the platform adds. The entries are the kit's made-up ones, and the API an `httpx.MockTransport`. Once with
+an API that reads by GET, and once with a GraphQL API, whose reads are a POST the platform takes for a read by its text."""
 import json
 from pathlib import Path
 
@@ -29,11 +30,32 @@ from agentogami.testing.db import run_async
 from brain import designer_ops as ops, tool_text
 
 pytestmark = pytest.mark.postgres
-ENTRY = connections.load_entry(Path(__file__).resolve().parents[1] / 'connections' / 'example_orders.yaml')
-WORDS = 'Answer order questions from our Example Orders account'
-PURPOSE = 'Answer questions about orders using Example Orders.'
+WORDS = 'Answer order questions from our order system'
+PURPOSE = 'Answer questions about orders using our order system.'
 API_KEY = 'synthetic-orders-api-key-journey-not-live'
-REF = 'example_orders_token'
+ORDER = {'number': 'A-42', 'status': 'shipped'}
+
+
+def _rest(request):
+    """The orders API: a read is a GET at its own address."""
+    assert request.method == 'GET'
+    return [{'name': 'Lamp'}] if request.url.path == '/v2/products' else ORDER
+
+
+def _graph(request):
+    """The GraphQL API: every read is a POST at one address, and its text says which."""
+    asked = json.loads(request.content)
+    assert request.method == 'POST' and request.url.path == '/graphql.json' and 'mutation' not in asked['query']
+    return {'data': {'shop': {'name': 'Lamp'}} if 'query Shop' in asked['query'] else {'orders': {'nodes': [ORDER]}}}
+
+
+# slug: (the API, its address, its probe, the read of one order with its input, the answer of that read, its change)
+SYSTEMS = {
+    'example_orders': (_rest, 'https://api.orders.example.com', 'list_products', 'get_order', {'order_number': 'A-42'}, ORDER,
+                       'add_order_note'),
+    'example_graph': (_graph, 'https://api.graph.example.com', 'get_shop', 'find_orders', {'text': 'A-42'},
+                      {'data': {'orders': {'nodes': [ORDER]}}}, 'tag_order'),
+}
 
 
 def _line(text):
@@ -41,7 +63,11 @@ def _line(text):
 
 
 @pytest.mark.skipif(tool_text.PROMPT not in ('p13', 'p13l'), reason='only these prompts are offered the catalog')
-def test_an_agent_is_built_on_a_ready_web_api_and_reads_it(brain_api_db, brain_client, tmp_path_factory, monkeypatch):
+@pytest.mark.parametrize('slug', SYSTEMS)
+def test_an_agent_is_built_on_a_ready_web_api_and_reads_it(slug, brain_api_db, brain_client, tmp_path_factory, monkeypatch):
+    api_answer, address, probe, read, args, expected, change = SYSTEMS[slug]
+    entry = connections.load_entry(Path(__file__).resolve().parents[1] / 'connections' / f'{slug}.yaml')
+    key_ref = f'{slug}_token'
     tmp = tmp_path_factory.mktemp('rw')
 
     def configure(raw):
@@ -60,12 +86,10 @@ def test_an_agent_is_built_on_a_ready_web_api_and_reads_it(brain_api_db, brain_c
         sent.append(request)
         if request.headers.get('Authorization') != f'Bearer {API_KEY}':
             return httpx.Response(401, json={'error': 'unauthorized'})
-        if request.url.path == '/v2/products':
-            return httpx.Response(200, json=[{'name': 'Lamp'}])
-        return httpx.Response(200, json={'number': 'A-42', 'status': 'shipped'})
+        return httpx.Response(200, json=api_answer(request))
     monkeypatch.setattr(http_recipes, 'create_web_client',
                         lambda **kwargs: httpx.AsyncClient(transport=httpx.MockTransport(wire), trust_env=False))
-    monkeypatch.setattr(connections, '_shipped', lambda: ((ENTRY.slug, ENTRY),))
+    monkeypatch.setattr(connections, '_shipped', lambda: ((slug, entry),))
 
     def evidence():
         return {'kind': 'client_words', 'text': WORDS}
@@ -83,15 +107,15 @@ def test_an_agent_is_built_on_a_ready_web_api_and_reads_it(brain_api_db, brain_c
 
     model = CensusTransport('anthropic', [
         ToolCall('record_needs', {'statements': WORDS}),
-        ToolCall('find_connection', {'query': 'Example Orders'}),
-        ToolCall('record_connection_need', {'ref': 'orders', 'service': 'Example Orders', 'kind': 'http', 'scope': 'Read orders',
-                                            'catalog': 'example_orders'}), Text('Please enter the key on the card.'),
-        ToolCall('test_connection', {'ref': REF}), Text('Tested'),
+        ToolCall('find_connection', {'query': entry.name}),
+        ToolCall('record_connection_need', {'ref': 'orders', 'service': entry.name, 'kind': 'http', 'scope': 'Read orders',
+                                            'catalog': slug}), Text('Please enter the key on the card.'),
+        ToolCall('test_connection', {'ref': key_ref}), Text('Tested'),
         design, Text('Drafted'),
-        ToolCall('try_connector_read', {'connector': 'example_orders', 'operation': 'list_products', 'arguments': {}}),
-        ToolCall('try_connector_read', {'connector': 'example_orders', 'operation': 'get_order', 'arguments': {'order_number': 'A-42'}}),
+        ToolCall('try_connector_read', {'connector': slug, 'operation': probe, 'arguments': {}}),
+        ToolCall('try_connector_read', {'connector': slug, 'operation': read, 'arguments': args}),
         Text('Tried'), build, Text('Build complete'),
-        ToolCall('get_order', {'order_number': 'A-42'}), Text('Order A-42 has shipped.')])
+        ToolCall(read, args), Text('Order A-42 has shipped.')])
 
     async def scenario():
         deps = await host_brain_deps(settings, client, secrets, products=products)
@@ -115,19 +139,20 @@ def test_an_agent_is_built_on_a_ready_web_api_and_reads_it(brain_api_db, brain_c
                         json={'selected_mode': 'work'})).status_code == 200
                     await turn('need')
                     [found] = _tool_answers(model, 'find_connection')[-1]['found']
-                    assert found['open'] == 'record_connection_need with catalog example_orders'
+                    assert found['open'] == 'record_connection_need with catalog ' + slug
                     shown = (await api.get(f'/api/workspaces/{wid}/brain/transcript', headers=_headers())).json()
                     [card] = [part['need'] for message in shown['messages'] for part in message['parts']
                               if part['kind'] == 'credential_request']
-                    assert card['ref'] == REF and card['destination'] == {'origin': 'https://api.orders.example.com:443'}, card
+                    assert card['ref'] == key_ref and card['destination'] == {'origin': address + ':443'}, card
                     assert sent == [], 'opening the card calls nothing'
-                    stored = await api.put(f'/api/credentials/{REF}', headers=_headers(),
+                    stored = await api.put(f'/api/credentials/{key_ref}', headers=_headers(),
                         json={'value': API_KEY, 'kind': 'http', 'expected_revision': None})
                     assert stored.status_code == 204, stored.text
                     await turn('test')
                     tested = json.loads(_tool_results(model, 'test_connection')[-1])
                     assert tested['ok'] is True and tested['error'] is None, tested
-                    assert [str(item.url) for item in sent] == ['https://api.orders.example.com/v2/products?active=true']
+                    assert [str(item.url) for item in sent] == [address + (
+                        '/graphql.json' if slug == 'example_graph' else '/v2/products?active=true')]
                     await turn('design')
                     designed = json.loads(_tool_results(model, 'propose_agent_ops')[-1])
                     assert designed['ok'] is True, designed
@@ -143,10 +168,12 @@ def test_an_agent_is_built_on_a_ready_web_api_and_reads_it(brain_api_db, brain_c
                     ref = SpecRef.model_validate(products.store().status(wid)['spec_ref'])
                     assert (await kernel.composer._snapshot(ref)).tools.modules == (capture['module'],)
                     tools, _ = kernel.composer._assembled_tools(ref)
-                    assert 'add_order_note' not in {tool.name for tool in tools}, 'a change joins only when it is named'
+                    assert change not in {tool.name for tool in tools}, 'a change joins only when it is named'
                     await turn('customer', target=True)
-                    result = _line(_tool_results(model, 'get_order')[-1])
-                    assert result['status'] == 200 and result['body'] == {'number': 'A-42', 'status': 'shipped'}
-                    assert str(sent[-1].url) == 'https://api.orders.example.com/v2/orders/A-42'
+                    result = _line(_tool_results(model, read)[-1])
+                    assert result['status'] == 200 and result['body'] == expected
+                    assert str(sent[-1].url) == address + ('/graphql.json' if slug == 'example_graph' else '/v2/orders/A-42')
+                    # a read by either method ran without a card
+                    assert (await api.get('/api/approvals', headers=_headers())).json() == []
                     assert API_KEY not in model.requests[-1].body.decode(), 'the key reached the model'
     run_async(scenario())

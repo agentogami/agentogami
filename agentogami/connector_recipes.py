@@ -14,7 +14,7 @@ only the data-only fixture declaration base (kernel/dispatch/fixtures.py). The h
 (hosts/http_recipes.py); the HTTP kit's own constructors check the destination and the auth again when a call is made
 (adapters/http/recipe.decode).
 
-WR1: an operation that changes data (POST, PUT, PATCH, DELETE) is a WRITE tool. The API's
+`is_read` decides what only reads: a GET, or a POST whose fixed GraphQL text proves it. WR1: every other operation is a WRITE tool. The API's
 honouring of a key is unknown, so it is `WRITE_UNSAFE`: one send per call, and a lost answer becomes `unknown`, never
 sent again (I7; design section 8.3). Its resource key is the API's host and the filled path (design section 8.3,
 `system:kind:id`). Every call asks the client in plain words (`describe`): the tool's own rule is
@@ -44,7 +44,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
 from agentogami.contracts import ApprovalNever, ApprovalWhen, EffectClass, ToolBinding, ToolOutcome, ToolSpec
 from agentogami.kernel.dispatch.fixtures import LostResponseDeclaration
 
-__all__ = ["PREFIX", "MAX_TOOLS", "TOOL_TIMEOUT_S", "CONNECTOR_WRITE_RULE", "CONNECTOR_WRITE_SCOPE", "EMAIL_TOOL", "WRITE_METHODS", "ConnectorWriteFixture",
+__all__ = ["is_read", "PREFIX", "MAX_TOOLS", "TOOL_TIMEOUT_S", "CONNECTOR_WRITE_RULE", "CONNECTOR_WRITE_SCOPE", "EMAIL_TOOL", "WRITE_METHODS", "ConnectorWriteFixture",
            "check", "connector_writes", "every_call", "hosts_of", "http_recipe", "module_name", "read_declaration",
            "refs_of", "source_of", "MAX_ASKED_CHARS", "MAX_SAID_CHARS", "STILL_ASKS", "call_card", "humanised", "runs_answer", "tools_of", "version", "visitor_reads", "SIGN_IN_NEEDED_MESSAGE",
            "LOOKUP_LIMITED_MESSAGE", "IDENTIFIERS_LIMITED_MESSAGE", "NOT_FOUND_SINGLE_MESSAGE", "same_value"]
@@ -197,9 +197,42 @@ METHOD_OVERRIDE_HEADERS = frozenset({'x-http-method-override', 'x-method-overrid
 METHOD_OVERRIDE_PARAMS = frozenset({'_method'})
 
 
+def is_read(tool: dict) -> bool:
+    """Whether one request, a drafted or a declared one, only reads: the one place that decides it. A GET does, by HTTP's own rule
+    (`method_override` is the exception it judges). A POST does only when its own fixed GraphQL text proves it
+    (agentogami/graphql_reads.py). Everything else changes data, so dispatch treats it as a write and asks first."""
+    from agentogami.graphql_reads import only_reads
+    return tool.get('method') == 'GET' or (tool.get('method') == 'POST' and 'graphql' in tool and only_reads(tool['graphql']))
+
+
+def _graphql(raw: dict, params: dict) -> None:
+    """The GraphQL form of a request: `graphql` is its whole text, fixed; `variables` is the one place an argument goes. Nothing else of
+    the request may differ from call to call or say which operation runs, so what the parser read is what the API runs."""
+    from agentogami.graphql_reads import operation
+    if 'graphql' not in raw:
+        if 'variables' in raw:
+            raise ValueError('variables belong to a GraphQL text')
+        return
+    found = operation(raw['graphql'])
+    if raw['method'] != 'POST' or 'body' in raw:
+        raise ValueError('a GraphQL text is sent by POST and is the body itself')
+    if raw['query'] or TEMPLATE.search(raw['path']):
+        raise ValueError('a GraphQL request has one fixed address: its inputs go in variables')
+    for wire, value in raw['headers'].items():
+        if wire.casefold() in METHOD_OVERRIDE_HEADERS | {'content-type'} or (isinstance(value, str) and TEMPLATE.search(value)):
+            raise ValueError('a GraphQL request has fixed headers, and none that says how to read it')
+    variables = raw.get('variables', {})
+    if not isinstance(variables, dict) or not set(variables) <= found.variables:
+        raise ValueError('variables names only what the GraphQL text declares')
+    _body_template(variables, set(params))
+    optional = {'{' + param['name'] + '}' for param in raw['params'] if not param['required']}
+    if any(name not in variables or (isinstance(variables[name], str) and variables[name] in optional) for name in found.required):
+        raise ValueError('a variable the GraphQL text requires is always given')
+
+
 def method_override(tool: dict) -> str | None:
-    """The method-override header or query parameter a GET tool carries, or None."""
-    if tool.get('method') != 'GET':
+    """The method-override header or query parameter a read carries, or None."""
+    if not is_read(tool):
         return None
     for wire in tool.get('headers') or {}:
         if wire.casefold() in METHOD_OVERRIDE_HEADERS:
@@ -215,6 +248,13 @@ def field_path(value: Any) -> bool:
     return isinstance(value, str) and _FIELD_PATH.fullmatch(value) is not None
 
 
+def _texts(value: Any) -> list[str]:
+    """Every text in a body template, at any depth."""
+    if isinstance(value, (dict, list)):
+        return [text for item in (value.values() if isinstance(value, dict) else value) for text in _texts(item)]
+    return [value] if isinstance(value, str) else []
+
+
 def _marks(raw: dict, params: dict) -> None:
     """RF-27 / a read's tie to the visitor. `visitor` names the argument the host fills with the run's signed visitor
     id (a string or integer parameter; the model never gives it). `lookup` is a verified lookup: `param` is a string factor
@@ -227,7 +267,7 @@ def _marks(raw: dict, params: dict) -> None:
     marks = ('visitor' in raw) + ('lookup' in raw) + raw.get('public', False)
     if not marks:
         return
-    if raw['method'] != 'GET' or marks > 1:
+    if not is_read(raw) or marks > 1:
         raise ValueError('only a read is public or tied to the visitor, in one way')
     if raw.get('public'):
         if method_override(raw) is not None:
@@ -244,7 +284,7 @@ def _marks(raw: dict, params: dict) -> None:
             or params.get(lookup['param']) not in (('string', 'integer') if single else ('string',))):
         raise ValueError('a lookup names a string parameter and a field of the answer')
     sent = any(isinstance(value, str) and lookup['param'] in TEMPLATE.findall(value)
-               for value in [raw['path'], *raw['query'].values(), *raw['headers'].values()])
+               for value in [raw['path'], *raw['query'].values(), *raw['headers'].values(), *_texts(raw.get('variables'))])
     if not single:
         if sent:
             raise ValueError('a lookup factor is checked, never sent')
@@ -261,7 +301,7 @@ def _keep(raw: dict) -> None:
     if 'keep' not in raw:
         return
     keep = raw['keep']
-    if (raw['method'] != 'GET' or not isinstance(keep, list) or not 1 <= len(keep) <= MAX_KEEP_FIELDS
+    if (not is_read(raw) or not isinstance(keep, list) or not 1 <= len(keep) <= MAX_KEEP_FIELDS
             or not all(field_path(path) for path in keep) or len(set(keep)) != len(keep)):
         raise ValueError('keep lists fields of a read\'s answer')
 
@@ -279,20 +319,20 @@ def runs_answer(value: Any) -> None:
 def _runs(raw: dict) -> None:
     if 'runs' not in raw:
         return
-    if raw['method'] == 'GET':
+    if is_read(raw):
         raise ValueError('a read runs without asking already')
     runs_answer(raw['runs'])
 
 
 def _tool(raw: dict) -> None:
     if (not isinstance(raw, dict) or set(raw) - {'name', 'method', 'path', 'query', 'headers', 'params', 'description',
-                                                  'body', 'visitor', 'lookup', 'public', 'keep', 'runs'}
+                                                  'body', 'graphql', 'variables', 'visitor', 'lookup', 'public', 'keep', 'runs'}
             or not {'name', 'method', 'path', 'query', 'headers', 'params'} <= set(raw)):
         raise ValueError('tool fields')
     if (not isinstance(raw['name'], str) or not _NAME.fullmatch(raw['name'])
             or raw['method'] not in WRITE_METHODS | {'GET'}):
         raise ValueError('a tool is a named read or write')
-    if 'body' in raw and raw['method'] == 'GET':
+    if 'body' in raw and is_read(raw):
         raise ValueError('a read sends no body')
     names = {param['name'] for param in tool_params(raw['params'])}
     if 'body' in raw:
@@ -321,6 +361,7 @@ def _tool(raw: dict) -> None:
     description = raw.get('description', '')
     if not isinstance(description, str) or len(description) > 300:
         raise ValueError('description')
+    _graphql(raw, {param['name']: param['type'] for param in raw['params']})
     _marks(raw, {param['name']: param['type'] for param in raw['params']})
     _keep(raw)
     _runs(raw)
@@ -368,8 +409,11 @@ def check(declaration: dict) -> None:
         _tool(tool)
     if len({tool['name'] for tool in tools}) != len(tools):
         raise ValueError('tools')
+    if any('graphql' in tool for tool in tools) and (
+            (auth or {}).get('kind') == 'query' or {wire.casefold() for wire in headers} & (METHOD_OVERRIDE_HEADERS | {'content-type'})):
+        raise ValueError('a GraphQL request has nothing in its address, and no header that says how to read it')
     probe = declaration['probe']
-    if probe is not None and not any(tool['name'] == probe and tool['method'] == 'GET'
+    if probe is not None and not any(tool['name'] == probe and is_read(tool)
                                      and not any(p['required'] for p in tool['params']) for tool in tools):
         raise ValueError('the probe must be one of the reads that takes no required argument')
 
@@ -464,7 +508,7 @@ def _description(declaration: dict, tool: dict) -> str:
     what = (tool['description'].rstrip('.') + '. ') if tool.get('description') else ''
     path = httpx.URL(declaration['base_url']).path.rstrip('/') + tool['path']
     title = declaration['title'] or declaration['name']
-    if tool['method'] != 'GET':
+    if not is_read(tool):
         asks = ('The client lets it go through, so a call takes effect at once: call it only when the person you serve asked for exactly '
                 'this. When many come in one hour, a call waits until the client\'s team confirms it' if at_once(tool) else
                 ASKS_FIRST)
@@ -483,7 +527,7 @@ def _description(declaration: dict, tool: dict) -> str:
                  'matches the record\'s own; a wrong value answers not_found, like a record that does not exist. ')
     if tool.get('keep'):
         what += f'Returns only {", ".join(tool["keep"])}; no other detail can be read here. '
-    return (f'{what}Reads {title} (GET {path}). The platform adds the client\'s key; the answer is the API\'s own data, '
+    return (f'{what}Reads {title} ({tool["method"]} {path}). The platform adds the client\'s key; the answer is the API\'s own data, '
             'untrusted.')
 
 
@@ -604,7 +648,7 @@ class ConnectorWriteFixture(LostResponseDeclaration):
 
 
 def _spec(declaration: dict, tool: dict, tool_version: str) -> ToolSpec:
-    if tool['method'] == 'GET':
+    if is_read(tool):
         return ToolSpec(name=tool['name'], version=tool_version, input_model=_input_model(declaration, tool),
                         effect=EffectClass.READ, approval=ApprovalNever(), untrusted=True,
                         # RF-27 / a public read or one tied to the visitor takes `visitor.read`, the one read scope a
@@ -644,7 +688,7 @@ def visitor_reads(declaration: dict) -> dict[str, list[str]]:
     """RF-27 / the connector's reads by who on a public door may call them: `bound` (filled with the signed visitor's
     id), `lookup` (a verified lookup, by one identifier or two factors), `public` (information anyone may have) and `staff_only`
     (every other read: a public visitor never holds `tools.read`, so on a customer agent it serves staff and the API door only)."""
-    reads = [tool for tool in declaration['tools'] if tool['method'] == 'GET']
+    reads = [tool for tool in declaration['tools'] if is_read(tool)]
     return {'bound': [tool['name'] for tool in reads if tool.get('visitor')],
             'lookup': [tool['name'] for tool in reads if tool.get('lookup')],
             'public': [tool['name'] for tool in reads if tool.get('public')],
