@@ -1294,6 +1294,18 @@ Withheld by default: the platform pack's attack-style classes and a case the cli
 | Agents' network range (`AGENTOGAMI_GOLIVE_SUBNETS`) | empty: the deployer's **10.231.0.0/16** | **OBSERVED** (`golive_deployer.DEFAULT_SUBNET_RANGE`) | settable because two stacks on one host must not hand out the same blocks |
 | Smoke chat, provider label, project prefix | `smoke_chat: false`, `provider_label: self-hosted`, `project_prefix: agentogami-live` | **NET-NEW** | a smoke chat is a model call and stays off unless the operator accepts its cost (`DeployerConfig.smoke_chat`'s own default); the label names this server's own keys with no metering proxy |
 
+## The stack on local models (`deploy/compose.ollama*.yml`, `clients/brain/deploy/presets/ollama`, `ollama-mixed`, `.env.ollama.example`)
+
+| Parameter | Value | Status | Rationale / source |
+|---|---|---|---|
+| Ollama's image | **`ollama/ollama:0.40.26`** | **NET-NEW** | the version the whole walk was made with (design, build, self-test, Go live, document search) |
+| Chat model as shipped (`OLLAMA_CHAT_MODEL`) | **`qwen3.5:4b`**; for a 24 GB card **`muse-glimmer-1.5:30b`** | **PROPOSED** | the small one (3.3 GB) answers on a processor and calls tools; the large one was the strongest of five that fit 24 GB with this window (19.7 to 20.6 GB, 95 to 140 tokens a second) and built an agent end to end |
+| The chat model's window (`local-chat`: the setup step's `num_ctx` and the preset's `window`) | **131,072** tokens | **PROPOSED** | the Brain starts at about 32,000 tokens and asks up to 16,384 of output; at 65,536 its fifth turn after a build no longer fit. Twice the window cost 0.9 GB more on the card |
+| The chat model's longest answer (`local-chat` `max_output`) | **16,384** tokens, **8,192** for built agents | **PROPOSED** | what is left of the window belongs to the conversation; 8,192 is the OpenRouter preset's figure for built agents |
+| How long a model stays loaded (`OLLAMA_KEEP_ALIVE`) | **1h** | **PROPOSED** | Ollama's own 5 minutes ends while a person reads a build card, and loading 20 GB again takes longer than most answers |
+| Network a live agent joins to reach the model server (`AGENTOGAMI_GOLIVE_NETWORK`, `DeployerConfig.network`) | empty: none; the local-models files set **`<project>_models`** | **NET-NEW** | a live agent runs outside the stack's own network; only the model server is on this one |
+| The pipe to an Ollama outside the stack (`OLLAMA_SERVER`, `deploy/compose.ollama-host.yml`) | **`host.docker.internal:11434`**, through Caddy **2.11.9** | **NET-NEW** | the preset, the setup step and every live agent keep one address |
+
 ## Model routes (`hosts/golive_routes.py`, `hosts/golive_deployer.py`; phase 1, and phase 2 below: `kernel/gateway/provider_routes.py`, `hosts/route_models.py`)
 
 | Parameter | Value | Status | Rationale / source |

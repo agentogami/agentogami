@@ -87,11 +87,49 @@ providers:
 
 ---
 
-## 5. Free local models: Ollama, vLLM and LM Studio
+## 5. Local models: Ollama, vLLM and SGLang
 
-> **Recommendation:** Local open-weight models (`qwen3:32b`, `llama3.3:70b`, `gemma3:27b`) work well for **delivered business agents** (`assist` and `act` profiles — FAQ support, read-only SQL analysts, approval-gated actions). For **the Brain** itself (`operator` profile, which writes Python tools, authors evaluation suites, and computes structured spec diffs), use a frontier model (Claude Opus/Sonnet 4.6 or GPT-5.4 directly or via OpenRouter).
+Local models need no key and cost nothing per token. Pick the row that is you:
 
-### Setting the context window on Ollama (read this first)
+| You | Do this |
+|---|---|
+| have no model server yet | [The ready stack with Ollama](QUICKSTART.md#no-api-key-local-models-with-ollama): three commands |
+| already run Ollama, or have a Mac | [An Ollama you already run](#an-ollama-you-already-run): one more line in `.env` |
+| want vLLM or SGLang on an NVIDIA card | [vLLM and SGLang](#vllm-and-sglang): one other `.env` file |
+| run Agentogami with a provider key and want one agent on a local model | [Connect a local server in Studio](#connect-a-local-server-in-studio): no file to edit |
+| write your own agent as files | [A deploy file for your own agent](#a-deploy-file-for-your-own-agent) |
+
+> **What to expect of a local model.** Agents that answer questions from documents and data work well on a model that fits one 24 GB card. **The Brain** asks more: it reads about 32,000 tokens before its first word, calls dozens of tools and writes tests. With `muse-glimmer-1.5:30b` on one 24 GB card it designed, built, tested and put a question-and-answer agent live, slowly (20 to 100 seconds an answer, about 20 minutes for the first self-test). With a small model it can talk, but do not count on a finished agent. For less than 24 GB, or for agents that act on other systems, use the [mixed setup](QUICKSTART.md#no-api-key-local-models-with-ollama): the Brain on one key, your agents on your machine.
+
+### An Ollama you already run
+
+The Ollama app on a Mac or a Windows PC, a service on Linux, or one on another machine. In `.env`, after `cp .env.ollama.example .env`, add one file to the end of `COMPOSE_FILE`:
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:deploy/compose.ollama.yml:deploy/compose.ollama-host.yml
+# OLLAMA_SERVER=192.168.1.20:11434     # only for an Ollama on another machine
+```
+
+Then `docker compose up -d --wait`. The start downloads the two models into your Ollama and adds the names `local-chat` and `baai/bge-m3` to it. No Ollama container runs.
+
+**On Linux**, Ollama listens on `127.0.0.1` only, which no container can reach, and the start then stops at the service `ollama` as "unhealthy". Let it listen on Docker's own address, which other computers cannot reach:
+
+```bash
+sudo systemctl edit ollama        # add the two lines:  [Service]   and   Environment="OLLAMA_HOST=172.17.0.1"
+sudo systemctl restart ollama
+OLLAMA_HOST=172.17.0.1 ollama list   # the command line needs the address too from now on
+```
+
+### Connect a local server in Studio
+
+For a stack that already runs with a provider key. Open **Models & Providers**, choose the card (**Ollama**, **LM Studio**, **vLLM or SGLang**, **Infinity**), enter the address and press **Connect**. Studio finds the models the server has, and you choose one under **New agents answer with** or in one agent's settings.
+
+- From the stack's containers, a server on the same machine is `http://host.docker.internal:<port>/v1`, not `localhost`. On Linux it must listen on more than `127.0.0.1` (see above).
+- The Brain itself stays on the model of its deploy file.
+
+### Setting the context window on Ollama
+
+The ready stack does this for you. Read it when you connect an Ollama yourself.
 
 Agentogami needs every model to have a context window of at least **64,000** tokens (`window-floor`), and it fits each request into the `window` its deploy file declares. **On Ollama that number is a declaration, not a setting: Agentogami cannot send it to Ollama.** Ollama's OpenAI-compatible endpoint (`/v1/chat/completions`, the one Agentogami uses) takes no context setting from a request: its own page says "The OpenAI API does not have a way of setting the context size for a model" ([Ollama: OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility), "Setting the local context size"; read 2026-12-10), and a request's `options.num_ctx` is dropped. Builds before this note sent `options.num_ctx` anyway, so an Ollama model ran with Ollama's own context (**4,096 tokens** on a machine with under 24 GiB of VRAM, [Ollama: context length](https://docs.ollama.com/context-length); older Ollama versions used 2,048) while Agentogami believed it had the declared window. Ollama then shortens a prompt that is too long for its context **without an error**, dropping the oldest messages, so long conversations and retrieved documents were cut silently. Current builds send nothing and say so instead.
 
@@ -115,6 +153,8 @@ A larger context needs more memory ([Ollama: context length](https://docs.ollama
 - `ollama ps` shows a `CONTEXT` column for each loaded model (a model is listed once it has answered a request).
 - In Studio, **Test connection** with the model question runs a *Check the context window* step that reads it from Ollama (`/api/ps`) and fails, naming both figures, when it is below the declared window. If Ollama does not say (an old version, or the model is not loaded yet) the step reports "context unknown" and does not count as verified.
 - `agentogami check` prints a `warning [ollama-window]` for every model on an Ollama server, because a command with no network access cannot see Ollama's setting.
+
+### A deploy file for your own agent
 
 Example `deploy/dev.yaml` for a delivered agent running on local **Ollama** (the file is named for its `environment`, which is `dev`, `test` or `prod`):
 

@@ -30,6 +30,8 @@ PRESETS = BRAIN / "deploy" / "presets"
 PRESET = PRESETS / "ollama"
 OVERRIDE = REPO / "deploy" / "compose.ollama.yml"
 GPU = REPO / "deploy" / "compose.ollama-gpu.yml"
+HOST = REPO / "deploy" / "compose.ollama-host.yml"
+MIXED = PRESETS / "ollama-mixed"
 ENV_FILE = REPO / ".env.ollama.example"
 
 
@@ -125,6 +127,21 @@ def test_the_presets_owner_and_plan_are_the_openrouter_presets():
     assert read(PRESET / "prod.plans.yaml") == read(PRESETS / "openrouter" / "prod.plans.yaml")
 
 
+def test_the_mixed_preset_answers_visitors_and_searches_on_this_machine_only(tmp_path, monkeypatch):
+    monkeypatch.chdir(BRAIN)
+    client = load_client(staged(tmp_path, MIXED), "prod")
+    built = [entry for role in ("client", "embedding") for entry in (client.spec.models[role].model, *client.spec.models[role].fallback)]
+    assert {entry.partition(":")[0] for entry in built} == {"local"}, "a visitor's words would leave the machine"
+    named = [entry for role in client.spec.models.values() for entry in (role.model, *role.fallback)]
+    assert {entry.partition(":")[0] for entry in (*named, *client.deploy.roles.values())} == {"local", "openrouter"}
+    ours, local, theirs = (read(PRESETS / name / "prod.yaml") for name in ("ollama-mixed", "ollama", "openrouter"))
+    assert ours["providers"]["local"] == local["providers"]["local"] and ours["identity"] == theirs["identity"]
+    rows, listed = ours["providers"]["openrouter"].pop("models"), theirs["providers"]["openrouter"].pop("models")
+    assert ours["providers"]["openrouter"] == theirs["providers"]["openrouter"]
+    assert rows == {name: listed[name] for name in rows}, "a price differs from the OpenRouter preset"
+    assert read(MIXED / "prod.plans.yaml") == read(PRESETS / "openrouter" / "prod.plans.yaml")
+
+
 # ---- the compose files and the .env file ----------------------------------------------------------------------------------------
 
 def test_the_override_pins_its_image_publishes_nothing_and_waits_for_the_models():
@@ -166,3 +183,13 @@ def test_the_env_file_names_files_that_exist_and_needs_no_key():
     assert not [name for name in settings if name.endswith("_API_KEY")]
     gpu = read(GPU)["services"]
     assert list(gpu) == ["ollama"] and gpu["ollama"]["deploy"]["resources"]["reservations"]["devices"][0]["driver"] == "nvidia"
+
+
+def test_an_ollama_outside_the_stack_takes_the_place_of_the_service_and_nothing_else_changes():
+    services = read(HOST)["services"]
+    assert list(services) == ["ollama"], "the preset, the setup step and live agents go on using the same name"
+    pipe = services["ollama"]
+    assert re.fullmatch(r"caddy:\d+\.\d+\.\d+-alpine", pipe["image"]) and not pipe.get("ports")
+    assert "http://:11434" in pipe["command"] and "${OLLAMA_SERVER:-host.docker.internal:11434}" in pipe["command"]
+    assert "--change-host-header" in pipe["command"], "an Ollama that listens on its own machine only answers 403 without it"
+    assert pipe["extra_hosts"] == ["host.docker.internal:host-gateway"]   # Linux has no such name of its own

@@ -6,6 +6,17 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- The whole stack runs on local models with no API key: `cp .env.ollama.example .env`, then `docker compose up -d --wait` starts Ollama,
+  downloads a chat model and the embedding model, and Studio, the Brain, the self-test, live agents and the knowledge search use them.
+  One more line connects an Ollama you already run, or your NVIDIA card. A mixed setup keeps the Brain on one OpenRouter key and answers
+  visitors on your machine. docs/QUICKSTART.md says what each kind of machine can do.
+- Studio connects a local model server in one step. "Connect" on the Ollama, LM Studio, vLLM or SGLang, or Infinity card finds the models and
+  saves the server, no key asked; the model lists show only models the server has, and "Test connection" asks one of them. Until now nothing
+  could save a local server, and the lists named models nobody had installed.
+- A live agent can use a model server that runs in a container of this machine (`AGENTOGAMI_GOLIVE_NETWORK`, docs/SELF-HOSTING.md), and a
+  deploy file for `prod` may give a declared local server (`server: ollama` or `vllm`) the price 0.
+- Fix: a document can be read with a local embedding model. A request was given up after 5 seconds, which a model server needs to load the
+  model, so the upload was refused each time.
 - Fix: a fallback model that rejects the request itself (HTTP 400), or that its provider no longer has (404), no longer ends a request the next model of the chain can answer.
   A provider can reject every request for one of its models for a while, a well-formed one included. When that model was the second
   of a chain of three, a run that had left its first model stopped there and the third was never asked. The request now goes on to the
