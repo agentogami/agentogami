@@ -1,0 +1,28 @@
+# tools.reviewed_digest is missing on purpose: only the live check may print it (docs/ADDING-A-CONNECTION.md, step 4), and it
+# has not run yet. Until it is pasted under tools, the offline checks refuse this entry and the platform leaves it out.
+catalog_version: 1
+slug: notion
+name: Notion
+also_called: [notion.so, notion.com, "notion workspace", "notion database", "notion wiki"]
+what_it_gives: Pages, databases and comments of a Notion workspace, to search, read, create and update.
+kind: mcp
+reach:
+  url: https://mcp.notion.com/mcp
+auth:
+  type: oauth
+tools:
+  read: [notion-search, notion-fetch, notion-query-data-sources, notion-get-comments, notion-get-users, notion-get-self,
+         notion-get-async-task]
+  write: [notion-create-pages, notion-update-page, notion-create-comment]
+  personal_data: [notion-search, notion-fetch, notion-query-data-sources, notion-get-comments, notion-get-users,
+                  notion-get-self, notion-create-pages, notion-update-page]
+steps: []
+probe: notion-get-self
+note: >-
+  A workspace of pages and databases; a database row is also a page. notion-search finds pages by topic or title;
+  notion-fetch opens one by its URL or ID and shows a database's fields. notion-query-data-sources reads rows: fetch the
+  database first for its collection address. notion-create-pages and notion-update-page add or change pages and rows; if one
+  returns a task, notion-get-async-task says when it is done. The connection sees everything the person who signed in can open,
+  so sign in with an account that sees only what this agent needs.
+source: https://developers.notion.com/guides/mcp/get-started-with-mcp
+reviewed: 2026-12-30
