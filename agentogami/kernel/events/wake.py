@@ -32,7 +32,11 @@ import asyncio
 import threading
 from collections.abc import Iterable
 
-__all__ = ["Wake", "notify", "subscribe", "subscribers", "unsubscribe"]
+__all__ = ["CLAIMABLE", "Wake", "notify", "subscribe", "subscribers", "unsubscribe"]
+
+# The name a worker's claim loop subscribes to in place of a run's ID (a run's ID starts with `run_`): the outbox notifies
+# it when a commit left a run to claim, whichever run it is.
+CLAIMABLE = "claimable"
 
 
 class Wake:

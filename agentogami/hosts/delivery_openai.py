@@ -87,6 +87,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from sqlalchemy import select
 
 from agentogami.contracts import (
     Conflict, GuardViolation, NotFound, Principal, RunStatus, StateUnavailable, TERMINAL_RUN_STATUSES,
@@ -97,6 +98,8 @@ from agentogami.hosts.delivery_widget import OPENAI_HOLD_CHARS, AnswerFilter, an
 from agentogami.hosts.run_citations import run_citations
 from agentogami.hosts.run_refusal import REFUSAL_MARK, close_unconfirmed, content_filter_refusal, unconfirmed_answer
 from agentogami.kernel.policy import scope_of
+from agentogami.kernel.state import tables
+from agentogami.kernel.state.request_keys import request_key_digest
 
 __all__ = ["LIMIT_TEXT", "OpenAIError", "SPOKEN_WORKING_TEXT", "WAITING_TEXT", "WORKING_TEXT", "final_text", "joinable_run", "openai_error_handler", "openai_router", "outcome", "rest_of"]
 
@@ -268,6 +271,16 @@ async def joinable_run(kernel: Any, principal: Principal, busy: Conflict, sessio
     return run.run_id
 
 
+async def already_asked(kernel: Any, principal: Principal, request_key: str) -> bool:
+    """Whether `principal` already started a run under `request_key`: this request is that one sent again."""
+    requests = tables.run_requests
+    async with kernel.host.units(scope_of(principal)) as uow:
+        return (await uow.session.execute(select(requests.c.run_id).where(
+            requests.c.client_id == principal.client_id, requests.c.tenant_id == principal.tenant_id,
+            requests.c.subject_id == principal.subject_id,
+            requests.c.request_key == request_key_digest(request_key)))).first() is not None
+
+
 def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryConfig, *,
                   stop: asyncio.Event | None = None, limiter: Any = None) -> APIRouter:
     """`/v1/models` and `/v1/chat/completions` (the module docstring)."""
@@ -364,9 +377,11 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
         session_id = _session(principal, header, system, first_user, user)
         joined_run = False   # a retry that follows a run already being written (below)
         request_key = f"oai-{hashlib.sha256(idem.encode()).hexdigest()[:40]}" if idem else f"oai-{_secrets.token_hex(16)}"
+        known_key = False    # the host already held this Idempotency-Key when the request came
         model = model_id   # The caller's `model` is read by nothing; the answer names this agent's one model (GET /v1/models)
         try:
             await refuse_erased_start(kernel.host.units, principal, session_id, text, request_key, False)
+            known_key = bool(idem) and await already_asked(kernel, principal, request_key)
             try:
                 run_id = await kernel.runtime._start_authenticated(principal, session_id, text, request_key, False, mode="work")
             except Conflict as busy:
@@ -391,9 +406,9 @@ def openai_router(kernel: Any, authenticator: Authenticator, delivery: DeliveryC
             raise OpenAIError(404, "not found", kind="invalid_request_error") from None
         except StateUnavailable:
             raise OpenAIError(503, "durable state is unavailable", kind="server_error") from None
-        if idem and not joined_run:
+        if known_key and not joined_run:
             # A replay with the same Idempotency-Key returns the stored run with no Conflict, so it is a join too when that run is
-            # past ADMITTED (it may be mid-answer). A read that fails counts as joined: that only costs this request its live text.
+            # past ADMITTED (it may be mid-answer). A first request is no join, however soon the worker took its run. A read that fails counts as joined: that only costs this request its live text.
             try:
                 async with kernel.host.units(scope_of(principal)) as uow:
                     joined_run = (await uow.runs.get(run_id)).status is not RunStatus.ADMITTED
