@@ -14,6 +14,9 @@ The date records this development entry, not a publication date.
   saves the server, no key asked; the model lists show only models the server has, and "Test connection" asks one of them. Until now nothing
   could save a local server, and the lists named models nobody had installed. In Docker each card starts with `host.docker.internal`, the
   address that works there; `localhost` asked Studio itself and read "No models found at this address".
+- A live agent can answer a voice platform. With the request header `X-Agentogami-Voice: on` on `/v1/chat/completions`, the answer leaves
+  sentence by sentence as the model writes it, a note such as "Let me check." is spoken before a tool runs, and nothing asks to take spoken
+  words back. Without the header nothing changes.
 - A live agent can use a model server that runs in a container of this machine (`AGENTOGAMI_GOLIVE_NETWORK`, docs/SELF-HOSTING.md), and a
   deploy file for `prod` may give a declared local server (`server: ollama` or `vllm`) the price 0.
 - Fix: a document can be read with a local embedding model. A request was given up after 5 seconds, which a model server needs to load the
@@ -33,9 +36,6 @@ The date records this development entry, not a publication date.
 - Fix: a model on vLLM can call a tool that takes no arguments. One tool marked strict made vLLM check every call by a grammar that
   refuses a call without arguments from Qwen, so the model invented one, was refused each time, and the Brain could not finish its turn.
 - Fix: the budget lets a reranker's call through. It refused each one, so a configured reranker was never used.
-- A live agent can answer a voice platform. With the request header `X-Agentogami-Voice: on` on `/v1/chat/completions`, the answer leaves
-  sentence by sentence as the model writes it, a note such as "Let me check." is spoken before a tool runs, and nothing asks to take spoken
-  words back. Without the header nothing changes.
 - Security updates of Studio's npm packages: markdown-it 15.0.3, react-router-dom 6.30.6, postcss 8.5.35, browserslist 4.30.0, source-map-js 1.3.0 and baseline-browser-mapping 2.11.46.
 - Security update of Studio's build tool: Vite 6.4.6 with esbuild 0.25.12. No page changes, and the built files keep their names.
 - Security updates of dependencies: PydanticAI 1.107.7, fastmcp 3.4.10, and certifi 2026.10.18 in the inputs of the sandbox image. A sandbox
