@@ -3,4 +3,4 @@
 Keep this literal readable by setuptools without importing the package runtime.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

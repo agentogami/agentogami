@@ -1,11 +1,13 @@
 # Changelog
 
-## [0.1.0] - 2026-10-15
+## [Unreleased]
 
-Unreleased local development snapshot; this is not a published release.
-The date records this development entry, not a publication date.
+- A live agent can answer a voice platform. With the request header `X-Agentogami-Voice: on` on `/v1/chat/completions`, the answer leaves
+  sentence by sentence as the model writes it, a note such as "Let me check." is spoken before a tool runs, and nothing asks to take spoken
+  words back. Without the header nothing changes.
 
-- Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+## [0.2.0] - 2026-12-31
+
 - The whole stack runs on local models with no API key: `cp .env.ollama.example .env`, then `docker compose up -d --wait` starts Ollama,
   downloads a chat model and the embedding model, and Studio, the Brain, the self-test, live agents and the knowledge search use them.
   One more line connects an Ollama you already run, or your NVIDIA card. A mixed setup keeps the Brain on one OpenRouter key and answers
@@ -14,9 +16,6 @@ The date records this development entry, not a publication date.
   saves the server, no key asked; the model lists show only models the server has, and "Test connection" asks one of them. Until now nothing
   could save a local server, and the lists named models nobody had installed. In Docker each card starts with `host.docker.internal`, the
   address that works there; `localhost` asked Studio itself and read "No models found at this address".
-- A live agent can answer a voice platform. With the request header `X-Agentogami-Voice: on` on `/v1/chat/completions`, the answer leaves
-  sentence by sentence as the model writes it, a note such as "Let me check." is spoken before a tool runs, and nothing asks to take spoken
-  words back. Without the header nothing changes.
 - A live agent can use a model server that runs in a container of this machine (`AGENTOGAMI_GOLIVE_NETWORK`, docs/SELF-HOSTING.md), and a
   deploy file for `prod` may give a declared local server (`server: ollama` or `vllm`) the price 0.
 - Fix: a document can be read with a local embedding model. A request was given up after 5 seconds, which a model server needs to load the
@@ -458,47 +457,6 @@ The date records this development entry, not a publication date.
 - Fix: the self-test judge now sees what the client typed to the designer before the test started (the newest whole messages up to 16,384 characters, only messages a person sent, inside the same untrusted block as the passages), so a fact or rule the client gave only in chat counts as given. Before, an agent built from one message failed cases for rules the client had stated (a cancellation fee, a same-day emergency cutoff), because the judge saw them only in the agent's instructions, which are not evidence that a rule holds. A rule only the instructions hold is still not given. The grounding criteria name the client's messages as a source of rules.
 - Fix: a Stop pressed in Studio now runs the host's before-stop step (a host plugin's last usage read of the agent), so a live turn just before Stop is accounted for at once. The plugin set the step on `app.state.golive`, but the Stop route Studio calls was mounted with a Go live entry of its own that never had it. The hook now lives on the kernel, so every Go live entry of the app reads the one hook; a plugin registers it as before.
 - A live team (internal) agent now answers the platform's usage report (`GET /api/internal/usage`) as a customer agent does, opened by the same gateway secret its team chat checks, so a host plugin that accounts for live agents' model use reads a team agent's too (it runs on the platform's model keys as well). Anyone else still gets the plain 404, and an internal agent without the team chat has no such route. A served team agent gets it after its next Go live. The team door's pause of a run-starting message (the billing object's `owner_pause`) is now covered by tests.
-- Centralize the core version in `agentogami._version` while preserving `agentogami.__version__`.
-- Add offline release metadata validation (`scripts/check_release.py` and `scripts/release_dry_run.py`) using supplied publication evidence.
-
-### Changed
-
-- Fixing by itself is offered, not automatic. A workspace whose owner never chose reads the autopilot window as off, so a build stops at its test report: no repair round, no platform turn after the build and none on new raised answers start by themselves. The report says the person can go live as it is or ask the designer to fix what failed ("Ask designer to fix" drafts that message; the person sends it, and any change goes through the normal approval). The build card's Turn on keeps today's automatic rounds, with the same window, cap and limits. A build card prepared under the earlier default is refused with "prepare again".
-- The default day spending limit of a designed agent is now its own setting, **5 a day** in the deployment budget's currency (operator setting: `AGENTOGAMI_DESIGNED_AGENT_DAY_LIMIT`), instead of the deployment's own day cap, which every client shares. The deployment's own `budget.per_deployment_day` stays the most a person or the designer may set. A design saved earlier with the deployment's cap filled in keeps that figure until it is changed.
-- A designed agent's day spending limit is now a setting with a default instead of a refusal: a design saved without `budget.per_deployment_day` takes the deployment's own day limit (and a build of an older draft without one compiles it), the build card shows it as "Daily spending limit" with how to change it, a figure the person or the designer set is kept, and a figure above the deployment's own is refused naming that maximum (the build never compiles one above it). Additive: the build card gains `per_day_budget`.
-- Go live: with no `golive.routes.yaml`, customer-facing agents are now served on the server's own managed model services (the route internal agents use), with no named region, and Studio, the route record and the export say so; previously a missing file refused them. The named-region rule is now opt-in: **an operator who relied on the missing file meaning the strict rule must now write `policy: client` in `golive.routes.yaml`**. A present but unusable routes or deployments file, and an assignment to a refused route, still refuse the serve. Additive on the wire: the Go live view's `route` gains `managed` (default `false`); the deployer's heartbeat gains `deployments_usable` and `assigned_refused`.
-
-### Fixed
-
-- Go live right after another agent was stopped no longer answers "at capacity" on a server with one place left: the port the stopped agent gave back counts as free at once, not about a minute later.
-- Studio's Operator area on a window that is wide but not wide enough for two columns (a folded phone, a small tablet, a laptop with Studio's sidebar open): the table text no longer breaks letter by letter. The section links become one scrolling row above the content when the area is under 61rem wide, and the People, Models, Brain skills, Copies and Billing tables become cards when the content column is under 44rem, by the width the area really has and not the window's. Pills, buttons, hashes and model names stay in one piece.
-- A self-test case whose run, or whose judge's run, stopped before a verdict (for example on a spending limit) is now reported as not graded. Before, every such test written from the client's own words said "the check could not tell whether the agent's answer passed it", the summary under it listed it as "not met", and the score bar drew it red with the failed answers. Now the list says its test stopped before a verdict, the summary says "not graded" (`client_request_tests[].graded`, `client_requests[].outcome` `not_graded`), the bar is red only for answers that failed (the review card's `gates.failed`), and a case stopped by a limit names it: `run stopped before completing (limit_reached: budget)`, which Studio says in plain words. A real failure is unchanged: an answer that fails the client's request is still "not met".
-- A self-test on an account whose spending limit for today is nearly used now finishes graded or says plainly why it did not. Each case or judge model call holds its request's upper bound (input plus its output cap at list price) on the person's day row until it settles, so four attempts at once held more than the few cents an unpaid account had left, and the next attempts were refused at admission (`limit_reached: budget`, nothing reserved) and left ungraded, though the test itself had spent cents. Now: the self-test does not start when today's room is smaller than one answer of the built agent needs (`QualityRefused` code `day_limit`, one sentence with both amounts; the build is done and the agent can go live); the driver starts only as many attempts as today's room holds, from the case allowance until the first attempts' real footprint is known; an attempt stopped by the shared day row while its own allowance had room runs once more when room frees, through the same admission, and its check likewise; when the day row is settled up to its allowance the test stops once, keeps every graded case and says the rest were not graded because today's spending limit was reached (`incomplete_reason` `day_limit`, the designer's "Not finished" line too). A refused admission still writes nothing, the brake's rules are unchanged, and a person at their limit gets no extra spend.
-- A self-test with cases that were not graded no longer counts them as tests that did not pass anywhere in Studio. The header and the Tests chip count the graded tests ("2 of 3 graded tests passed · 8 not graded", "2/3"), as do the test report, the dock and the agent page; the Quality tab says "2 of 3 graded passed · 1 did not pass · 8 not graded", lists the cases that were not graded in their own grey group (not under "Questions that did not pass" as "Could not tell"), and its "Stopped early" badge is neutral, not red. When no answer failed and the rest were not graded, the review, Go live and test report cards say the test could not finish and offer to run it again instead of asking the designer to fix them. The review card's `test` carries the report's `failed` count (additive), and the tracker's test step says "N of M graded test questions passed; K were not graded". English and Persian; with every case graded nothing changes.
-- `run.limit_reached` now names which budget row stopped a budget stop (`limit_scope`: `deployment`, `principal`, `root_run`, `child_run`; additive, absent on other stops), from the brake's refusal; the public `LimitReached` constructor is unchanged.
-- The build card's self-test limit shows what this account may spend today when that is lower than the self-test cap (`GET /api/account/day-limit` `day_allowance`, the smaller of today's deployment and personal allowances), with one line saying so, in English and Persian.
-- Fix: an agent whose Go live failed (the deployer answered its request `failed` and nothing of it is left running) counted as a live agent against the plan's live-agent limit, so an account allowed one live agent could not start any agent until the failed one was stopped. The count now leaves such an agent out; an agent that is serving, starting, waiting for the deployer, or failed with its previous version still serving still counts, so two quick starts cannot both pass and a failed attempt cannot be used to get two agents live.
-
-### Upgrade notes: the 0030 maintenance stop
-
-Migration 0030 (digest-only request keys, `erased_runs`, `artifact_write_intents`) is a contract
-step. This release needs one maintenance stop for any database that already holds data:
-
-1. Stop every older deployment (API, workers and scanner).
-2. Run `agentogami migrate`. It applies the expand steps and stops at 0029.
-3. Run `agentogami migrate --contract`. It applies 0030 and the expand steps queued behind it
-   (0031 quality journal, 0032 erased message purge and 0033 quality build tasks) together.
-4. Start this release. It refuses to open a database that is still below 0030.
-
-There is no rollback below 0030. Work left pending (an unsettled approval, for example) cannot
-cross 0030 through the supported path, and `--contract` refuses it; settle it first. A fresh
-database reaches head with both commands.
-
-### Upgrade note: 0040, no mixed-version fleet
-
-Migration 0040 adds the credential card's "belongs only to this client" mark (an expand step). Run
-every instance on this build before anyone uses the box: an older build does not clear the mark
-when it stores a new value, so a mixed fleet can leave a re-stored credential marked.
 - Operator area fixes. The Overview warns, as it does for money, when live agents reach 80% of the room the deployer has (a banner, and a mark beside the Operator entries; every place taken is the stronger state); `GET /api/admin/spend-today` carries `live_capacity` beside the day's spend and the overview's `now` gains the same block. Failed runs are counted by their recorded reason (the `run.failed` event's fixed code, else the error's class name) instead of all as unknown. The Changes list names "Back to the server file" as such (`route_file`) and lists a new key that was not saved (`key_refused`) and a check of a key (`key_tested`), each with who, when and the outcome, never with any part of the key: migration 0071 widens `operator_audit`'s action and detail checks (forward-only expand). "Last used" on the keys table shows the UTC day the server recorded (west of UTC it showed the day before). The account page of the operator area is named "Your account" and says it shows the operator's own account, while the Overview counts every account. `GET /api/auth/session` says whether a bearer token sent with it is an operator's (`token_operator`, only when a token is sent), so Studio no longer calls an admin route for an ordinary account; the admin routes still answer a non-operator 404.
 - Fix (Studio): a finished self-test that graded none of its answers says why, in the same words in the header, the dock, the Go live and Tests cards, the notice under the conversation, Advanced > Checks and Advanced > Tests: the questions were answered but the automatic checker could not judge them (with what to do), the test stopped before grading them, or none of them could run. It no longer says "could not run" when the questions ran, nor "0 of N passed" or "0 of 0 graded". The review card's `test` carries a new optional `ungraded` (`could_not_run`, `stopped`, `no_verdict`, from each case's stored reason) and its `gates` a new `incomplete` count; both default to empty, so older clients read as before.
 - Fix: "Start improving" is no longer offered after a self-test that graded none of its answers; the improvement panel says there is nothing to improve from yet and to run the self-test again.
@@ -543,3 +501,51 @@ when it stores a new value, so a mixed fleet can leave a re-stored credential ma
 - Fix (designer): its Go live facts say that a customer agent's chat page and chat box take a visitor's documents once the client chooses who may attach (Documents from visitors, off by default), and that a team chat takes its team's. Asked for a public agent whose visitors attach a file, it answered that it could not verify the chat takes one and proposed no build.
 - Studio and docs: three small paper-fold motions, each played once and never looped, and none under reduced motion. An approval card shows a small envelope beside its title whose flap folds shut and a seal lands on it (once for each approval). "How it answered" unfolds its steps one by one when you open it, in place of the old fade of the whole panel. The docs home shows paper cranes rising from an open book next to the title when the page opens, then a still picture. The brand guide (`packages/brand/ORIGAMI.md`) lists them.
 - Fix (Studio): when the read of where an agent stands fails, the line under its name is left out. It stayed in its loading state, and nothing ended it by itself.
+
+### Changed
+
+- Fixing by itself is offered, not automatic. A workspace whose owner never chose reads the autopilot window as off, so a build stops at its test report: no repair round, no platform turn after the build and none on new raised answers start by themselves. The report says the person can go live as it is or ask the designer to fix what failed ("Ask designer to fix" drafts that message; the person sends it, and any change goes through the normal approval). The build card's Turn on keeps today's automatic rounds, with the same window, cap and limits. A build card prepared under the earlier default is refused with "prepare again".
+- The default day spending limit of a designed agent is now its own setting, **5 a day** in the deployment budget's currency (operator setting: `AGENTOGAMI_DESIGNED_AGENT_DAY_LIMIT`), instead of the deployment's own day cap, which every client shares. The deployment's own `budget.per_deployment_day` stays the most a person or the designer may set. A design saved earlier with the deployment's cap filled in keeps that figure until it is changed.
+- A designed agent's day spending limit is now a setting with a default instead of a refusal: a design saved without `budget.per_deployment_day` takes the deployment's own day limit (and a build of an older draft without one compiles it), the build card shows it as "Daily spending limit" with how to change it, a figure the person or the designer set is kept, and a figure above the deployment's own is refused naming that maximum (the build never compiles one above it). Additive: the build card gains `per_day_budget`.
+- Go live: with no `golive.routes.yaml`, customer-facing agents are now served on the server's own managed model services (the route internal agents use), with no named region, and Studio, the route record and the export say so; previously a missing file refused them. The named-region rule is now opt-in: **an operator who relied on the missing file meaning the strict rule must now write `policy: client` in `golive.routes.yaml`**. A present but unusable routes or deployments file, and an assignment to a refused route, still refuse the serve. Additive on the wire: the Go live view's `route` gains `managed` (default `false`); the deployer's heartbeat gains `deployments_usable` and `assigned_refused`.
+
+### Fixed
+
+- Go live right after another agent was stopped no longer answers "at capacity" on a server with one place left: the port the stopped agent gave back counts as free at once, not about a minute later.
+- Studio's Operator area on a window that is wide but not wide enough for two columns (a folded phone, a small tablet, a laptop with Studio's sidebar open): the table text no longer breaks letter by letter. The section links become one scrolling row above the content when the area is under 61rem wide, and the People, Models, Brain skills, Copies and Billing tables become cards when the content column is under 44rem, by the width the area really has and not the window's. Pills, buttons, hashes and model names stay in one piece.
+- A self-test case whose run, or whose judge's run, stopped before a verdict (for example on a spending limit) is now reported as not graded. Before, every such test written from the client's own words said "the check could not tell whether the agent's answer passed it", the summary under it listed it as "not met", and the score bar drew it red with the failed answers. Now the list says its test stopped before a verdict, the summary says "not graded" (`client_request_tests[].graded`, `client_requests[].outcome` `not_graded`), the bar is red only for answers that failed (the review card's `gates.failed`), and a case stopped by a limit names it: `run stopped before completing (limit_reached: budget)`, which Studio says in plain words. A real failure is unchanged: an answer that fails the client's request is still "not met".
+- A self-test on an account whose spending limit for today is nearly used now finishes graded or says plainly why it did not. Each case or judge model call holds its request's upper bound (input plus its output cap at list price) on the person's day row until it settles, so four attempts at once held more than the few cents an unpaid account had left, and the next attempts were refused at admission (`limit_reached: budget`, nothing reserved) and left ungraded, though the test itself had spent cents. Now: the self-test does not start when today's room is smaller than one answer of the built agent needs (`QualityRefused` code `day_limit`, one sentence with both amounts; the build is done and the agent can go live); the driver starts only as many attempts as today's room holds, from the case allowance until the first attempts' real footprint is known; an attempt stopped by the shared day row while its own allowance had room runs once more when room frees, through the same admission, and its check likewise; when the day row is settled up to its allowance the test stops once, keeps every graded case and says the rest were not graded because today's spending limit was reached (`incomplete_reason` `day_limit`, the designer's "Not finished" line too). A refused admission still writes nothing, the brake's rules are unchanged, and a person at their limit gets no extra spend.
+- A self-test with cases that were not graded no longer counts them as tests that did not pass anywhere in Studio. The header and the Tests chip count the graded tests ("2 of 3 graded tests passed · 8 not graded", "2/3"), as do the test report, the dock and the agent page; the Quality tab says "2 of 3 graded passed · 1 did not pass · 8 not graded", lists the cases that were not graded in their own grey group (not under "Questions that did not pass" as "Could not tell"), and its "Stopped early" badge is neutral, not red. When no answer failed and the rest were not graded, the review, Go live and test report cards say the test could not finish and offer to run it again instead of asking the designer to fix them. The review card's `test` carries the report's `failed` count (additive), and the tracker's test step says "N of M graded test questions passed; K were not graded". English and Persian; with every case graded nothing changes.
+- `run.limit_reached` now names which budget row stopped a budget stop (`limit_scope`: `deployment`, `principal`, `root_run`, `child_run`; additive, absent on other stops), from the brake's refusal; the public `LimitReached` constructor is unchanged.
+- The build card's self-test limit shows what this account may spend today when that is lower than the self-test cap (`GET /api/account/day-limit` `day_allowance`, the smaller of today's deployment and personal allowances), with one line saying so, in English and Persian.
+- Fix: an agent whose Go live failed (the deployer answered its request `failed` and nothing of it is left running) counted as a live agent against the plan's live-agent limit, so an account allowed one live agent could not start any agent until the failed one was stopped. The count now leaves such an agent out; an agent that is serving, starting, waiting for the deployer, or failed with its previous version still serving still counts, so two quick starts cannot both pass and a failed attempt cannot be used to get two agents live.
+
+## [0.1.0] - 2026-10-15
+
+Unreleased local development snapshot; this is not a published release.
+The date records this development entry, not a publication date.
+
+- Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- Centralize the core version in `agentogami._version` while preserving `agentogami.__version__`.
+- Add offline release metadata validation (`scripts/check_release.py` and `scripts/release_dry_run.py`) using supplied publication evidence.
+
+### Upgrade notes: the 0030 maintenance stop
+
+Migration 0030 (digest-only request keys, `erased_runs`, `artifact_write_intents`) is a contract
+step. This release needs one maintenance stop for any database that already holds data:
+
+1. Stop every older deployment (API, workers and scanner).
+2. Run `agentogami migrate`. It applies the expand steps and stops at 0029.
+3. Run `agentogami migrate --contract`. It applies 0030 and the expand steps queued behind it
+   (0031 quality journal, 0032 erased message purge and 0033 quality build tasks) together.
+4. Start this release. It refuses to open a database that is still below 0030.
+
+There is no rollback below 0030. Work left pending (an unsettled approval, for example) cannot
+cross 0030 through the supported path, and `--contract` refuses it; settle it first. A fresh
+database reaches head with both commands.
+
+### Upgrade note: 0040, no mixed-version fleet
+
+Migration 0040 adds the credential card's "belongs only to this client" mark (an expand step). Run
+every instance on this build before anyone uses the box: an older build does not clear the mark
+when it stores a new value, so a mixed fleet can leave a re-stored credential marked.

@@ -48,7 +48,7 @@ def test_release_wheel_preserves_core_version_from_single_source(wheel: zipfile.
     (metadata_name,) = (name for name in wheel.namelist() if name.endswith(".dist-info/METADATA"))
     metadata = Parser().parsestr(wheel.read(metadata_name).decode("utf-8"))
     assert metadata["Name"] == "agentogami"
-    assert metadata["Version"] == "0.1.0"
+    assert metadata["Version"] == "0.2.0"
     assert "agentogami/_version.py" in wheel.namelist()
 
 
