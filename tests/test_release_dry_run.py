@@ -64,7 +64,7 @@ def test_release_pr_dry_run_accepts_empty_and_annotated_remote(dry_tree, output)
     {"stdout": f"{SHA}\trefs/tags/v0.0.9^{{}}\n".encode()},
     {"stdout": f"{SHA}\trefs/tags/v0.0.9\n{'b' * 40}\trefs/tags/v0.0.9\n".encode()},
     {"stdout": f"{SHA}\trefs/tags/bad..name\n".encode()},
-    {"stdout": f"{SHA}\trefs/tags/v0.1.0\n".encode()},
+    {"stdout": f"{SHA}\trefs/tags/v0.2.0\n".encode()},
 ])
 def test_release_pr_dry_run_refuses_unknown_stale_malformed_or_published(dry_tree, change):
     module = load_dry_run()
@@ -347,9 +347,9 @@ def test_release_pr_refusal_names_the_check_for_each_other_failure_without_remot
 
 def test_release_pr_refusal_names_the_checker_reason_for_a_published_tag_and_a_missing_changelog(dry_tree, capsys):
     module = load_dry_run()
-    published = module.TagListing(REPOSITORY, f"{SHA}\trefs/tags/v0.1.0\n".encode(), 0, True, time.monotonic())
+    published = module.TagListing(REPOSITORY, f"{SHA}\trefs/tags/v0.2.0\n".encode(), 0, True, time.monotonic())
     err = refusal(module, dry_tree, capsys, transport=lambda repo, git: replace(published, observed_at=time.monotonic()))
-    assert "check: checker; Existing release metadata checker refused the candidate: Release refused: v0.1.0 is already published" in err
+    assert "check: checker; Existing release metadata checker refused the candidate: Release refused: v0.2.0 is already published" in err
     (dry_tree / "CHANGELOG.md").write_bytes(b"# Changelog\n")
     assert "check: changelog; Candidate needs exactly one dated changelog section" in refusal(module, dry_tree, capsys)
     (dry_tree / "agentogami/_version.py").write_bytes(b'__version__ = "not-semver"\n')
