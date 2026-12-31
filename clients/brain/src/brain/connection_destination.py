@@ -132,11 +132,15 @@ class CatalogNeed(ConnectionNeed):
     stages the server from the reviewed entry: its address, sign-in and scopes never come from the model's arguments."""
     catalog: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,31}$")] | None = Field(default=None, description=(
         "A ready connection's slug from find_connection: the platform fills the address, sign-in, scopes and card from it."))
+    address: Annotated[str, StringConstraints(max_length=63)] | None = Field(default=None, description=(
+        "With catalog, when find_connection asks for it: only the client's own part of the address."))
 
     @model_validator(mode="after")
     def _catalog_alone(self):
         if self.catalog is not None and self.destination is not None:
             raise ValueError("a ready connection takes no destination")
+        if self.address is not None and self.catalog is None:
+            raise ValueError("address goes with catalog")
         return self
 
 
@@ -282,7 +286,7 @@ class BrainConnectionDestination(BrainNoteDestination):
         args = prepared.model_dump(mode="json")["args"]
         parsed = CatalogNeed.model_validate(args)
         if parsed.catalog is not None:
-            return self._from_catalog(action, args, parsed.catalog, check)
+            return self._from_catalog(action, args, parsed.catalog, check, parsed.address)
         if principal is not None and kind_closed(principal, parsed.kind, parsed.destination):
             return ToolOutcome.no_effect_failure(model_result=json.dumps({"ok": False, "error": KIND_CLOSED}))
         if (parsed.kind == "http" and _SHOP_WORDS.search(f"{parsed.service} {parsed.ref} {parsed.scope}")
@@ -293,12 +297,16 @@ class BrainConnectionDestination(BrainNoteDestination):
             return ToolOutcome.no_effect_failure(model_result=json.dumps({"ok": False, "error": shop_refusal(self.shop)}))
         return self._record(action, args, parsed.model_dump(exclude_none=True, by_alias=True), check)
 
-    def _from_catalog(self, action, args, slug, check):
+    def _from_catalog(self, action, args, slug, check, address=None):
         """A ready connection: the server is staged and the card filled from the reviewed entry `slug`, whatever else the
         arguments say. An MCP server with a sign-in or a key and a web API whose entry holds its requests are opened this way."""
         def refused(error):
             return ToolOutcome.no_effect_failure(model_result=json.dumps({"ok": False, "error": error}))
-        plan = None if self.catalog is None else self.catalog.staging(slug)
+        held = None if self.connectors is None else self.connectors.held_url(slug)
+        try:
+            plan = None if self.catalog is None else self.catalog.staging(slug, address=address, held=held)
+        except ValueError as error:
+            return refused(str(error)[:1000])
         if plan is None:
             return refused(f"there is no ready connection named {slug!r}; find_connection lists the ready connections")
         if plan["connector"] is not None:
@@ -322,17 +330,26 @@ class BrainConnectionDestination(BrainNoteDestination):
         return self._record(action, args, need, check, follow=follow)
 
     def _web_api_from_catalog(self, action, args, plan, check, refused):
-        """The card of a ready web API: its connector is staged as propose_connector stages one, and the card names its key's ref."""
+        """The card of a ready web API: its connector is staged as propose_connector stages one, and the card names its key's ref. A
+        connection with two values has a card for each: the call opens the one whose ref it names, and the first otherwise."""
         if self.connectors is None:
             return refused("ready connections are unavailable on this host")
-        staged, error = self.connectors.open_catalog(plan["slug"], action.idempotency_key, check)
+        staged, error = self.connectors.open_catalog(plan, action.idempotency_key, check)
         if error is not None:
             return refused(error[:1000])
-        ref, module, name = staged["refs"][0], staged["module"], plan["name"]
-        need = CatalogNeed.model_validate({"ref": ref, "service": plan["service"], "kind": "http", "scope": plan["card_scope"],
+        module, name = staged["module"], plan["name"]
+        ref = args["ref"] if args["ref"] in staged["refs"] else staged["refs"][0]
+        value = next((words for end, words in plan["values"].items() if ref.endswith("_" + end)), None)
+        service = plan["service"] if value is None else f"{plan['label']}, {value}: {plan['gives']}"[:200]
+        need = CatalogNeed.model_validate({"ref": ref, "service": service, "kind": "http", "scope": plan["card_scope"],
                                            "catalog": plan["slug"]}).model_dump(exclude_none=True)
-        follow = (f"The card for {plan['label']} is open; the client pastes the key on it, never in the chat. When they say they have, "
-                  f"call test_connection on {ref}, then switch the connector on with propose_agent_ops set_tool on its module {module}. "
+        others = [other for other in staged["refs"] if other != ref]
+        opened = (f"The card for {plan['label']} is open; the client pastes the key on it, never in the chat. When they say they have, "
+                  if value is None else
+                  f"The card for the {value} of {plan['label']} is open; the client pastes it there, never in the chat. This connection takes "
+                  f"{len(staged['refs'])} values, each on its own card: open the other the same way, with ref {', '.join(others)}, if it is not "
+                  "open yet. When the client says that all are in, ")
+        follow = (f"{opened}call test_connection on {ref}, then switch the connector on with propose_agent_ops set_tool on its module {module}. "
                   f"Its tools: {', '.join(staged['tools'])}. To choose others (a change joins only when you name it) or to let website "
                   f"visitors use a read, call propose_connector with source catalog and name {name} (text: its name), with operations, "
                   "public or lookup, and switch on the module it returns.")

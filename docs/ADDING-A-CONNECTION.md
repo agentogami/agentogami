@@ -22,8 +22,8 @@ put in your pull request.
   person first.
 
 Two kinds are opened from the catalog and checked live: `kind: mcp` (a vendor's own remote MCP server, with a sign-in or a
-key) and `kind: http` with `tools.requests` (a vendor's web API, with a key; see "A web API"). An entry of another kind, or an
-`http` entry without `requests`, is accepted by the format and shown by the lookup, so the Brain can tell the person what to do,
+key) and `kind: http` with `tools.requests` (a vendor's web API, with a key or with a client ID and secret; see "A web API"). An entry of another
+kind, or an `http` entry without `requests`, is accepted by the format and shown by the lookup, so the Brain can tell the person what to do,
 and it connects as it would without the catalog.
 
 ## The format, field by field
@@ -70,16 +70,18 @@ reviewed: 2026-12-11
 | `also_called` | Other names a person may use: the vendor's domain, a product name, plain words ("booking page"). At most 12. |
 | `what_it_gives` | One line: what the agent can read or do with it. |
 | `kind` | `mcp` (the vendor's own remote MCP server), `http` (a web API), `database` or `email`. |
-| `reach.url` | The vendor's own server address. For `mcp`, the remote MCP endpoint. https, a public host name, no query string. |
-| `auth.type` | `oauth`: the person signs in on the card; the server must let clients register themselves. `key`: the person pastes one key on the card. `oauth_registered`: the server needs an app registered by hand; not available yet. |
+| `reach.url` | The vendor's own server address. For `mcp`, the remote MCP endpoint. https, a public host name, no query string. For `http`, one part may be the person's own; see "An address of its own per account". |
+| `reach.asks` | Only with such an address: what to ask the person for, in plain words, with an example. |
+| `auth.type` | `oauth`: the person signs in on the card; the server must let clients register themselves. `key`: the person pastes one key on the card. `client_credentials` (for `http`): the person pastes a client ID and a client secret, each on its own card; see "A client ID and secret". `oauth_registered`: the server needs an app registered by hand; not available yet. |
 | `auth.header` | For `key` only: the header the key goes in (for example `X-Api-Key`). Leave it out to send the key as a bearer token. |
+| `auth.token_url`, `auth.token_header` | For `client_credentials` only: the vendor's token address, and the header its API reads the token from when that is not a bearer token. |
 | `scopes.read`, `scopes.write` | The sign-in scopes. Today the card asks for the read scopes only; ask for the smallest that work. |
 | `tools.reviewed_digest` | The digest the live check prints. Required for `mcp`. |
 | `tools.read` | The tools that only read. Each one must really only read: you are vouching for it. |
 | `tools.write` | The tools that change something. |
 | `tools.personal_data` | The tools that show or touch other people's data (each also listed in `read` or `write`). |
 | `tools.requests` | For `http`: what each tool sends, one request for every tool in `read` and `write`. See "A web API". |
-| `steps` | For `key`: at most five plain steps telling the person where to find the key. |
+| `steps` | For `key` and `client_credentials`: at most five plain steps telling the person where to find the key. |
 | `probe` | One harmless read that needs no argument and proves the connection works. It must be in `tools.read`. |
 | `note` | About five lines for the agent: what the system is for and how its tools fit together. At most 600 characters. |
 | `source` | The vendor's documentation page for the server or API. |
@@ -184,6 +186,39 @@ What the platform does with it:
 There is no `reviewed_digest`: the requests are in the file you reviewed, so a server cannot change them. Ask only for the fields
 the agent needs when the API lets you choose them in the query.
 
+### An address of its own per account
+
+Some vendors give each account a host of its own, such as `blue-lamp.shops.example.com`. Write the part that differs as a name in
+braces, and say in `reach.asks` what to ask for:
+
+```yaml
+reach:
+  url: https://{shop}.shops.example.com/api/2026-10
+  asks: The first part of the shop's own address, for example blue-lamp from blue-lamp.shops.example.com.
+```
+
+The Brain asks the person and gives the answer as `address` when it opens the card. The part stands once, as the whole first label of
+the vendor's own host, and the value is one label: lowercase letters, digits and hyphens. A dot, a slash, an `@` or a port is
+refused, so a value can only name another account at the same vendor, never another server. Before you send the entry, check that
+the vendor alone hands out names under the rest of the host. An address that differs in any other place cannot be written yet.
+
+### A client ID and secret
+
+Some APIs take no permanent key. An app has a client ID and a client secret, and exchanges them for a token that ends after some
+hours (OAuth 2.0's client credentials grant):
+
+```yaml
+auth:
+  type: client_credentials
+  token_url: https://{shop}.shops.example.com/oauth/token
+  token_header: X-Shop-Access-Token
+```
+
+The person pastes the two values on two cards. The platform sends them only to `token_url`, keeps the token in memory, gets a new one
+before it ends, and sends it as a bearer token, or as the bare value of `token_header` when the API reads it from a header of its
+own. `token_url` uses the same `{name}` as `reach.url`, or none. The scopes in `scopes.read` are asked for there; leave them out when the
+vendor sets them on the app. A whole entry with both is `tests/connections/example_shops.yaml`.
+
 ## The reviewed digest
 
 This section is for `mcp` entries.
@@ -227,6 +262,10 @@ suite stays offline.
 ```bash
 # a key entry: the key comes from the environment, never from an argument, and is never printed
 CONNECTION_KEY='<your test account key>' .venv/bin/python scripts/check_connection_entry.py agentogami/data/connections/<slug>.yaml
+
+# a client ID and secret, and an address with {name} in it
+CONNECTION_CLIENT_ID='<...>' CONNECTION_CLIENT_SECRET='<...>' .venv/bin/python scripts/check_connection_entry.py \
+  agentogami/data/connections/<slug>.yaml --address '<your test account's part>'
 
 # a sign-in entry: your browser opens the vendor's sign-in page
 .venv/bin/python scripts/check_connection_entry.py agentogami/data/connections/<slug>.yaml
@@ -278,8 +317,8 @@ entry goes in `agentogami/data/connections/<slug>.yaml` and is checked against t
 ### What can be added today
 
 Today an entry can describe a remote MCP server that a person signs in to (`auth.type: oauth`) or that takes a key the
-person pastes (`auth.type: key`), or a plain web API that takes a key. The Brain can find those entries and open their
-connection card, and the live check runs against them. Other kinds of connection (a server that needs a client registered with
+person pastes (`auth.type: key`), or a plain web API that takes a key or a client ID and secret. The Brain can
+find those entries and open their connection card, and the live check runs against them. Other kinds of connection (a server that needs a client registered with
 the vendor first, an API that searches with a `POST`, and more) are tracked in the project's public issues. An entry of another
 kind is accepted by the format and shown by the Brain's lookup, but its card is not opened from the catalog and the live check
 does not run on it. This example is a remote MCP server; for a web API, write the entry as in "A web API" and leave out the

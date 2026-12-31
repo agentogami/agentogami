@@ -1,0 +1,49 @@
+# A made-up entry for the connector kit's tests. "Example Shops" does not exist, and its addresses are under example.com
+# (reserved for examples). It is not part of the shipped catalog (agentogami/data/connections/).
+# It is the example of an address of its own per account and of a client ID and secret (docs/ADDING-A-CONNECTION.md).
+catalog_version: 1
+slug: example_shops
+name: Example Shops
+also_called: [exampleshops.com, "web shop"]
+what_it_gives: Products and orders of one shop.
+kind: http
+reach:
+  url: https://{shop}.shops.example.com/api/2026-10
+  asks: The first part of the shop's own address, for example blue-lamp from blue-lamp.shops.example.com.
+auth:
+  type: client_credentials
+  token_url: https://{shop}.shops.example.com/oauth/token
+  token_header: X-Shop-Access-Token
+tools:
+  read: [get_shop, get_order]
+  write: [tag_order]
+  personal_data: [get_order, tag_order]
+  requests:
+    get_shop:
+      method: GET
+      path: /shop
+      description: The shop's name, currency and opening hours.
+    get_order:
+      method: GET
+      path: /orders/{order_number}
+      params:
+        - {name: order_number, type: string, required: true}
+      description: One order by its number, with its status and delivery address.
+    tag_order:
+      method: PUT
+      path: /orders/{order_number}/tags
+      params:
+        - {name: order_number, type: string, required: true}
+        - {name: tag, type: string, required: true}
+      body: {tag: "{tag}"}
+      description: Puts one tag on an order, for the shop's team.
+steps:
+  - Sign in to Example Shops as the owner and open Settings, then Apps.
+  - Press Create app, allow it to read products and orders, and install it on your shop.
+  - Open the app's page and copy its client ID and its client secret.
+probe: get_shop
+note: >-
+  One web shop. get_shop gives its name and hours; get_order gives one order by the number the customer has; tag_order marks an
+  order for the team and asks the client first.
+source: https://docs.shops.example.com/api
+reviewed: 2026-12-30

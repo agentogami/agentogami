@@ -43,7 +43,7 @@ too).
 04.09 adds tagged ``auth``: HeaderAuth (one ref), QueryAuth (one ref), BasicAuth (two refs), and
 KeyPairAuth (WooCommerce's Basic key:secret pair). W7a adds OAuth2ClientCredentials: the kit posts the
 client id and secret (two refs) to the token URL as RFC 6749 section 4.4's form, sends the access token as a bearer
-token, and keeps it in the injected `TokenCache` until shortly before it expires (a 401 from the destination drops it).
+token (or as the bare value of the one header the API reads it from), and keeps it in the injected `TokenCache` until shortly before it expires (a 401 from the destination drops it).
 A token that cannot be had is a refusal before the request is sent. Legacy ``credential`` callers keep their wire shape;
 mixing the legacy options and ``auth`` is refused. Injected headers and query names are reserved,
 including a credential query name embedded in the path. Neither auth values nor partial resolutions
@@ -214,11 +214,14 @@ TOKEN_TIMEOUT_S = 20.0    # OBSERVED: Hermes MicrosoftGraphTokenProvider(timeout
 @dataclass(frozen=True, kw_only=True)
 class OAuth2ClientCredentials:
     """OAuth2's client-credentials grant (RFC 6749 section 4.4): `token_url` is the provider's token endpoint (https,
-    or http in dev), `client_id` and `client_secret` the two refs, `scope` the optional space-separated scope."""
+    or http in dev), `client_id` and `client_secret` the two refs, `scope` the optional space-separated scope. The access token goes
+    out as `Authorization: Bearer <token>`; for an API that reads it from a header of its own, `header` names it and the token is
+    its bare value."""
     token_url: str
     client_id: SecretRef
     client_secret: SecretRef
     scope: str | None = None
+    header: str = "Authorization"
     kind: str = field(default="oauth2_client_credentials", init=False)
 
     def __post_init__(self) -> None:
@@ -233,6 +236,8 @@ class OAuth2ClientCredentials:
         if self.scope is not None and (not isinstance(self.scope, str) or _UNSAFE_VALUE.search(self.scope)
                                        or not self.scope.strip() or len(self.scope) > 1024):
             raise ValueError("scope is a short line of text")
+        if not isinstance(self.header, str) or not _HEADER_NAME.fullmatch(self.header):
+            raise ValueError("auth header must be a header name")
 
 
 class TokenCache:
@@ -326,7 +331,7 @@ class DestinationContract:
                 raise TypeError("auth must be a declared HTTP auth kind")
             if self.credential is not None or self.credential_header != "Authorization" or self.credential_scheme != "Bearer":
                 raise ValueError("legacy credential options and auth are ambiguous")
-        auth_header = self.auth.header if isinstance(self.auth, HeaderAuth) else self.credential_header if self.auth is None else "Authorization"
+        auth_header = self.auth.header if isinstance(self.auth, (HeaderAuth, OAuth2ClientCredentials)) else self.credential_header if self.auth is None else "Authorization"
         if auth_header.lower() == "host" or (self.idempotency_header is not None and auth_header.lower() == self.idempotency_header.lower()):
             raise ValueError("auth header collides with a reserved header")
         if self.scheme not in _SCHEMES:
@@ -410,7 +415,7 @@ class HttpConnector:
         self._tokens = tokens if tokens is not None else TokenCache()
         self._origin = httpx.URL(f"{contract.scheme}://{contract.host}")
         self._reserved = {"host", contract.credential_header.lower()}
-        if isinstance(contract.auth, HeaderAuth):
+        if isinstance(contract.auth, (HeaderAuth, OAuth2ClientCredentials)):
             self._reserved.add(contract.auth.header.lower())
         if contract.idempotency_header is not None:
             self._reserved.add(contract.idempotency_header.lower())
@@ -513,7 +518,7 @@ class HttpConnector:
                 except _TokenRefused as refused:
                     return _not_sent(NotSentReason.TOKEN_REFUSED, str(refused))
                 secrets += (token, "Bearer " + token)
-                request_headers["Authorization"] = "Bearer " + token
+                request_headers[auth.header] = "Bearer " + token if auth.header.lower() == "authorization" else token
             elif isinstance(auth, HeaderAuth):
                 wire_value = f"{auth.scheme} {values[0]}" if auth.scheme else values[0]
                 request_headers[auth.header] = wire_value

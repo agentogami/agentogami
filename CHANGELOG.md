@@ -6,6 +6,10 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- A ready connection can say that each account has an address of its own (`https://{shop}.shops.example.com`): the Brain asks for that one
+  part first, and it can only name another account at the same vendor, never another server. And it can use a client ID and a client
+  secret: two cards ask for the two values, the platform exchanges them for a token that ends after some hours, renews it by itself, and
+  can send it in a header of the vendor's own (docs/ADDING-A-CONNECTION.md).
 - The whole stack runs on local models with no API key: `cp .env.ollama.example .env`, then `docker compose up -d --wait` starts Ollama,
   downloads a chat model and the embedding model, and Studio, the Brain, the self-test, live agents and the knowledge search use them.
   One more line connects an Ollama you already run, or your NVIDIA card. A mixed setup keeps the Brain on one OpenRouter key and answers

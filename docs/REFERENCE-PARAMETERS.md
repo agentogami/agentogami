@@ -1849,6 +1849,8 @@ server sends is untrusted text that goes into the model's tool list.
 | Entries one lookup returns (`connections.MAX_FOUND`) | **5** | **NET-NEW** | a person names one or two systems at a time; five leaves room for near names |
 | Steps for finding a key (`connections.MAX_STEPS`) | **5** | **NET-NEW** | plain steps a person follows on the card; more means the entry explains too much |
 | The note for the agent (`connections.MAX_NOTE_CHARS`) | **600** characters | **NET-NEW** | about five lines: what the system is for and how its tools fit together |
+| The words that ask for a person's own part of an address (`connections.MAX_ASK_CHARS`) | **200** characters | **NET-NEW** | one plain sentence with an example; a bound on a reviewed file |
+| A person's own part of an address (`connections._LABEL`, `CatalogNeed.address`) | **63** characters, one host label | **NET-NEW** | the longest label a host name may have (RFC 1035 section 2.3.4) |
 | The path of one request of a web API's entry (`connections.MAX_PATH_CHARS`) | **512** characters | **NET-NEW** | vendors' own paths are well under a hundred characters; a bound on a reviewed file |
 | What a request's `description` says (`connections.MAX_ABOUT_CHARS`), and the inputs one request has (`connections.MAX_TOOLS`) | **300** characters, **40** inputs | reused (**NET-NEW** there) | what a connector's tool may hold (`connector_recipes._tool`, `spec_import`), because the same code runs both |
 | An input of a request that does not say `required` (`connections.Param.required`) | **false** | **NET-NEW** | as an OpenAPI document means it; an input in the path must say `true`, or the entry fails its checks |
