@@ -193,3 +193,65 @@ def test_an_ollama_outside_the_stack_takes_the_place_of_the_service_and_nothing_
     assert "http://:11434" in pipe["command"] and "${OLLAMA_SERVER:-host.docker.internal:11434}" in pipe["command"]
     assert "--change-host-header" in pipe["command"], "an Ollama that listens on its own machine only answers 403 without it"
     assert pipe["extra_hosts"] == ["host.docker.internal:host-gateway"]   # Linux has no such name of its own
+
+
+# ---- vLLM and SGLang ------------------------------------------------------------------------------------------------------------
+
+SERVER = REPO / "deploy" / "compose.model-server.yml"
+RETRIEVAL = REPO / "deploy" / "compose.local-retrieval.yml"
+RUN_HERE = [REPO / "deploy" / "compose.vllm.yml", REPO / "deploy" / "compose.sglang.yml"]
+VLLM = PRESETS / "vllm"
+
+
+def _argument(command, name):
+    words = command if isinstance(command, list) else command.split()
+    return words[words.index(name) + 1]
+
+
+def test_the_vllm_preset_composes_and_every_role_runs_on_the_two_servers_of_its_compose_files(tmp_path, monkeypatch):
+    monkeypatch.chdir(BRAIN)
+    client = load_client(staged(tmp_path, VLLM), "prod")
+    assert {role: client.spec.models[role].model for role in ("main", "summarizer", "client", "embedding")} == {
+        "main": "local:local-chat", "summarizer": "local:local-chat", "client": "local:local-chat", "embedding": "retrieval:baai/bge-m3"}
+    assert not any(role.fallback for role in client.spec.models.values()) and set(client.deploy.providers) == {"local", "retrieval"}
+    assert {name: row.base_url for name, row in client.deploy.providers.items()} == {
+        "local": "http://model-server:8000/v1", "retrieval": "http://infinity:7997/v1"}
+    assert "model-server" in read(SERVER)["services"] and "infinity" in read(RETRIEVAL)["services"]
+    from agentogami.capabilities.catalog import CATALOG
+    assert [item for item in validate(client.spec, client.deploy, catalog=CATALOG).refusals if "local" in str(item)] == []
+    ours, ollama = read(VLLM / "prod.yaml"), read(PRESET / "prod.yaml")
+    assert ours["identity"] == ollama["identity"] and read(VLLM / "prod.plans.yaml") == read(PRESET / "prod.plans.yaml")
+
+
+@pytest.mark.parametrize("path", RUN_HERE, ids=lambda path: path.stem)
+def test_a_server_that_runs_here_takes_the_pipes_place_with_the_name_the_window_and_the_port_of_the_preset(path):
+    services = read(path)["services"]
+    assert list(services) == ["model-server"]
+    server = services["model-server"]
+    assert re.fullmatch(r"(vllm/vllm-openai|lmsysorg/sglang):v\d+\.\d+\.\d+", server["image"]) and not server.get("ports")
+    row = read(VLLM / "prod.yaml")["providers"]["local"]["models"]["local-chat"]
+    assert _argument(server["command"], "--served-model-name") == "local-chat" and _argument(server["command"], "--port") == "8000"
+    assert row["window"] == int(_argument(server["command"], "--max-model-len" if "vllm" in path.stem else "--context-length"))
+    assert server["deploy"]["resources"]["reservations"]["devices"][0]["driver"] == "nvidia"
+
+
+def test_the_vllm_env_file_names_files_that_exist_and_needs_no_key():
+    settings = settings_of(REPO / ".env.vllm.example")
+    files = settings["COMPOSE_FILE"].split(settings["COMPOSE_PATH_SEPARATOR"])
+    assert files == ["docker-compose.yml", *(str(path.relative_to(REPO)) for path in (RETRIEVAL, SERVER, RUN_HERE[0]))]
+    assert (REPO / settings["AGENTOGAMI_DEPLOY_DIR"]).resolve() == VLLM
+    assert not [name for name in settings if name.endswith(("_API_KEY", "_TOKEN")) and name != "STUDIO_ACCESS_TOKEN"]
+
+
+def test_only_the_model_servers_are_on_the_network_live_agents_join():
+    for path in (SERVER, RETRIEVAL):
+        doc = read(path)
+        on_it = [name for name, row in doc["services"].items() if "models" in (row.get("networks") or [])]
+        assert on_it == [name for name in doc["services"] if name not in ("app", "golive")], path.name
+    published = read(RETRIEVAL)["services"]["infinity"]["ports"]
+    assert published == ["127.0.0.1:${INFINITY_PORT:-7997}:7997"] and not read(SERVER)["services"]["model-server"].get("ports")
+    assert read(RETRIEVAL)["services"]["golive"]["environment"]["AGENTOGAMI_GOLIVE_NETWORK"] == read(RETRIEVAL)["networks"]["models"]["name"]
+    for secret in provider_refs(read(VLLM / "prod.yaml")).values():
+        name = variable_for(SecretRef(secret=secret))
+        assert read(SERVER)["services"]["app"]["environment"][name] == read(SERVER)["services"]["golive"]["environment"][name]
+
