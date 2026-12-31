@@ -1332,6 +1332,7 @@ class Composer:
                 # try-out) is offered it; an internal agent (staff, the brain) keeps 's rule
                 questions_off=spec.audience != "internal",
                 pinned=pinned,
+                record_in_view=None if self._citations is None else self._citations.write_in_view,
                 memory=memory_index,
                 # A built agent is told who it answers, the team or the public, after the cached system parts (context/asker.py)
                 asker=(None if self._asked_by_team is None or not today_applies(spec) else

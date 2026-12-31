@@ -145,7 +145,7 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     EventType.OPERATION_ADMITTED.value: ("tool",),
     EventType.OPERATION_ATTEMPT.value: ("tool",),
     EventType.OPERATION_OUTCOME.value: ("status", "kind"),
-    EventType.CITATION_EMITTED.value: ("source_id", "source", "tool"),
+    EventType.CITATION_EMITTED.value: ("source_id", "source", "tool", "in_view"),
 }
 _USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
 _TIMING_KEYS = ("first_event_ms", "first_word_ms", "total_ms")  # A settled call's times (`Budget.settle(timing=...)`)
@@ -742,7 +742,7 @@ async def read_knowledge(session, scope: Scope, *, now: datetime, days: int, emb
     source, name = OUT.c.payload["source_id"].astext, OUT.c.payload["source"].astext
     cited = (await session.execute(
         select(source.label("source_id"), func.max(name).label("source"), func.count().label("n"))
-        .where(*_shown(scope), OUT.c.type == EventType.CITATION_EMITTED.value,
+        .where(*_shown(scope), OUT.c.type == EventType.CITATION_EMITTED.value, OUT.c.payload["in_view"].astext.is_(None),
                OUT.c.created_at >= now - timedelta(days=days), OUT.c.created_at < now)
         .group_by(source).order_by(func.count().desc(), source).limit(TOP_CONVERSATIONS))).all()
     return {

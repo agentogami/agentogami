@@ -63,7 +63,7 @@ function useStep() {
         detail: t(`owner.write.${String(facts.status ?? 'unknown')}` as MessageKey) };
       case 'approval.requested': return { kind: 'wait', title: t('owner.step.approval'), detail: t('owner.step.approvalDetail') };
       case 'approval.decided': return { kind: 'wait', title: t(facts.decision === 'deny' ? 'owner.feed.denied' : 'owner.feed.approved'), detail: '' };
-      case 'citation.emitted': return { kind: 'source', title: t('owner.step.source'), detail: typeof facts.source === 'string' ? facts.source : '' };
+      case 'citation.emitted': return facts.in_view === true ? null : { kind: 'source', title: t('owner.step.source'), detail: typeof facts.source === 'string' ? facts.source : '' };
       case 'run.completed': return { kind: 'end', title: t('owner.step.done'), detail: '' };
       case 'run.failed': return { kind: 'bad', title: t('owner.step.failed'), detail: typeof facts.error === 'string' ? facts.error : '' };
       case 'run.limit_reached': return { kind: 'bad', title: t('owner.step.limit'), detail: typeof facts.limit_reason === 'string' ? facts.limit_reason : '' };

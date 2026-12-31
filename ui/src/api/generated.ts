@@ -526,6 +526,7 @@ export type ChoiceSelection = {
 export type Citation = {
   readonly title: string
   readonly url: string | null
+  readonly in_view?: boolean
 }
 export type ClarifyingQuestion = {
   readonly question: string

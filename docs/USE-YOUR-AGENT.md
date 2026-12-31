@@ -130,7 +130,7 @@ console.log(answer.choices[0].message.content);
 - **The `model` name is ignored.** The agent answers as itself. `GET /v1/models` lists its name.
 - **`tools`, `functions` and `n` other than 1 are refused** with `400`. The agent's tools are part of the agent, not of the request.
 - **Streaming works.** Set `stream: true`. For an answer that is spoken, see [Talk to your agent by voice](VOICE.md).
-- **Sources.** Each answer carries `x_agentogami.citations`, a list of `{title, url}`.
+- **Sources.** Each answer carries `x_agentogami.citations`, a list of `{title, url}`. An entry with `in_view: true` is a document the agent always has in front of it: it is on every answer, also on one that did not need it.
 
 ### Slow answers and approvals
 

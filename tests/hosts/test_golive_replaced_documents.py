@@ -154,8 +154,9 @@ class Agent:
             identity = RunIdentity(principal=visitor, acting_as=None, session_id='s', run_id='r', root_run_id='r', parent_run_id=None,
                                    segment_id='s', generation=1, policy_revision=1)
             port = self.served_port(project)
-            return await port.pinned(identity, index=config['index'], sources=tuple(config['sources']),
-                                     pins=tuple((pin['source'], pin['sha256']) for pin in config['pinned']))
+            placed = await port.pinned(identity, index=config['index'], sources=tuple(config['sources']),
+                                       pins=tuple((pin['source'], pin['sha256']) for pin in config['pinned']))
+        return placed and placed.text
 
     def served_port(self, project):
         try:
@@ -432,7 +433,7 @@ def test_the_workspaces_preview_the_self_test_and_its_judge_read_what_the_owner_
                 patch.setattr(knowledge_scope, 'run_workspace', here)
                 port = LocalRetrieval(agent.kernel.host.engine, approved=functools.partial(approved_pins, agent.products))
                 preview = await port.pinned(identity, index=INDEX, sources=(source,), pins=tuple(pins_of(spec).items()))
-            return preview, judge
+            return preview and preview.text, judge
         assert await seen() == (None, None)
         await agent.start('r1', refresh=True)
         await agent.deploy()

@@ -72,7 +72,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from agentogami.contracts import LimitReason, Principal, PrincipalKind, RunStatus, StateUnavailable, TERMINAL_RUN_STATUSES
 from agentogami.hosts.delivery import DeliveryConfig, WidgetConfig, normalize_origin, readable_title
 from agentogami.hosts.developer_gateway import GATEWAY_HEADER, SUBJECT_PREFIX as DEVELOPER_SUBJECT_PREFIX
-from agentogami.hosts.run_citations import MAX_CITATIONS, citations_of, run_citations
+from agentogami.hosts.run_citations import MAX_CITATIONS, citations_of, is_in_view, run_citations
 from agentogami.hosts.run_refusal import (REFUSAL_MARK, UNAVAILABLE, close_unconfirmed, content_filter_refusal, shown_failure_reason,
                                           unconfirmed_answer, waiting_answer)
 from agentogami.hosts.widget_uploads import VISITOR_FILES_PER_MESSAGE
@@ -666,7 +666,8 @@ class AnswerFilter:
     A `citation.emitted` event becomes `("source", title)` through `run_citations.citations_of` (a structure tool's is skipped
     and the chunk range comes off) for a document only: the title, never the id or a passage, once per title, at most
     `MAX_CITATIONS` per connection. A web page is no source here: its title is its address, which for `web_fetch` is the tool's
-    argument (the owner's limit: no arguments, no results); the saved result lists it. Only `kind` and `text` of a delta are
+    argument (the owner's limit: no arguments, no results); the saved result lists it. A document in view is no item either: the
+    chat page says "Looking in: ..." for each, and nothing was looked up; the saved result lists it. Only `kind` and `text` of a delta are
     read.
 
     `spoken`: the text is read aloud, so what has left cannot be taken back. Complete sentences leave at once (`spoken_end`; a
@@ -761,7 +762,7 @@ class AnswerFilter:
             payload = json.loads(data).get("payload")
         except (ValueError, AttributeError):
             return []
-        if len(self._titles) >= MAX_CITATIONS:
+        if is_in_view(payload) or len(self._titles) >= MAX_CITATIONS:
             return []
         out: list[tuple[str, Any]] = []
         for citation in citations_of([payload]):

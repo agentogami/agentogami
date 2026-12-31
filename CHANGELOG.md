@@ -13,6 +13,8 @@
   the model was asked; a message saved in the same process now starts at once.
 - Fix: "Send the same message again" in Studio sends the files of the failed message again. It sent the text alone, so the Brain
   answered that no file had arrived. Thanks to @jay23606 (#429).
+- An agent that has a document always in front of it is no longer told to write the document's name into its answer. The platform lists the
+  document under the answer itself, in the chat page, the widget, Studio and `x_agentogami.citations` (`in_view: true`), on every answer.
 
 ## [0.2.0] - 2026-12-31
 

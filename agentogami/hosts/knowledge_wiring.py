@@ -154,11 +154,11 @@ class LocalRetrieval:
     async def pinned(self, identity, *, index, sources, pins):
         """The pinned block of the agent compose bound this port to, for the run `identity`: the sources of `pins` ((source id,
         content_sha256), ...) it may read (its workspace and list, as `library`), read whole while unchanged and rendered by
-        `retrieval.pinned.render_pinned`; None when none is readable. Compose gives it to the request tail (`context/tail.py`)."""
-        from agentogami.capabilities.retrieval.pinned import render_pinned
+        `retrieval.pinned.in_view`; None when none is readable. Compose gives it to the request tail (`context/tail.py`)."""
+        from agentogami.capabilities.retrieval.pinned import in_view
         retriever = WorkspaceRetriever(self._engine, index=index, embedder=None, audience=self._audience,
                                        listed=sources, keyword=self._keyword)
-        return render_pinned(await retriever.pinned_documents(identity, pins, self._package, self._approved))
+        return in_view(await retriever.pinned_documents(identity, pins, self._package, self._approved))
 
 
 class WaterCrawlPages:

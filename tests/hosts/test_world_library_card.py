@@ -178,8 +178,9 @@ def test_d630_a_world_places_the_agents_pinned_documents_from_its_own_copy_as_pr
                 pinned = (("expenses", "a" * 64),)
                 block = await port.pinned(_identity(), index=INDEX, sources=None, pins=pinned)
                 live = PgvectorRetriever(store, index=INDEX, embedder=None, readable=Readable(WORKSPACE, ("expenses",)))
-                assert block == render_pinned(await live.pinned_documents(scope=OWN, pins=pinned))
-                assert 'name="expenses.pdf"' in block and "the hotel limit is 140 pounds" in block
+                assert block.text == render_pinned(await live.pinned_documents(scope=OWN, pins=pinned))
+                assert 'name="expenses.pdf"' in block.text and "the hotel limit is 140 pounds" in block.text
+                assert block.documents == (("expenses", "expenses.pdf"),)
                 # a pin the world does not hold, one at other content, another workspace's, an unlisted one: nothing placed
                 for pins_, sources in (((("wages", "a" * 64),), None), ((("expenses", "b" * 64),), None),
                                        ((("foreign", "a" * 64),), None), (pinned, ("holidays",))):
