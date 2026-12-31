@@ -862,9 +862,10 @@ def render_project(spec, deploy, packages, *, client, audience, channels, spec_r
     raw['audience'] = audience  # explicit even for the schema's customer default
     if agent_name is not None:
         raw['name'] = agent_name  # export-report.json keeps the committed spec_ref (the internal id) as provenance
+    from agentogami.connector_recipes import is_read
     # WR1: a connector write; WR2: a custom tool that declares it writes. Both ask the client on the deployment's one
     # `connector.write` rule, and a visitor may ask for either (staff approve each call)
-    connector_writes = (any(tool['method'] != 'GET' for _, declaration in connector_records for tool in declaration['tools'])
+    connector_writes = (any(not is_read(tool) for _, declaration in connector_records for tool in declaration['tools'])
                         or any(declaration['effect'] == 'write' for _, declaration in tool_records)
                         # item C: a tool of a connected MCP server that is not a read takes the same one rule
                         or any(entry.effect is not EffectClass.READ for _, declaration in mcp_records

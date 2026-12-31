@@ -1,0 +1,55 @@
+# A made-up entry for the connector kit's tests. "Example Graph" does not exist, and its address is under example.com
+# (reserved for examples). It is not part of the shipped catalog (agentogami/data/connections/).
+# It is the example of a GraphQL API: every request goes to one address by POST, and its fixed text says whether it reads
+# (docs/ADDING-A-CONNECTION.md).
+catalog_version: 1
+slug: example_graph
+name: Example Graph
+what_it_gives: Products and orders of one shop.
+kind: http
+reach:
+  url: https://api.graph.example.com
+auth:
+  type: key
+tools:
+  read: [get_shop, find_orders]
+  write: [tag_order]
+  personal_data: [find_orders, tag_order]
+  requests:
+    get_shop:
+      method: POST
+      path: /graphql.json
+      graphql: |
+        query Shop { shop { name currency } }
+      description: The shop's name and currency.
+    find_orders:
+      method: POST
+      path: /graphql.json
+      graphql: |
+        query Orders($query: String!, $first: Int!) {
+          orders(first: $first, query: $query) { nodes { name status } }
+        }
+      variables: {query: "{text}", first: 5}
+      params:
+        - {name: text, type: string, required: true}
+      description: At most five orders that match a text, such as an order number, with their status.
+    tag_order:
+      method: POST
+      path: /graphql.json
+      graphql: |
+        mutation Tag($id: ID!, $tags: [String!]!) {
+          tagsAdd(id: $id, tags: $tags) { userErrors { message } }
+        }
+      variables: {id: "{order_id}", tags: ["{tag}"]}
+      params:
+        - {name: order_id, type: string, required: true}
+        - {name: tag, type: string, required: true}
+      description: Puts one tag on an order, for the shop's team.
+steps:
+  - Open Example Graph's settings, then API keys, and make a key that reads products and orders.
+probe: get_shop
+note: >-
+  One web shop. get_shop gives its name; find_orders finds orders by a text the customer has; tag_order marks an order for the team
+  and asks the client first.
+source: https://docs.graph.example.com/api
+reviewed: 2026-12-31
