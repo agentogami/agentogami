@@ -58,7 +58,10 @@ type (02.52) applies its own rule to the same history.
   _assistant_content_for_storage` L1608-1618); here it is kept as a thinking part, which goes back to
   no one. Its chat template may accept one system message, the first, and answer HTTP 400 to any other (Qwen's does), so
   the leading ones go as one (the SDK's `openai_chat_supports_multiple_system_messages=False`) and a later one goes as
-  the user's side of its turn (`LocalChatModel._map_messages`).
+  the user's side of its turn (`LocalChatModel._map_messages`). No tool goes marked `strict`: one such mark
+  makes vLLM hold every tool's call to a grammar (`tool_parsers/structural_tag_registry.py:resolve_tool_strictness`),
+  and xgrammar's for Qwen refuses the call without arguments as the model writes it, so the model invents an argument.
+  Dispatch checks every argument itself.
 
 A provider that rejects a replayed thinking block's signature gets the request once more without the
 signed thinking (`without_signed_thinking`; the gateway's one-shot repair, `model.py`).
@@ -496,7 +499,9 @@ def chat_model(kind: ProviderType, model_name: str, provider: OpenAIProvider, se
         OpenAIModelProfile.from_profile(provider.model_profile(model_name)), openai_chat_send_back_thinking_parts=False
     )
     if kind == "local":
-        profile = replace(profile, openai_chat_supports_multiple_system_messages=False)
+        profile = replace(
+            profile, openai_chat_supports_multiple_system_messages=False, openai_supports_strict_tool_definition=False
+        )
     model_class = {"gemini": GeminiChatModel, "local": LocalChatModel}.get(kind, _CacheWriteChatModel)
     return model_class(model_name, provider=provider, profile=profile, settings=settings)
 

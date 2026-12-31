@@ -89,6 +89,7 @@ from pydantic_ai.models import Model, ModelRequestParameters
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIStreamedResponse
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
+from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.usage import RequestUsage
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -966,6 +967,21 @@ def test_a_local_server_gets_one_system_message_at_the_start(server: str) -> Non
     assert sent(kind) == [("system", "engine\n\nagent"), ("user", "hello"), ("assistant", "hi"),
                           ("user", "the agent was updated\n\nand on Sunday?")]
     assert [role for role, _ in sent("openai")] == ["system", "system", "user", "assistant", "system", "user"]
+
+
+@pytest.mark.parametrize("server", ["ollama", "vllm"])
+def test_a_local_server_gets_no_strict_tool(server: str) -> None:
+    """One tool marked strict makes vLLM write every tool's call by a grammar, and that grammar refuses the way Qwen
+    writes a call without arguments: the model then invented an argument (`{"path": "PROJECT.md"}`), which dispatch
+    refused each time, until the turn ended. Dispatch checks every argument itself. A hosted gateway keeps the mark."""
+    tool = ToolDefinition(name="list_files", parameters_json_schema={"type": "object", "properties": {}}, strict=True)
+
+    def sent(kind: str) -> Any:
+        model = chat_model(kind, "local-chat", OpenAIProvider(base_url=GATEWAY, api_key="unused"), ModelSettings())  # type: ignore[arg-type]
+        return model._map_tool_definition(tool, ModelSettings())["function"].get("strict")  # type: ignore[attr-defined]
+
+    assert sent(provider_type("openai", "local-chat", server, GATEWAY)) is None  # type: ignore[arg-type]
+    assert sent("openai") is True
 
 
 def test_ollama_window_is_warned_not_sent() -> None:
