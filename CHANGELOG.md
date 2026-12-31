@@ -6,6 +6,10 @@ Unreleased local development snapshot; this is not a published release.
 The date records this development entry, not a publication date.
 
 - Initial open-source snapshot of **Agentogami** (`agentogami`), including the governed agent runtime (`agentogami.kernel`), HTTP host and CLI (`agentogami.hosts`), resident AI engineer (`clients/brain`), Studio (`ui/`), and Python / TypeScript SDKs (`sdk/`).
+- A ready connection can describe a plain web API. An entry of `kind: http` names each request it makes (`tools.requests`: method, path,
+  inputs), the Brain opens its card with one call and the live check calls its probe. A `GET` is a read and everything else asks the
+  person first, whatever the file says; the key is never in the file; entries without requests stay as they were
+  (docs/ADDING-A-CONNECTION.md, "A web API").
 - Fix: a fallback model that rejects the request itself (HTTP 400), or that its provider no longer has (404), no longer ends a request the next model of the chain can answer.
   A provider can reject every request for one of its models for a while, a well-formed one included. When that model was the second
   of a chain of three, a run that had left its first model stopped there and the third was never asked. The request now goes on to the

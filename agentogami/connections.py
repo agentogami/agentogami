@@ -14,6 +14,9 @@ This module is pure data handling (no network, no import of the brain):
   no read-only mark, only while the read tools the server serves now still hash to the entry's `tools.reviewed_digest`
   (`reviewed_reads`). A changed tool, or a missing one, makes every reviewed read a write again. Dispatch stays the one place
   that classifies a call: the classes are recorded in the allowlist when the tools are listed (`hosts/client_mcp.discover`);
+- `connector(entry)` is an http entry's requests (`tools.requests`) as the draft that `propose_connector` makes of an API's document:
+  the same fields, checked by the same grammar (`connector_recipes.check`) and run by the same code, so a tool's class comes from
+  the method that is sent, whatever the file says; the file says the same or it does not ship;
 - `find(query)` is what the designer's `find_connection` returns, and `staging(slug)` what `record_connection_need` with
   `catalog` stages: the address, the sign-in and the scopes come from the entry, never from the model.
 
@@ -38,7 +41,7 @@ from urllib.parse import urlsplit
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
-__all__ = ["CATALOG_VERSION", "Entry", "MAX_FOUND", "MAX_STEPS", "catalog", "entry_for_url", "find", "load_entry", "problems",
+__all__ = ["CATALOG_VERSION", "Entry", "MAX_FOUND", "MAX_STEPS", "catalog", "connector", "entry_for_url", "find", "load_entry", "problems",
            "reviewed_digest", "reviewed_reads", "schema_text", "served_pin", "staging"]
 
 _log = logging.getLogger(__name__)
@@ -48,6 +51,8 @@ MAX_FOUND = 5            # NET-NEW: entries one find_connection answer gives (a 
 MAX_STEPS = 5            # NET-NEW: plain steps for finding a key; more than five means the entry should explain less
 MAX_NOTE_CHARS = 600     # NET-NEW: the note for the agent, about five lines
 MAX_ALSO_CALLED = 12     # NET-NEW: other names a person may use for the system
+MAX_PATH_CHARS = 512     # NET-NEW: the path of one request of a web API; the vendors' own are well under a hundred characters
+MAX_ABOUT_CHARS = 300    # = the description a connector's tool may have (connector_recipes._tool)
 MAX_TOOLS = 40           # = client_mcp.MAX_TOOLS: the most tools an agent takes from one server
 MAX_SCOPE_CHARS = 200    # = client_mcp.MAX_SCOPE_CHARS: the scope a sign-in asks for, joined with spaces
 
@@ -55,6 +60,8 @@ _SLUG = r"^[a-z][a-z0-9_]{0,31}$"                       # = the name of a client
 _TOOL = r"^[A-Za-z0-9._-]{1,128}$"                      # = a tool name a client MCP server may list (client_mcp._TOOL)
 _SCOPE = r"^[A-Za-z0-9:._/+-]{1,100}$"                  # one RFC 6749 scope token, plain characters (client_mcp._SCOPE)
 _HEADER = r"^[A-Za-z][A-Za-z0-9-]{0,63}$"               # = client_mcp._HEADER
+_FIELD = r"^[a-z][a-z0-9_]{0,63}$"                      # = connector_recipes._NAME: a connector's tool and its inputs
+_KEY_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie"})
 _DIGEST = r"^sha256:[0-9a-f]{64}$"
 _PRIVATE_SUFFIXES = (".local", ".localhost", ".internal", ".lan", ".home.arpa", ".corp", ".intranet")
 
@@ -84,6 +91,28 @@ class Scopes(_Strict):
     write: list[Annotated[str, StringConstraints(pattern=_SCOPE)]] = Field(default_factory=list, max_length=20)
 
 
+class Param(_Strict):
+    name: Annotated[str, StringConstraints(pattern=_FIELD)]
+    type: Literal["string", "integer", "number", "boolean"]
+    required: bool = Field(default=False, description="Whether every call gives it. One that stands in the path is always required.")
+
+
+class Request(_Strict):
+    """What one tool of a web API sends: the fields a connector made in conversation has (agentogami/connector_recipes.py)."""
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] = Field(description=(
+        "GET is a read and is listed in tools.read; every other method is a write and is listed in tools.write."))
+    path: Annotated[str, StringConstraints(min_length=1, max_length=MAX_PATH_CHARS)] = Field(description=(
+        "The path after reach.url, with {param} where an input goes."))
+    query: dict[str, str | int | float | bool] = Field(default_factory=dict, description=(
+        "The query string: a fixed value, or exactly {param}. An input that is not given is left out."))
+    headers: dict[str, str] = Field(default_factory=dict, description="Fixed headers the API asks for (a version), never the key.")
+    params: list[Param] = Field(default_factory=list, max_length=MAX_TOOLS)
+    body: dict[str, Any] | None = Field(default=None, description=(
+        "For a write: the JSON object it sends; a value that is exactly {param} is that input."))
+    description: Annotated[str, StringConstraints(min_length=1, max_length=MAX_ABOUT_CHARS)] = Field(description=(
+        "What the agent reads about the tool: what it gives or changes, and what each input means. Your own words."))
+
+
 class Tools(_Strict):
     reviewed_digest: Annotated[str, StringConstraints(pattern=_DIGEST)] | None = Field(default=None, description=(
         "The digest scripts/check_connection_entry.py prints: the read tools as the server served them on the day of review."))
@@ -91,6 +120,9 @@ class Tools(_Strict):
     write: list[_Tool] = Field(default_factory=list, max_length=MAX_TOOLS)
     personal_data: list[_Tool] = Field(default_factory=list, max_length=MAX_TOOLS, description=(
         "The tools that show other people's data (each also listed in read or write)."))
+    requests: dict[_Tool, Request] = Field(default_factory=dict, max_length=MAX_TOOLS, description=(
+        "For kind http: what each tool sends, by its name, one for every tool in read and write. Without it the entry is not opened "
+        "from the catalog."))
 
 
 class Entry(_Strict):
@@ -127,6 +159,8 @@ class Entry(_Strict):
             raise ValueError("the probe is one of the read tools")
         if self.kind == "mcp" and self.tools.reviewed_digest is None:
             raise ValueError("an mcp entry carries the reviewed_digest the live check printed")
+        if self.tools.requests:
+            self._requests_rules(read, write)
         if self.auth.header is not None and self.auth.type != "key":
             raise ValueError("auth.header is for a key only")
         if self.auth.type == "key" and not self.steps:
@@ -136,6 +170,27 @@ class Entry(_Strict):
         if len(self.also_called) != len({name.casefold() for name in self.also_called}):
             raise ValueError("a name is listed twice in also_called")
         return self
+
+    def _requests_rules(self, read, write):
+        if self.kind != "http":
+            raise ValueError("tools.requests is for kind http only")
+        if self.auth.type != "key":
+            raise ValueError("an http entry with requests takes a key (auth.type key)")
+        if set(self.tools.requests) != read | write:
+            raise ValueError("tools.requests holds one request for each tool in read and write, and no other")
+        held = _KEY_HEADERS | ({self.auth.header.casefold()} if self.auth.header else set())
+        for name, request in self.tools.requests.items():
+            if name in read and request.method != "GET":
+                raise ValueError(f"{name} is listed as a read but is sent as {request.method}: only a GET is a read, so list it in write")
+            if name in write and request.method == "GET":
+                raise ValueError(f"{name} is listed as a write but is sent as GET, which runs without asking: a GET that changes something "
+                                 "cannot be a tool")
+            sent = [header for header in request.headers if header.casefold() in held]
+            if sent:
+                raise ValueError(f"{name} sends the header {sent[0]}: the platform adds the person's key, the file never does")
+            loose = [param.name for param in request.params if not param.required and "{" + param.name + "}" in request.path]
+            if loose:
+                raise ValueError(f"{name}: {loose[0]} stands in the path, so it is required: true")
 
 
 def schema_text() -> str:
@@ -204,9 +259,44 @@ def problems(raw: Any, *, slug: str | None = None) -> list[str]:
     parts = urlsplit(entry.reach.url)
     if parts.query or parts.fragment:
         found.append("reach.url has a query or a fragment")
+    if not found and entry.tools.requests:
+        found.extend(_connector_problems(entry))
     if slug is not None and slug != entry.slug:
         found.append(f"the file is named {slug}.yaml but its slug is {entry.slug}")
     return found
+
+
+def _connector_problems(entry: Entry) -> list[str]:
+    """Why the platform's own connector grammar refuses the entry's requests; empty when they run as they are."""
+    from agentogami.adapters.http import recipe
+    plan = connector(entry)
+    try:
+        recipe.declaration_of(plan["draft"], name=entry.slug, owner=dict.fromkeys(("client_id", "tenant_id", "subject_id"), "check"),
+                              operations=[*entry.tools.read, *entry.tools.write], probe=plan["probe"], auth=plan["auth"])
+    except recipe.RecipeRefused as error:
+        cause = f" ({error.__cause__})" if error.__cause__ is not None and str(error.__cause__) != str(error) else ""
+        return [f"tools.requests: {error}{cause}"]
+    return []
+
+
+def connector(entry: Entry) -> dict | None:
+    """The requests of an http entry as the draft the connector stager takes (the shape `adapters/http/spec_import` gives), how it
+    takes its key and the read that tests it; None for an entry without requests."""
+    if entry.kind != "http" or not entry.tools.requests:
+        return None
+    tools = []
+    for name in [*entry.tools.read, *entry.tools.write]:
+        request = entry.tools.requests[name]
+        tool = {"name": name, "method": request.method, "path": request.path, "query": dict(request.query),
+                "headers": dict(request.headers), "params": [param.model_dump() for param in request.params],
+                "description": request.description}
+        if request.body is not None:
+            tool.update(body=request.body, body_format="json")
+        tools.append(tool)
+    return {"draft": {"source": "catalog", "name": entry.name, "description": "", "warnings": [], "secret_refs": [], "operations": [],
+                      "spec": {"base_url": entry.reach.url, "headers": {}, "tools": tools}},
+            "auth": {"kind": "header", "header": entry.auth.header} if entry.auth.header else {"kind": "bearer"},
+            "probe": entry.probe}
 
 
 def load_entry(path: Path) -> Entry:
@@ -297,7 +387,7 @@ _SIGN_IN = {"oauth": "the person signs in on the card (a Sign in button); nothin
 
 def _summary(entry: Entry) -> dict:
     """What a lookup gives of one entry: a fixed list of fields, none of which is an address, a key or a token."""
-    ready = entry.kind == "mcp" and entry.auth.type != "oauth_registered"
+    ready = (entry.kind == "mcp" and entry.auth.type != "oauth_registered") or connector(entry) is not None
     return {"slug": entry.slug, "name": entry.name, "what_it_gives": entry.what_it_gives, "kind": entry.kind,
             "sign_in": _SIGN_IN[entry.auth.type], "steps": list(entry.steps), "reads": list(entry.tools.read),
             "writes": list(entry.tools.write), "personal_data": list(entry.tools.personal_data), "note": entry.note,
@@ -333,15 +423,20 @@ def find(query: str, entries: Mapping[str, Entry] | None = None) -> dict:
 
 def staging(slug: str, entries: Mapping[str, Entry] | None = None) -> dict | None:
     """What `record_connection_need` with `catalog: slug` stages, all from the entry: the server's name and address, how it is
-    signed in to and the scope it asks for, and the words of the card. None when there is no such entry."""
+    signed in to and the scope it asks for, the words of the card, and for a web API its `connector`. None when there is no such
+    entry."""
     entry = (catalog() if entries is None else entries).get(slug)
     if entry is None:
         return None
     auth_kind = {"oauth": "oauth", "oauth_registered": "oauth_registered"}.get(
         entry.auth.type, "header" if entry.auth.header else "bearer")
     scope = " ".join(entry.scopes.read) or None
+    made = connector(entry)
+    # An MCP server's tools all come with it; a web API's change joins the agent only when the Brain names it
+    changes = "Changes (each asks first): " if made is None else "Changes, only if the agent needs them (each asks first): "
     return {"slug": entry.slug, "name": entry.slug, "label": entry.name, "kind": entry.kind, "url": entry.reach.url, "auth_kind": auth_kind,
             "header": entry.auth.header, "scope": scope if auth_kind == "oauth" else None,
             "service": f"{entry.name}: {entry.what_it_gives}"[:200],
-            "card_scope": ("Reads: " + (", ".join(entry.tools.read) or "none") + ". Changes (each asks first): "
-                           + (", ".join(entry.tools.write) or "none") + ".")[:512]}
+            "card_scope": ("Reads: " + (", ".join(entry.tools.read) or "none") + ". " + changes
+                           + (", ".join(entry.tools.write) or "none") + ".")[:512],
+            "connector": made, "personal_data": list(entry.tools.personal_data)}

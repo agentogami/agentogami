@@ -411,8 +411,9 @@ def _words(key, value, say):
 
 class BrainDesignerDestination(BrainNoteDestination):
     def __init__(self, bound, *, defaults=None, validate=None, base_model=None, engine=None, importer=None, stager=None,
-                 registrar=None, mcp_stager=None, purity=None):
+                 registrar=None, mcp_stager=None, purity=None, catalog=None):
         super().__init__(bound)
+        self.catalog = catalog          # the host's ready connections (agentogami/connections.py), for the connector drafts
         self.purity = purity            # Hosts/pure_tools.impurity, whether a scaffold's tests run on the workbench (same reason)
         self.mcp_stager = mcp_stager    # item C: hosts/client_mcp.stage, which records a client's MCP server (same reason)
         self.engine = engine            # hosts/brain_designer_ops: applies a batch to an AgentSpec (product code imports only the api)
@@ -477,7 +478,8 @@ class BrainDesignerDestination(BrainNoteDestination):
             from brain.connector_drafts import BrainConnectorDestination
             self._connectors = BrainConnectorDestination(self.bound, importer=self.importer,
                                                          stager=getattr(self, 'stager', None),
-                                                         mcp_stager=getattr(self, 'mcp_stager', None))
+                                                         mcp_stager=getattr(self, 'mcp_stager', None),
+                                                         catalog=getattr(self, 'catalog', None))
         return self._connectors
 
     @connectors.setter
