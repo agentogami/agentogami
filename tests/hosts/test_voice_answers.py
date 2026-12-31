@@ -170,6 +170,15 @@ def test_a_refusals_fixed_sentence_is_spoken_after_what_was_said(api_db: PgSchem
 
 
 @postgres
+def test_a_run_that_fails_after_words_were_spoken_ends_in_the_error_and_asks_for_no_withdrawal(api_db: PgSchema, tmp_path: Path) -> None:  # noqa: F811
+    from agentogami.testing.census.models import Cut
+    answer = "Here is what I found so far. " + "One more line of it follows here. " * 20
+    chunks = sse_chunks(ask(delivery_client(tmp_path, widget=False), api_db, tmp_path, Cut(answer, after_deltas=80)))
+    assert _content(chunks).startswith("Here is what I found so far. ") and _retracts(chunks) == []
+    assert chunks[-2]["error"]["code"] == "agent_incomplete" and chunks[-1] == "[DONE]"  # type: ignore[index]
+
+
+@postgres
 def test_a_typed_answer_that_failed_its_check_is_never_spoken(api_db: PgSchema, tmp_path: Path) -> None:  # noqa: F811
     body = ask(typed_client(tmp_path, widget=False), api_db, tmp_path, Text(FIRST), Text(RIGHT))
     assert pieces(body) == [RIGHT] and "FIRST-ATTEMPT" not in body
