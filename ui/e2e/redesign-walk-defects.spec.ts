@@ -137,7 +137,7 @@ test('8: the brief is still the Brain\'s when files from Home went along with it
   await expect(mine.getByText('Brief from the Brain')).toBeVisible();
   await expect(mine.getByText('Answer from the return policy.')).toBeHidden();
   await expect(mine.getByText('I uploaded a document for my agent. Please read it.')).toBeVisible();
-  await expect(mine.getByRole('list', { name: 'Attached files' })).toContainText('returns.pdf');
+  await expect(mine.getByRole('list', { name: 'Files you attached' })).toContainText('returns.pdf');
 });
 
 test('10: a step that failed says why', async ({ page }) => {
