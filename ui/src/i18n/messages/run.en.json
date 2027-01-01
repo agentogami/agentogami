@@ -301,6 +301,7 @@
   "attach.badFile": "Use txt, md, csv, json, PDF or DOCX, at most 25 MiB each.",
   "attach.wrongType": "{name} was not attached: use txt, md, csv, json, PDF or DOCX.",
   "attach.tooBig": "{name} was not attached: it is larger than 25 MiB.",
+  "attach.noneAdded": "No file was attached: at most {n} files per message.",
   "attach.failedFile": "{name}: {why}",
   "attach.failed": "Upload was not confirmed. Add this file again.",
   "attach.pasteRefused": "Pasted content was not attached. Wait for the conversation to finish loading or retry loading it, then paste again.",

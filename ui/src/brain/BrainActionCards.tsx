@@ -17,15 +17,15 @@ export function StartProblem({ cardKey, build, onAttach }: { cardKey: string; bu
   const t = useText();
   const problem = build.problem?.key === cardKey ? build.problem : null;
   if (!problem) return null;
-  const { kind, why = '' } = problem;
+  const { kind, why = '', many } = problem;
   if (kind === 'create') return <ErrorState title={t('home.createUnknown.title')} description={t('home.createUnknown.text')} />;
   if (kind === 'start') return <ErrorState title={t('home.startUnknown.title')} description={t('homeChat.actions.startUnknown')}>
     <Button disabled={build.busyKey !== ''} onClick={build.retry}>{t('home.retry')}</Button></ErrorState>;
   if (kind === 'files' || kind === 'upload') return <ErrorState title={t('homeChat.actions.fileNotSent')}
     description={`${why} ${t(kind === 'upload' ? 'homeChat.actions.uploadAgain' : 'homeChat.actions.changeFile')}`} />;
-  if (kind === 'missing') return <ErrorState title={t('homeChat.actions.fileGone')} description={t('homeChat.actions.fileGoneText', { names: why })}>
+  if (kind === 'missing') return <ErrorState title={t('homeChat.actions.fileGone')} description={t(many ? 'homeChat.actions.filesGoneText' : 'homeChat.actions.fileGoneText', { names: why })}>
     <Button onClick={onAttach}>{t('homeChat.actions.attachAgain')}</Button>
-    <Button variant="quiet" onClick={build.startWithout}>{t('homeChat.actions.startWithout')}</Button></ErrorState>;
+    <Button onClick={build.startWithout}>{t(many ? 'homeChat.actions.startWithoutMany' : 'homeChat.actions.startWithout')}</Button></ErrorState>;
   return kind === 'refused' ? <ErrorState title={t('home.refused.title')} description={t('home.refused.text')} /> : null;   // 'signin' is said at the top of Home
 }
 

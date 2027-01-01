@@ -15,7 +15,7 @@ import { isAuthFailure } from '../components/SignInNeeded';
 import { answeredByPaymentDialog } from '../components/paymentRefusal';
 import { authIdentity } from '../hooks/useAuth';
 import { useText } from '../i18n';
-import { forgetMissingHomeFiles, missingHomeFiles, stagedHomeFiles, unstageHomeFiles, useStagedHomeFiles } from '../store/stagedHomeFiles';
+import { missingHomeFiles, stagedHomeFiles, unstageHomeFiles, useStagedHomeFiles } from '../store/stagedHomeFiles';
 
 /** Studio redesign slice 7 (plan section 2.1, "Start building (Home)"): the brain's `start_build` card at Home. The person's click
  * on it is the ONLY thing in Studio that creates an agent: it creates the workspace (`POST /api/workspaces`), sends the card's brief as
@@ -27,11 +27,13 @@ import { forgetMissingHomeFiles, missingHomeFiles, stagedHomeFiles, unstageHomeF
  * person chooses the agent to send the brief to instead (`recover`); a refused or missing sign-in says so and creates nothing more.
  *
  * The files carried on Home go with that first message: they are uploaded to the new agent's conversation before it is sent, so the Brain's
- * first run reads them. A file that cannot go stops the send and says why; the message never leaves without it. Nor does it when the page
- * was loaded again since and no longer holds the file (`missing`): the person attaches it again or says to start without it. */
+ * first run reads them. A file that cannot go stops the send and says why; the message never leaves without it. Nor does it when the message
+ * behind this offer was sent with a file the page no longer holds (`missing`): the person attaches it again or says to start without it. */
 type Attempt = { key: string; brief: string; typed: string; requestKey: string; workspaceId: string | null; sessionId: string | null; creationUnknown: boolean;
   /** The files that are up, so another press sends only the missing ones. */
   uploaded: Map<File, NamedFile>;
+  /** The missing files the person chose to start without. */
+  without: readonly string[];
   /** Made once, when every file is up; from then on a retry sends exactly this. */
   message?: { body: StartBody; files: readonly File[]; knowledge: KnowledgeHandOff | null } };
 /** `files`: a file could not go and the same press would fail again; `upload`: an upload that another press may finish; `missing`: a file the
@@ -60,7 +62,7 @@ export type StartBuild = {
   recover: (workspaceId: string) => void;
   busyKey: string;
   /** `why`: the reason a file could not go ('files', 'upload'), or the names of the `missing` ones. */
-  problem: { key: string; kind: BuildProblem; why?: string } | null;
+  problem: { key: string; kind: BuildProblem; why?: string; many?: boolean } | null;
   recovering: boolean;
   started: (key: string) => string | null;
 };
@@ -76,7 +78,7 @@ export function useStartBuild(revision: number, onCreatedUnknown: () => void): S
   const [recovering, setRecovering] = useState(false);
   const [, setMade] = useState(0);   // a card that made its agent redraws as "Open this agent"
   const attempt = useRef<Attempt | null>(null);
-  const asked = useRef<{ key: string; brief: string; typed: string } | null>(null);   // the card that said a file is missing
+  const asked = useRef<{ key: string; brief: string; typed: string; missing: readonly string[] } | null>(null);   // the card that said a file is missing
   const inFlight = useRef(false);
   const alive = useRef(true);
   const uploads = useRef<AbortController | null>(null);
@@ -119,7 +121,10 @@ export function useStartBuild(revision: number, onCreatedUnknown: () => void): S
     const named = files.map(file => held.uploaded.get(file)!);
     const knowledge = named.length === 0 ? null : await readKnowledge(held.workspaceId!).catch(() => null);
     const documents = knowledge?.available ? splitForKnowledge(named, knowledge.sources, knowledge.index).add : [];
-    const cue = documents.length === 0 ? '' : documents.length === 1 ? t('knowledge.handoff.document') : t('knowledge.handoff.documents', { n: documents.length });
+    const without = missingHomeFiles(held.without);   // one that came back meanwhile goes along
+    // One line, however much it says: the host and Talk know the brief by it (`is_start_of`, `isBrief`)
+    const cue = [documents.length === 0 ? '' : documents.length === 1 ? t('knowledge.handoff.document') : t('knowledge.handoff.documents', { n: documents.length }),
+      without.length > 0 ? t('homeChat.actions.startingWithout', { names: without.join(', ') }) : ''].filter(Boolean).join(' ');
     const input = cue ? `${held.brief}\n${cue}` : held.brief;
     // The brief is the Brain's text (`platform_text`), never the person's words, unless it is exactly what they typed; the cue is Studio's
     const platformText = held.typed.trim() === held.brief.trim() ? cue : input;
@@ -201,18 +206,17 @@ export function useStartBuild(revision: number, onCreatedUnknown: () => void): S
     const missing = missingHomeFiles(carried);
     // Asked once: what the person then put in the box is their answer, whatever its name.
     if (missing.length > 0 && !(asked.current?.key === key && stagedHomeFiles().length > 0)) {
-      asked.current = { key, brief, typed };
-      setProblem({ key, kind: 'missing', why: missing.join(', ') });
+      asked.current = { key, brief, typed, missing };
+      setProblem({ key, kind: 'missing', why: missing.join(', '), many: missing.length > 1 });
       return;
     }
     begin(key, brief, typed);
   }
-  function startWithout() { if (asked.current) begin(asked.current.key, asked.current.brief, asked.current.typed); }
-  function begin(key: string, brief: string, typed: string) {
+  function startWithout() { if (asked.current) begin(asked.current.key, asked.current.brief, asked.current.typed, asked.current.missing); }
+  function begin(key: string, brief: string, typed: string, without: readonly string[] = []) {
     if (inFlight.current || recovering) return;
     asked.current = null;
-    forgetMissingHomeFiles();
-    attempt.current = { key, brief, typed, requestKey: crypto.randomUUID(), workspaceId: null, sessionId: null, creationUnknown: false, uploaded: new Map() };
+    attempt.current = { key, brief, typed, requestKey: crypto.randomUUID(), workspaceId: null, sessionId: null, creationUnknown: false, uploaded: new Map(), without };
     void transmit(attempt.current);
   }
   function retry() { if (attempt.current && !inFlight.current) void transmit(attempt.current); }

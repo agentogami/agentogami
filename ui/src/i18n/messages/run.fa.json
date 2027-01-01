@@ -301,6 +301,7 @@
   "attach.badFile": "از txt، md، csv، json، PDF یا DOCX استفاده کنید، هر کدام حداکثر ۲۵ مگابایت.",
   "attach.wrongType": "«{name}» پیوست نشد: از txt، md، csv، json، PDF یا DOCX استفاده کنید.",
   "attach.tooBig": "«{name}» پیوست نشد: حجم آن بیشتر از ۲۵ مگابایت است.",
+  "attach.noneAdded": "هیچ فایلی پیوست نشد: در هر پیام حداکثر {n} فایل.",
   "attach.failedFile": "{name}: {why}",
   "attach.failed": "بارگذاری تأیید نشد. همین فایل را دوباره اضافه کنید.",
   "attach.pasteRefused": "محتوای چسبانده‌شده پیوست نشد. صبر کنید گفتگو بارگیری شود یا بارگیری را دوباره امتحان کنید، سپس دوباره بچسبانید.",
