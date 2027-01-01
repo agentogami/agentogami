@@ -495,16 +495,18 @@ async def _new_self_test(kernel, principal, wid, ref, latest, products=None):
 
 
 async def carried_files(kernel, principal, run_id):
-    """The names the message box held when this Home run was started, from its own admission record."""
+    """The names the message box held when this Home run was started, from the event written with its admission."""
     from sqlalchemy import select
     from agentogami.kernel.policy import scope_of
+    from agentogami.kernel.runtime.lifecycle import CARRIED_FILES
     from agentogami.kernel.state import tables
     from agentogami.kernel.state.repositories import in_scope
     events = tables.outbox_events
     async with kernel.host.units(scope_of(principal)) as uow:
         payload = (await uow.session.execute(select(events.c.payload).where(
-            *in_scope(events, uow.scope), events.c.run_id == run_id, events.c.type == "run.admitted").limit(1))).scalar_one_or_none()
-    return tuple((payload or {}).get("carried_files", ()))
+            *in_scope(events, uow.scope), events.c.run_id == run_id, events.c.type == "progress.notice",
+            events.c.payload["kind"].astext == CARRIED_FILES).limit(1))).scalar_one_or_none()
+    return tuple(payload["names"]) if payload else ()
 
 
 def carried_files_line(names):

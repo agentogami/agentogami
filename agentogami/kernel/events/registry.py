@@ -88,9 +88,6 @@ class RunAdmittedPayload(BaseModel):
     # W1: the worker a run was admitted and leased to in one unit, for a trusted host body (`Runtime.run_body`). Recovery
     # ends such a run `cancelled`, never `interrupted`: an explicit resume would hand it to a worker's agent loop.
     host_body: str | None = Field(default=None, min_length=1, max_length=128)
-    # The names of files the person holds ready for another conversation (Home's message box): a label for this turn, never a reference
-    # to an artifact and nothing this run can read.
-    carried_files: list[str] = Field(default_factory=list, max_length=64)
 
 
 class SessionEndedPayload(BaseModel):
@@ -396,8 +393,6 @@ def validate_payload(event_type: EventType, payload: Mapping[str, Any]) -> dict[
         result.pop("workspace", None)
     if event_type == EventType.RUN_ADMITTED and result.get("host_body") is None:
         result.pop("host_body", None)   # W1: only a host body's admission carries the marker
-    if event_type == EventType.RUN_ADMITTED and not result["carried_files"]:
-        result.pop("carried_files")     # only a Home turn with files names them
     if event_type == EventType.RUN_FAILED and result.get("reason") is None:
         result.pop("reason", None)      # Only a run failed for a named reason carries one
     return result

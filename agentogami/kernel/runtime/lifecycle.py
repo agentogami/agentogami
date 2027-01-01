@@ -188,6 +188,8 @@ _USAGE_LIMITS = UsageLimits(
 # `run.failed`'s `error` for a run whose last response left a call unanswered (a deferred call: spec 03 makes it
 # `waiting_approval`); every other failure names its error's class.
 _PENDING_CALLS = "pending_calls"
+# The `kind` of the `progress.notice` that holds the file names a Home turn said are in its message box (`_admit`)
+CARRIED_FILES = "carried_files"
 
 # The SDK this release drives, read once at import (as compose's `_SDK_VERSION`): a resumed run's stored messages
 # must decode under it (design section 12.6 L1311: "a readable message format"; runtime-hosts.md L132), whichever
@@ -475,8 +477,8 @@ class Runtime:
 
         `_narrow=Limits` (BF.1, brain-first-studio §3.2): the host narrows the new run's limits below the deployment's root
         scope before the run is stored (`_start_with_origin`'s `narrow`); `_narrow_tools` (BF.2) is the host's allow-list of
-        tool names the run may keep (`narrow_tools`). `_carried_files`: the names a Home turn says are in its message box, kept on
-        `run.admitted` (`home_conversation.HomeStartBody`).
+        tool names the run may keep (`narrow_tools`). `_carried_files`: the names a Home turn says are in its message box, kept in
+        an event beside `run.admitted` (`CARRIED_FILES`).
         """
         origin = "authenticated_human" if principal.kind is PrincipalKind.USER else "unclassified"
         return await self._start_with_origin(principal, session_id, input, request_key, supersede,
@@ -879,7 +881,6 @@ class Runtime:
                 **({"fresh_from": fresh_from} if fresh_from is not None else {}),
                 **({"workspace": workspace.model_dump(mode="json")} if workspace is not None else {}),
                 **({"host_body": host_body} if host_body is not None else {}),
-                **({"carried_files": list(carried_files)} if carried_files else {}),
             },
         )
         # Redaction may never silently change either immutable source binding.
@@ -893,6 +894,13 @@ class Runtime:
         if host_body is not None and prepared.get("host_body") != host_body:
             raise GuardViolation("host body marker cannot survive event redaction")
         self._emit(uow, admitted)
+        if carried_files:
+            # An event of its own, never a field of `run.admitted`: the release before this one reads every admission of a conversation
+            # with a closed model, so after a rollback one unknown field stops the conversation. This type's payload is open there too,
+            # and its one reader (`Budget.progress_notice`) takes the `message` of the newest, which a live streak always wrote later.
+            self._emit(uow, EventDraft(
+                type=EventType.PROGRESS_NOTICE, run_id=run_id, segment_id=None, op_id=None, attempt_id=None,
+                payload={"kind": CARRIED_FILES, "names": list(carried_files), "message": "Files wait in the message box."}))
         if task_claim is not None:
             await self._task_starts.admitted(uow, task_claim, run)
         if trigger_claim is not None:

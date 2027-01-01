@@ -6,17 +6,24 @@ and quality, never another person's, and no other tool of the brain can act from
 from __future__ import annotations
 
 import json
+from typing import Annotated, Literal
 
 import pytest
 from clients.brain.test_asgi_brain import brain_api_db, brain_client, _headers  # noqa: F401
 from test_api import no_network  # noqa: F401
 from test_home_conversation import count, drive, home_api, person
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
+from agentogami.contracts import EventType
 from agentogami.hosts.brain_home import AGENTS_PAGE, HOME_ONLY, NOT_YOURS, OWN_ONLY
 from agentogami.hosts.home_conversation import home_session_id
 from agentogami.hosts.product import principal_binding
 from agentogami.kernel.gateway.tool_names import wire_name
+from agentogami.kernel.events import registry
+from agentogami.kernel.events.attachment_limits import MAX_ATTACHMENTS_ELEVATED
+from agentogami.kernel.events.registry import WorkspaceAttribution
+from agentogami.kernel.runtime import workspace_reads
 from agentogami.kernel.state import tables
 from agentogami.testing.census.models import Text, ToolCall
 from agentogami.testing.db import run_async
@@ -193,6 +200,58 @@ def test_a_home_turn_is_told_which_files_wait_in_the_box_and_the_persons_words_s
             later = _texts(model.requests[-1].body)
             assert 'Agents: 0' in later.split('(This replaces the earlier statement of this section.)')[-1]
             assert 'message box' not in later.split('(This replaces the earlier statement of this section.)')[-1]
+    run_async(scenario())
+
+
+class PreviousAdmission(BaseModel):
+    """`registry.RunAdmittedPayload` as the release before the file names had it, field for field: that release reads every admission of a
+    conversation with it, and a deployment that is rolled back runs that release on the rows this one wrote."""
+
+    model_config = ConfigDict(extra='forbid', frozen=True, hide_input_in_errors=True, strict=True)
+    session_id: str
+    spec_hash: str
+    core_release: str
+    policy_revision: int = Field(ge=0)
+    origin: Literal['authenticated_human', 'unclassified'] = 'unclassified'
+    attachment_refs: list[Annotated[str, Field(strict=True, min_length=32, max_length=32, pattern=r'^[0-9a-f]{32}$')]] = Field(
+        default_factory=list, max_length=MAX_ATTACHMENTS_ELEVATED)
+    fresh_from: str | None = None
+    workspace: WorkspaceAttribution | None = None
+    host_body: str | None = Field(default=None, min_length=1, max_length=128)
+
+
+def test_the_previous_release_still_runs_a_home_conversation_whose_messages_named_files(brain_api_db, brain_client, tmp_path, monkeypatch):
+    """After a rollback the earlier release works on these rows. A name kept on the admission made it refuse the whole conversation: the
+    waiting turn never ran, every next message was 403 and "New conversation" 409."""
+    script = [Text('Press the card.'), Text('Waited.'), Text('Still here.')]
+
+    async def scenario():
+        async with home_api(brain_api_db, brain_client, tmp_path, script) as (api, kernel, _, model, s):
+            async def say(key, **body):
+                answer = await api.post('/api/home/runs', headers=_headers(), json={'input': 'Use my list.', 'request_key': key, **body})
+                assert answer.status_code == 202, answer.text
+                return answer.json()['run_id']
+            first = await say('r-1', carried_files=['prices.pdf'])
+            await drive(kernel)
+            waiting = await say('r-2', carried_files=['prices.pdf'])
+            monkeypatch.setattr(workspace_reads, 'RunAdmittedPayload', PreviousAdmission)   # from here on the previous release reads
+            events = tables.outbox_events
+            async with kernel.host.engine.connect() as conn:
+                stored = (await conn.execute(select(events.c.type, events.c.payload).where(events.c.run_id == first).order_by(events.c.seq))).all()
+            assert stored[0].type == 'run.admitted' and PreviousAdmission.model_validate(stored[0].payload)
+            [(kind, kept)] = [(row.type, row.payload) for row in stored if 'prices.pdf' in json.dumps(row.payload)]
+            assert registry.PAYLOAD_SCHEMAS[EventType(kind)] is registry.OpenPayload, 'kept where that release takes any object'
+            assert isinstance(kept['message'], str), 'its one reader of this type takes the message'
+            assert await say('r-1') == first, 'a repeated send is still the same run'
+            await drive(kernel)
+            last = await say('r-3')
+            await drive(kernel)
+            for run_id in (first, waiting, last):
+                assert (await api.get(f'/api/runs/{run_id}', headers=_headers())).json()['status'] == 'completed'
+            shown = (await api.get('/api/home/transcript', headers=_headers())).json()
+            assert shown['latest_run_id'] == last and 'prices.pdf' not in json.dumps(shown)
+            left = await api.post('/api/home/conversations', headers=_headers(), json={'session_id': shown['session_id']})
+            assert left.status_code == 200 and left.json()['session_id'] != shown['session_id']
     run_async(scenario())
 
 
