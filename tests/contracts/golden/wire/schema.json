@@ -4773,8 +4773,16 @@
     },
     "HomeStartBody": {
       "additionalProperties": false,
-      "description": "The Home start: one input and its request key (I10, I11). No `mode` (always Chat), no attachments and no session.",
+      "description": "The Home start: one input and its request key (I10, I11). No `mode` (always Chat), no attachments and no session.\n`carried_files`: the names of the files the message box holds for the agent to be made. Names alone: nothing is uploaded until the\nnew agent's first message takes them. Stated to the Brain for this turn (`brain_home.carried_files_line`), never part of `input`.",
       "properties": {
+        "carried_files": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Carried Files",
+          "type": "array"
+        },
         "input": {
           "minLength": 1,
           "title": "Input",

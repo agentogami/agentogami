@@ -351,6 +351,29 @@ test('a file attached on Home goes with the first message to the new agent, so t
   await expect(page.getByText('Carried for your new agent', { exact: false })).toHaveCount(0);
 });
 
+test('a message typed on Home names the files the box carries, so the Brain does not ask for them again; without files it names none', async ({ page }) => {
+  const state = await host(page);
+  await filesHost(page);
+  const events = await sseStream(page);
+  try {
+    await page.goto('/');
+    await attachOnHome(page, [PDF, TXT]);
+    await box(page).fill('An assistant that answers from the attached price list');
+    await send(page).click();
+    await expect.poll(() => state.posts.length).toBe(1);
+    expect(state.posts[0].body).toEqual({ input: 'An assistant that answers from the attached price list', request_key: expect.any(String), carried_files: [PDF.name, TXT.name] });
+    await expect(page.getByText(`Carried for your new agent: ${PDF.name}, ${TXT.name}`), 'they still wait for the new agent').toBeVisible();
+    state.run = runResult({ run_id: 'run-1', status: 'completed', output: 'Press the card.' });
+    await events.connected(1); events.emit('run.completed', {}, 1);
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await box(page).fill('thanks');
+    await expect(send(page)).toBeEnabled();
+    await send(page).click();
+    await expect.poll(() => state.posts.length).toBe(2);
+    expect(state.posts[1].body).toEqual({ input: 'thanks', request_key: expect.any(String) });
+  } finally { await events.close(); }
+});
+
 test('several files on Home all go with the first message; a table goes along but is not added to the knowledge by itself', async ({ page }) => {
   const state = await host(page, { transcript: handOff() });
   const files = await filesHost(page);
