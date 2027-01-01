@@ -22,9 +22,12 @@
   "homeChat.actions.uploadAgain": "没有你的文件，消息不会发出。请再按一次按钮重新上传。",
   "homeChat.actions.changeFile": "没有你的文件，消息不会发出。请在消息框中移除它，或附加另一个文件。",
   "homeChat.actions.fileGone": "未开始：缺少文件",
-  "homeChat.actions.fileGoneText": "你附加了 {names}，之后此页面被重新加载或关闭，而页面不会保留文件。请重新附加，或不带文件开始。",
+  "homeChat.actions.fileGoneText": "页面已重新加载，{names} 已不在这里。请重新附加，或不带文件开始。",
+  "homeChat.actions.filesGoneText": "页面已重新加载，{names} 已不在这里。请重新附加，或不带文件开始。",
   "homeChat.actions.attachAgain": "重新附加",
   "homeChat.actions.startWithout": "不带文件开始",
+  "homeChat.actions.startWithoutMany": "不带文件开始",
+  "homeChat.actions.startingWithout": "我先不带 {names} 开始，以后可能会添加。",
   "homeChat.actions.fileUnconfirmed": "{name}：上传未得到确认。",
   "homeChat.actions.startUnknown": "你的智能体已创建，但第一条消息未得到确认。重试会把同一条消息再发给它。",
   "homeChat.earlierTalk": "更早的对话"

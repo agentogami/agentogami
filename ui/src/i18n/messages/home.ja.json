@@ -22,9 +22,12 @@
   "homeChat.actions.uploadAgain": "ファイルなしでは送信されません。もう一度ボタンを押すと、アップロードをやり直します。",
   "homeChat.actions.changeFile": "ファイルなしでは送信されません。メッセージ欄で削除するか、別のファイルを添付してください。",
   "homeChat.actions.fileGone": "開始していません：ファイルがありません",
-  "homeChat.actions.fileGoneText": "{names}を添付したあとに、このページが再読み込みされたか閉じられました。ページにファイルは残りません。もう一度添付するか、ファイルなしで開始してください。",
+  "homeChat.actions.fileGoneText": "ページが再読み込みされたため、{names}はもうここにありません。もう一度添付するか、ファイルなしで開始してください。",
+  "homeChat.actions.filesGoneText": "ページが再読み込みされたため、{names}はもうここにありません。もう一度添付するか、ファイルなしで開始してください。",
   "homeChat.actions.attachAgain": "もう一度添付",
   "homeChat.actions.startWithout": "ファイルなしで開始",
+  "homeChat.actions.startWithoutMany": "ファイルなしで開始",
+  "homeChat.actions.startingWithout": "{names}なしで始めます。あとで追加するかもしれません。",
   "homeChat.actions.fileUnconfirmed": "{name}：アップロードが確認されませんでした。",
   "homeChat.actions.startUnknown": "エージェントは作成されましたが、最初のメッセージは確認されていません。「再送信」を押すと、同じメッセージを送ります。",
   "homeChat.earlierTalk": "以前のやり取り"

@@ -298,6 +298,7 @@
   "attach.badFile": "请使用 txt、md、csv、json、PDF 或 DOCX，每个最大 25 MiB。",
   "attach.wrongType": "{name} 未附加：请使用 txt、md、csv、json、PDF 或 DOCX。",
   "attach.tooBig": "{name} 未附加：文件超过 25 MiB。",
+  "attach.noneAdded": "未附加任何文件：每条消息最多 {n} 个文件。",
   "attach.failedFile": "{name}：{why}",
   "attach.failed": "上传未得到确认。请重新添加这个文件。",
   "attach.pasteRefused": "粘贴的内容没有附加。请等对话加载完成或重试加载，然后再粘贴。",

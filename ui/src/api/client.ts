@@ -9,11 +9,9 @@ const apiAuthRevisionListeners = new Set<() => void>();
 export const unreadDocsPrefix = "agentogami:unread-docs:";
 export const sendingPrefix = "agentogami:sending:";
 export const shownNamePrefix = "agentogami:agent-name:";
-/** The names of the files waiting on Home (store/stagedHomeFiles.ts), forgotten with them. */
-export const homeFilesKey = "agentogami:home-files";
 function forgetPerPersonMemory(): void {
   try {
-    for (const key of Object.keys(sessionStorage)) if (key.startsWith(unreadDocsPrefix) || key.startsWith(sendingPrefix) || key.startsWith(shownNamePrefix) || key === homeFilesKey) sessionStorage.removeItem(key);
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith(unreadDocsPrefix) || key.startsWith(sendingPrefix) || key.startsWith(shownNamePrefix)) sessionStorage.removeItem(key);
   } catch { /* no storage: nothing is kept */ }
 }
 

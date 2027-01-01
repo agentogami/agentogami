@@ -146,7 +146,7 @@ function Home({ revision }: { revision: number }) {
     const refused = chosen.flatMap(file => { const why = fileRefusal(file); return why ? [t(why, { name: file.name })] : []; });
     const good = chosen.filter(file => !fileRefusal(file));
     const tooMany = good.length > 0 && stagedHomeFiles().length + good.length > maxFiles;
-    setNotAttached([...refused, ...(tooMany ? [t('attach.tooMany', { n: maxFiles })] : [])].join(' '));
+    setNotAttached([...refused, ...(tooMany ? [t('attach.noneAdded', { n: maxFiles })] : [])].join(' '));
     if (!tooMany) stageHomeFiles(good);
   }
   const pickFiles = () => filePicker.current?.click();
@@ -286,6 +286,7 @@ function Home({ revision }: { revision: number }) {
     const request: Attempt = { input, request_key: crypto.randomUUID(), ...(turnStatus === 'interrupted' ? { supersede: true } : {}),
       ...(carried.length > 0 ? { carried_files: carried } : {}) };
     attempt.current = request;
+    setNotAttached('');
     void transmit(request);
   }
 
