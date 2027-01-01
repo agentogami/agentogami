@@ -323,6 +323,9 @@ async function filesHost(page: Page, over: { upload?: (name: string, n: number) 
   });
   return { log, selections };
 }
+const carriedFiles = (page: Page) => page.locator('.home-staged-files > span');
+const carriedLine = (name: string) => `Carried for your new agent: ${name}`;
+const removeFile = (page: Page, name: string) => page.locator('.home-staged-files').filter({ hasText: name }).getByRole('button', { name: 'Remove', exact: true }).click();
 const attachOnHome = (page: Page, files: { name: string; mimeType: string; buffer: Buffer }[]) => page.locator('.home-file-input').setInputFiles(files);
 const inTalk = new RegExp(`/workspaces/${WID}/agent/design\\?brain_run=design-run$`);
 const talkBox = (page: Page) => page.locator('#designer-chat-pane').getByRole('textbox');
@@ -344,9 +347,10 @@ test('a file attached on Home goes with the first message to the new agent, so t
   const mine = page.getByRole('region', { name: 'Your message' });
   await expect(mine.getByText(OWNER_ASK)).toBeVisible();
   await expect(mine.getByText(CUE)).toBeVisible();
+  await expect(mine.getByRole('list', { name: 'Files you attached' }).getByText(PDF.name), 'the file is named before the run is saved').toBeVisible();
   await expect(page.getByText('Brief from the Brain', { exact: true })).toBeVisible();
   await expect(talkBox(page)).toHaveValue('');
-  await expect(page.getByRole('list', { name: 'Attached files' })).toHaveCount(0);
+  await expect(page.locator('.attachment-composer')).toHaveCount(0);
   await page.goBack();
   await expect(page.getByText('Carried for your new agent', { exact: false })).toHaveCount(0);
 });
@@ -362,10 +366,10 @@ test('a message typed on Home names the files the box carries, so the Brain does
     await send(page).click();
     await expect.poll(() => state.posts.length).toBe(1);
     expect(state.posts[0].body).toEqual({ input: 'An assistant that answers from the attached price list', request_key: expect.any(String), carried_files: [PDF.name, TXT.name] });
-    await expect(page.getByText(`Carried for your new agent: ${PDF.name}, ${TXT.name}`), 'they still wait for the new agent').toBeVisible();
+    await expect(carriedFiles(page), 'they still wait for the new agent').toHaveText([carriedLine(PDF.name), carriedLine(TXT.name)]);
     state.run = runResult({ run_id: 'run-1', status: 'completed', output: 'Press the card.' });
     await events.connected(1); events.emit('run.completed', {}, 1);
-    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await removeFile(page, PDF.name); await removeFile(page, TXT.name);
     await box(page).fill('thanks');
     await expect(send(page)).toBeEnabled();
     await send(page).click();
@@ -400,28 +404,157 @@ test('words the person typed stay theirs when a file goes along: only Studio\'s 
   expect(state.designStarts[0].body).toMatchObject({ input: `${OWNER_ASK}\n${CUE}`, platform_text: CUE });
 });
 
+const EXE = { name: 'setup.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') };
 for (const [what, chosen, why] of [
-  ['of a wrong type', [{ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('png') }], 'Use txt, md, csv, json, PDF or DOCX, at most 25 MiB each.'],
-  ['that is too big', [{ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(25 * 1024 * 1024 + 1) }], 'Use txt, md, csv, json, PDF or DOCX, at most 25 MiB each.'],
+  ['of a wrong type', [EXE], 'setup.exe was not attached: use txt, md, csv, json, PDF or DOCX.'],
+  ['that is too big', [{ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(25 * 1024 * 1024 + 1) }], 'big.pdf was not attached: it is larger than 25 MiB.'],
   ['too many', [1, 2, 3, 4, 5].map(n => ({ name: `page-${n}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`page ${n}`) })), 'Attach at most 4 files per message.'],
 ] as const) {
-  test(`a file on Home ${what} stops the start with its reason: no agent, no message without the file`, async ({ page }) => {
+  test(`files ${what} are refused on Home when they are attached, by name, and are not carried`, async ({ page }) => {
     const state = await host(page, { transcript: handOff() });
     const files = await filesHost(page);
     await openHandOff(page);
     await attachOnHome(page, [...chosen]);
-    await cardButton(page).click();
-    await expect(page.getByRole('alert')).toContainText(why);
-    await expect(page.getByRole('alert')).toContainText('Your message was not sent');
-    expect(state.workspaces).toBe(0);
-    expect(files.log).toEqual([]);
-    // the person removes it and starts without a file
-    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveText(why);
+    await expect(carriedFiles(page)).toHaveCount(0);
+    await attachOnHome(page, [PDF]);
+    await expect(page.getByRole('alert'), 'the next choice answers it').toHaveCount(0);
     await cardButton(page).click();
     await expect(page).toHaveURL(inTalk);
-    expect(state.designStarts.map(start => start.body)).toEqual([{ input: BRIEF, platform_text: BRIEF, request_key: expect.any(String) }]);
+    expect(state.designStarts.map(start => start.body.attachment_refs)).toEqual([[refOf[PDF.name]]]);
+    expect(files.log.filter(step => step.includes('/attachments'))).toHaveLength(1);
   });
 }
+
+test('a good and a bad file chosen together: the good one is carried, the bad one is named; each file has its own Remove', async ({ page }) => {
+  await host(page);
+  await filesHost(page);
+  await page.goto('/');
+  await attachOnHome(page, [PDF, EXE, TXT]);
+  await expect(page.getByRole('alert')).toHaveText('setup.exe was not attached: use txt, md, csv, json, PDF or DOCX.');
+  await expect(carriedFiles(page)).toHaveText([carriedLine(PDF.name), carriedLine(TXT.name)]);
+  await removeFile(page, PDF.name);
+  await expect(carriedFiles(page)).toHaveText([carriedLine(TXT.name)]);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('an account that may attach more than four files attaches them on Home at once', async ({ page }) => {
+  await host(page);
+  await filesHost(page);
+  await page.route('**/api/attachments/limits', route => route.fulfill({ json: { max_files: 8, max_file_bytes: 25 * 1024 * 1024 } }));
+  const read = page.waitForResponse('**/api/attachments/limits');
+  await page.goto('/');
+  await read;
+  await attachOnHome(page, [1, 2, 3, 4, 5, 6].map(n => ({ name: `page-${n}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`page ${n}`) })));
+  await expect(carriedFiles(page)).toHaveCount(6);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+// A file waits on Home only while the page is open: after a reload the chip was gone, and Start made the agent and sent the message without it.
+const GONE = (names: string) => `You attached ${names} before this page was reloaded or closed`;
+const rowButton = (page: Page) => page.locator('.home-history-row').getByRole('button', { name: 'Build my documents agent', exact: true });
+const alone = { input: BRIEF, platform_text: BRIEF, request_key: expect.any(String) };
+
+test('Start after a reload of Home says which file is gone and sends nothing; "Start without it" sends the plain message', async ({ page }) => {
+  const state = await host(page, { transcript: handOff() });
+  const files = await filesHost(page);
+  await page.goto('/');
+  await attachOnHome(page, [PDF]);   // after the offer: no message to the host ever named it
+  await expect(carriedFiles(page)).toHaveCount(1);
+  await page.reload();
+  await rowButton(page).click();
+  await expect(page.getByRole('alert')).toContainText(GONE(PDF.name));
+  expect(state.workspaces).toBe(0);
+  expect(files.log).toEqual([]);
+  await rowButton(page).click();
+  await expect(page.getByRole('alert'), 'a second press is not an answer').toContainText(GONE(PDF.name));
+  expect(state.workspaces).toBe(0);
+  await page.getByRole('button', { name: 'Start without it', exact: true }).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.designStarts.map(start => start.body)).toEqual([alone]);
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await rowButton(page).click();
+  await expect(page, 'answered once, not asked again').toHaveURL(inTalk);
+});
+
+test('an offer whose message named files asks for them in a tab that never held them; attached again, they go along', async ({ page }) => {
+  const transcript = handOff();
+  (transcript.messages[0].parts[0] as any).carried = [PDF.name, TXT.name];
+  const state = await host(page, { transcript });
+  await filesHost(page);
+  await openHandOff(page);
+  await cardButton(page).click();
+  await expect(page.getByRole('alert')).toContainText(GONE(`${PDF.name}, ${TXT.name}`));
+  expect(state.workspaces).toBe(0);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Attach again', exact: true }).click();
+  await (await chooser).setFiles([PDF, TXT]);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await cardButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.designStarts.map(start => start.body.attachment_refs)).toEqual([[refOf[PDF.name], refOf[TXT.name]]]);
+});
+
+test('one of two files attached again after a reload: the other is still asked for, once', async ({ page }) => {
+  const state = await host(page, { transcript: handOff() });
+  await filesHost(page);
+  await page.goto('/');
+  await attachOnHome(page, [PDF, TXT]);
+  await page.reload();
+  await attachOnHome(page, [PDF]);
+  await rowButton(page).click();
+  await expect(page.getByRole('alert')).toContainText(GONE(TXT.name));
+  expect(state.workspaces).toBe(0);
+  await attachOnHome(page, [CSV]);   // the person's own choice for it
+  await rowButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.designStarts.map(start => start.body.attachment_refs)).toEqual([[refOf[PDF.name], refOf[CSV.name]]]);
+});
+
+test('a file the person removed is not asked for, though their message named it', async ({ page }) => {
+  const transcript = handOff();
+  (transcript.messages[0].parts[0] as any).carried = [PDF.name];
+  const state = await host(page, { transcript });
+  await filesHost(page);
+  await openHandOff(page);
+  await attachOnHome(page, [PDF]);
+  await removeFile(page, PDF.name);
+  await cardButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.designStarts.map(start => start.body)).toEqual([alone]);
+});
+
+test('a file the host refuses is named with its reason, without "press the button again"; removing it takes the line away and the button still sends', async ({ page }) => {
+  const state = await host(page, { transcript: handOff() });
+  await filesHost(page, { upload: name => name === TXT.name ? { status: 422, json: { detail: 'This file holds no text.' } } : undefined });
+  await openHandOff(page);
+  await attachOnHome(page, [PDF, TXT]);
+  await cardButton(page).click();
+  await expect(page.getByRole('alert')).toContainText(`${TXT.name}: This file holds no text.`);
+  await expect(page.getByRole('alert')).toContainText('Remove it in the message box, or attach another one.');
+  await expect(page.getByRole('alert')).not.toContainText('again');
+  await removeFile(page, TXT.name);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await cardButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.workspaces).toBe(1);
+  expect(state.designStarts.map(start => start.body.attachment_refs)).toEqual([[refOf[PDF.name]]]);
+});
+
+test('an upload that failed in a row of recent conversations is said there, and the row still sends', async ({ page }) => {
+  const state = await host(page, { transcript: handOff() });
+  await filesHost(page, { upload: (_name, n) => n === 1 ? 'abort' : undefined });
+  await page.goto('/');
+  await attachOnHome(page, [PDF]);
+  await rowButton(page).click();
+  await expect(page.getByRole('alert')).toContainText(`${PDF.name}: the upload was not confirmed.`);
+  await expect(page.getByRole('alert')).toContainText('Press the button again to retry the upload.');
+  await rowButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.workspaces).toBe(1);
+});
 
 test('an upload that is refused says why and sends nothing; the next press sends only the missing file and then the message, to the same agent', async ({ page }) => {
   const state = await host(page, { transcript: handOff() });
@@ -431,7 +564,7 @@ test('an upload that is refused says why and sends nothing; the next press sends
   await cardButton(page).click();
   await expect(page.getByRole('alert')).toContainText(`${TXT.name}: This file holds no text.`);
   expect(state.designStarts, 'never silently sent without the file').toEqual([]);
-  await expect(page.getByText(`Carried for your new agent: ${PDF.name}, ${TXT.name}`)).toBeVisible();
+  await expect(carriedFiles(page)).toHaveText([carriedLine(PDF.name), carriedLine(TXT.name)]);
   await cardButton(page).click();
   await expect(page).toHaveURL(inTalk);
   expect(state.workspaces).toBe(1);

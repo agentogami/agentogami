@@ -19,7 +19,12 @@
   "homeChat.actions.opening": "正在创建你的智能体…",
   "homeChat.actions.made": "智能体已创建。打开它的对话。",
   "homeChat.actions.fileNotSent": "你的消息没有发出",
-  "homeChat.actions.fileNotSentText": "没有你的文件，消息不会发出。请再按一次按钮，或先在消息框中更换文件。",
+  "homeChat.actions.uploadAgain": "没有你的文件，消息不会发出。请再按一次按钮重新上传。",
+  "homeChat.actions.changeFile": "没有你的文件，消息不会发出。请在消息框中移除它，或附加另一个文件。",
+  "homeChat.actions.fileGone": "未开始：缺少文件",
+  "homeChat.actions.fileGoneText": "你附加了 {names}，之后此页面被重新加载或关闭，而页面不会保留文件。请重新附加，或不带文件开始。",
+  "homeChat.actions.attachAgain": "重新附加",
+  "homeChat.actions.startWithout": "不带文件开始",
   "homeChat.actions.fileUnconfirmed": "{name}：上传未得到确认。",
   "homeChat.actions.startUnknown": "你的智能体已创建，但第一条消息未得到确认。重试会把同一条消息再发给它。",
   "homeChat.earlierTalk": "更早的对话"

@@ -19,7 +19,12 @@
   "homeChat.actions.opening": "جارٍ إنشاء وكيلك…",
   "homeChat.actions.made": "تم إنشاء هذا الوكيل. افتح محادثته.",
   "homeChat.actions.fileNotSent": "لم تُرسَل رسالتك",
-  "homeChat.actions.fileNotSentText": "لا تُرسَل الرسالة من دون ملفك. اضغط الزر مرة أخرى، أو غيّر الملفات في مربع الرسالة أولاً.",
+  "homeChat.actions.uploadAgain": "لا تُرسَل الرسالة من دون ملفك. اضغط الزر مرة أخرى لإعادة محاولة الرفع.",
+  "homeChat.actions.changeFile": "لا تُرسَل الرسالة من دون ملفك. أزِله من مربع الرسالة، أو أرفق ملفًا آخر.",
+  "homeChat.actions.fileGone": "لم يبدأ: هناك ملف ناقص",
+  "homeChat.actions.fileGoneText": "أرفقتَ «{names}» قبل إعادة تحميل هذه الصفحة أو إغلاقها، والصفحة لا تحتفظ بالملفات. أرفق مرة أخرى، أو ابدأ من دون ملف.",
+  "homeChat.actions.attachAgain": "أرفق مرة أخرى",
+  "homeChat.actions.startWithout": "ابدأ من دون ملف",
   "homeChat.actions.fileUnconfirmed": "{name}: لم يتأكد الرفع.",
   "homeChat.actions.startUnknown": "تم إنشاء وكيلك، لكن لم يتم تأكيد وصول رسالتك الأولى. تعيد «إعادة المحاولة» إرسال الرسالة نفسها إليه.",
   "homeChat.earlierTalk": "حديث سابق"

@@ -194,12 +194,19 @@ def test_a_home_turn_is_told_which_files_wait_in_the_box_and_the_persons_words_s
                 'the new agent\'s conversation with its first message, and the Brain reads them there.']
             shown = (await api.get('/api/home/transcript', headers=_headers())).json()
             assert [p['text'] for m in shown['messages'] if m['role'] == 'user' for p in m['parts'] if p['kind'] == 'text'] == [said]
-            assert 'prices.pdf' not in json.dumps(shown), 'the line is the platform\'s: never part of what the person said'
+            # the names stand beside the words, so Studio can ask for a file that is gone after a reload before it starts the agent; the
+            # platform's line is nowhere in it
+            [carried] = [p for m in shown['messages'] for p in m['parts'] if 'carried' in p]
+            assert carried['text'] == said and carried['carried'] == ['prices.pdf', 'hours.txt']
+            assert 'message box' not in json.dumps(shown)
             # the next message has no file (they removed it): the block is stated again, without the line
             await home_run(api, kernel, key='f-2', text='thanks')
             later = _texts(model.requests[-1].body)
             assert 'Agents: 0' in later.split('(This replaces the earlier statement of this section.)')[-1]
             assert 'message box' not in later.split('(This replaces the earlier statement of this section.)')[-1]
+            shown = (await api.get('/api/home/transcript', headers=_headers())).json()
+            assert [p.get('carried') for m in shown['messages'] if m['role'] == 'user' for p in m['parts']] == [['prices.pdf', 'hours.txt'], None]
+            assert 'prices.pdf' not in (await api.get('/api/home/transcript', headers=_headers('bob'))).text
     run_async(scenario())
 
 
@@ -249,7 +256,7 @@ def test_the_previous_release_still_runs_a_home_conversation_whose_messages_name
             for run_id in (first, waiting, last):
                 assert (await api.get(f'/api/runs/{run_id}', headers=_headers())).json()['status'] == 'completed'
             shown = (await api.get('/api/home/transcript', headers=_headers())).json()
-            assert shown['latest_run_id'] == last and 'prices.pdf' not in json.dumps(shown)
+            assert shown['latest_run_id'] == last
             left = await api.post('/api/home/conversations', headers=_headers(), json={'session_id': shown['session_id']})
             assert left.status_code == 200 and left.json()['session_id'] != shown['session_id']
     run_async(scenario())

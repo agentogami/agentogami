@@ -26,7 +26,8 @@ import { useKernelRun } from '../hooks/useKernelRun';
 import { runOutcome } from '../runOutcome';
 import { statusWords } from '../components/runWords';
 import { unsavedText } from '../components/liveText';
-import { BrainActionCards } from '../brain/BrainActionCards';
+import { BrainActionCards, StartProblem } from '../brain/BrainActionCards';
+import { ACCEPTED_FILES, fileRefusal, useAttachmentLimit } from '../components/AttachmentComposer';
 import { talkPath, useStartBuild, type StartBuild } from '../brain/useStartBuild';
 import { RunActivity } from '../components/RunActivity';
 import { RunOutcomeNotice } from '../components/RunOutcomeNotice';
@@ -38,7 +39,7 @@ import { AgentHomeCard, homeState } from '../components/AgentHomeCard';
 import { useNumber } from '../components/hostPhrases';
 import { CopyOffers } from '../components/CopyOffers';
 import { useLanguage, useText, type MessageKey } from '../i18n';
-import { clearStagedHomeFiles, stagedHomeFiles, stageHomeFiles, useStagedHomeFiles } from '../store/stagedHomeFiles';
+import { removeHomeFile, stagedHomeFiles, stageHomeFiles, useStagedHomeFiles } from '../store/stagedHomeFiles';
 import { useInboxCount } from './Inbox';
 import { HomeDigest } from '../components/HomeDigest';
 import { answeredByPaymentDialog } from '../components/paymentRefusal';
@@ -76,6 +77,7 @@ function joinEarlier(held: Earlier, page: DesignerHistory, anchor: string | null
 type HistoryTrailItem = {
   id: string;
   prompt: string;
+  carried?: readonly string[];
   answer: string;
   actionCard: { key: string; card: StartBuildCard } | null;
 };
@@ -87,7 +89,7 @@ function buildHistoryTrail(messages: readonly DesignerMessage[]): HistoryTrailIt
   for (const msg of messages) {
     if (msg.who === 'you' && msg.text.trim()) {
       if (current) groups.push(current);
-      current = { id: msg.id, prompt: msg.text.trim(), answer: '', actionCard: null };
+      current = { id: msg.id, prompt: msg.text.trim(), carried: msg.carried, answer: '', actionCard: null };
     } else if (msg.who === 'designer' && current) {
       if (msg.text && msg.text.trim()) {
         current.answer = current.answer ? `${current.answer}\n\n${msg.text.trim()}` : msg.text.trim();
@@ -137,6 +139,17 @@ function Home({ revision }: { revision: number }) {
   const build = useStartBuild(revision, () => { void agents.refetch(); });
   const stagedFiles = useStagedHomeFiles(revision);
   const filePicker = useRef<HTMLInputElement>(null);
+  const maxFiles = useAttachmentLimit(revision, reads.allowed);
+  const [notAttached, setNotAttached] = useState('');
+  /** The check Talk makes when a file is attached: what cannot go is never carried, and is said by name. */
+  function attach(chosen: readonly File[]) {
+    const refused = chosen.flatMap(file => { const why = fileRefusal(file); return why ? [t(why, { name: file.name })] : []; });
+    const good = chosen.filter(file => !fileRefusal(file));
+    const tooMany = good.length > 0 && stagedHomeFiles().length + good.length > maxFiles;
+    setNotAttached([...refused, ...(tooMany ? [t('attach.tooMany', { n: maxFiles })] : [])].join(' '));
+    if (!tooMany) stageHomeFiles(good);
+  }
+  const pickFiles = () => filePicker.current?.click();
 
   const [text, setText] = useState(() => carriedDraft('home') ?? startingText(t, search));
   const [sending, setSending] = useState(false);
@@ -350,11 +363,12 @@ function Home({ revision }: { revision: number }) {
         {history.isLoading && <Loader label={t('studio.loadingConversation')} />}
         {history.isError && <ErrorState title={t('studio.conversationUnavailable')} description={t('studio.conversationUnavailableText')}>
           <Button onClick={() => void history.refetch()}>{t('studio.retryConversation')}</Button></ErrorState>}
-        {messages.map((message, position) => message.questionCard
+        {messages.map((message, position) => { const asked = message.actions
+          && messages.slice(0, position).reverse().find(earlier => earlier.who === 'you' && earlier.text.trim()); return message.questionCard
           ? <HomeQuestion key={message.id} answer={message.questionCard.answer} open={!message.questionCard.reply} />
           : message.actions ? <BrainActionCards key={message.id} cards={message.actions} messageId={message.id} build={build}
-            typed={messages.slice(0, position).reverse().find(earlier => earlier.who === 'you' && earlier.text.trim())?.text.trim() ?? ''} />
-          : message.text ? <Message key={message.id} who={message.who} text={message.text} /> : null)}
+            typed={asked?.text.trim() ?? ''} carried={asked?.carried} onAttach={pickFiles} />
+          : message.text ? <Message key={message.id} who={message.who} text={message.text} /> : null; })}
         {pendingSent && <Message who="you" text={sentText} />}
         {runId && <HomeTurn key={runId} runId={runId} onSettled={settled} onStatus={setTurnStatus} onTryAgain={tryAgain}
           canonicalTexts={messages.filter(message => message.who === 'designer' && message.id.startsWith(`${runId}:`)).map(message => message.text)}
@@ -375,7 +389,7 @@ function Home({ revision }: { revision: number }) {
           onDrop={event => {
             if (!event.dataTransfer.files.length) return;
             event.preventDefault();
-            stageHomeFiles(Array.from(event.dataTransfer.files));
+            attach(Array.from(event.dataTransfer.files));
           }}
         >
           <form onSubmit={event => { event.preventDefault(); send(); }}>
@@ -395,12 +409,14 @@ function Home({ revision }: { revision: number }) {
                     }
                   }}
                 />
-                {stagedFiles.length > 0 && (
-                  <div className="home-staged-files" role="status">
-                    <span>{t('home.attachedReady', { names: stagedFiles.map(file => file.name).join(', ') })}</span>
-                    <Button variant="quiet" onClick={() => clearStagedHomeFiles()}>{t('home.attachedClear')}</Button>
+                {stagedFiles.map((file, index) => (
+                  <div key={`${index}:${file.name}`} className="home-staged-files" role="status">
+                    <span id={`home-file-${index}`}>{t('home.attachedReady', { names: file.name })}</span>
+                    <Button variant="quiet" aria-describedby={`home-file-${index}`}
+                      onClick={() => { setNotAttached(''); removeHomeFile(file); }}>{t('home.attachedClear')}</Button>
                   </div>
-                )}
+                ))}
+                {notAttached && <p role="alert" className="home-not-attached">{notAttached}</p>}
                 {!text.trim() && !conversing && (
                   <div className="home-examples" role="group" aria-label={t('home.examples')}>
                     {EXAMPLES.map(name => (
@@ -424,16 +440,17 @@ function Home({ revision }: { revision: number }) {
                   ref={filePicker}
                   type="file"
                   multiple
+                  accept={ACCEPTED_FILES}
                   className="home-file-input"
                   onChange={event => {
-                    if (event.target.files?.length) stageHomeFiles(Array.from(event.target.files));
+                    if (event.target.files?.length) attach(Array.from(event.target.files));
                     event.target.value = '';
                   }}
                 />
                 <button
                   type="button"
                   className="home-peek-pill"
-                  onClick={() => filePicker.current?.click()}
+                  onClick={pickFiles}
                 >
                   <Paperclip aria-hidden="true" />
                   <span>{t('home.attach')}</span>
@@ -607,7 +624,7 @@ function Home({ revision }: { revision: number }) {
                     ) : (
                       <Button
                         disabled={build.busyKey !== '' || build.recovering}
-                        onClick={() => build.start(entry.actionCard!.key, entry.actionCard!.card.brief, entry.prompt)}
+                        onClick={() => build.start(entry.actionCard!.key, entry.actionCard!.card.brief, entry.prompt, entry.carried)}
                       >
                         <span dir="auto">{entry.actionCard.card.label}</span>
                       </Button>
@@ -622,6 +639,7 @@ function Home({ revision }: { revision: number }) {
                     </Button>
                   ) : null}
                 </div>
+                {entry.actionCard && <StartProblem cardKey={entry.actionCard.key} build={build} onAttach={pickFiles} />}
                 {isExpanded && entry.answer && (
                   <div className="home-history-answer">
                     <StreamingMarkdown text={entry.answer} />
