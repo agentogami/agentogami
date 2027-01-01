@@ -69,13 +69,16 @@ def test_run_admitted_payload_has_strict_optional_trusted_origin() -> None:
     no value."""
     fields = {"session_id": "session-1", "spec_hash": "spec-hash-1", "core_release": "0.3.0", "policy_revision": 7}
     assert registry.PAYLOAD_SCHEMAS[EventType.RUN_ADMITTED] is registry.RunAdmittedPayload
-    assert set(registry.RunAdmittedPayload.model_fields) == set(fields) | {"origin", "attachment_refs", "fresh_from", "workspace", "host_body"}
+    assert set(registry.RunAdmittedPayload.model_fields) == set(fields) | {"origin", "attachment_refs", "fresh_from", "workspace", "host_body",
+                                                                                "carried_files"}
     assert registry.validate_payload(EventType.RUN_ADMITTED, fields) == {**fields, "origin": "unclassified"}
     trusted = {**fields, "origin": "authenticated_human"}
     assert registry.validate_payload(EventType.RUN_ADMITTED, trusted) == trusted
     workspace = {"workspace_id": "ws_0123456789ab", "client_id": "c1", "tenant_id": "t1", "subject_id": "u1", "kind": "user"}
     assert registry.validate_payload(EventType.RUN_ADMITTED, {**trusted, "workspace": workspace}) == {**trusted, "workspace": workspace}
     assert registry.validate_payload(EventType.RUN_ADMITTED, {**trusted, "workspace": None}) == trusted
+    assert registry.validate_payload(EventType.RUN_ADMITTED, {**trusted, "carried_files": ["prices.pdf"]}) == {**trusted, "carried_files": ["prices.pdf"]}
+    assert registry.validate_payload(EventType.RUN_ADMITTED, {**trusted, "carried_files": []}) == trusted
 
     refused = [
         {**fields, "input": "value-that-must-not-echo"},

@@ -216,6 +216,11 @@
           "required": false,
           "type": "Annotated[list[Annotated[str, strict=True, min_length=32, max_length=32, pattern=\"^[0-9a-f]{32}$\"]], max_length=8]"
         },
+        "carried_files": {
+          "default_factory": "list",
+          "required": false,
+          "type": "Annotated[list[str], max_length=64]"
+        },
         "core_release": {
           "required": true,
           "type": "str"

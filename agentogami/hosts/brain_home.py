@@ -46,6 +46,7 @@ NEW_OR_EXISTING = ("\nThese agents were made earlier, each for its own job. list
                    "does, so a similar name or the same kind of business does not show that one of them does the job the client describes. "
                    "A client can have several agents for one business. A message that describes an agent they want is about a new agent; a "
                    "message about an existing one names it or asks how it is doing.")
+CARRIED_SHOWN = 8  # NET-NEW: as many names as the most files one message takes (`MAX_ATTACHMENTS_ELEVATED`)
 LINE_CHARS = 160   # NET-NEW: one line of an Inbox item, the status line's case-name width doubled
 
 _log = logging.getLogger(__name__)
@@ -493,9 +494,34 @@ async def _new_self_test(kernel, principal, wid, ref, latest, products=None):
     return {"admitted": True, "why_not": None}
 
 
-async def home_block(kernel, products, authority, principal):
+async def carried_files(kernel, principal, run_id):
+    """The names the message box held when this Home run was started, from its own admission record."""
+    from sqlalchemy import select
+    from agentogami.kernel.policy import scope_of
+    from agentogami.kernel.state import tables
+    from agentogami.kernel.state.repositories import in_scope
+    events = tables.outbox_events
+    async with kernel.host.units(scope_of(principal)) as uow:
+        payload = (await uow.session.execute(select(events.c.payload).where(
+            *in_scope(events, uow.scope), events.c.run_id == run_id, events.c.type == "run.admitted").limit(1))).scalar_one_or_none()
+    return tuple((payload or {}).get("carried_files", ()))
+
+
+def carried_files_line(names):
+    """What waits in the message box, as one line of the Home block ('' without files). The names are labels from the person's browser
+    (`home_conversation.file_label`), so quoted; it says where the files go, not that they were uploaded."""
+    if not names:
+        return ""
+    one, more = len(names) == 1, len(names) - CARRIED_SHOWN
+    listed = ", ".join(f'"{name}"' for name in names[:CARRIED_SHOWN]) + (f" and {more} more" if more > 0 else "")
+    return (f"\nAttached in the client's message box for the new agent: {listed} ({len(names)} file{'' if one else 's'}). Not readable here; "
+            f"{'it goes' if one else 'they go'} to the new agent's conversation with its first message, and the Brain reads "
+            f"{'it' if one else 'them'} there.")
+
+
+async def home_block(kernel, products, authority, principal, run_id):
     """The `## Workspace home` block's text: counts, what the list of agents does and does not show, and, when the plan limits live
-    agents, whether a place is free (facts, labelled as data). Never a name or case text."""
+    agents, whether a place is free, and the files waiting in this turn's message box (facts, labelled as data). Never an agent's name or case text."""
     from agentogami.hosts.agent_home import home_agents, live_agents_allowed, live_place
     from agentogami.hosts.inbox import read_inbox
     service = _approvals(kernel, authority)
@@ -515,9 +541,15 @@ async def home_block(kernel, products, authority, principal):
         place = live_place(await live_agents_allowed(kernel, principal), agents)
     except Exception:   # noqa: BLE001 - a projection: no fact, never a guess
         _log.warning("the plan's live places are unavailable", exc_info=True)
+    try:
+        waiting = carried_files_line(await carried_files(kernel, principal, run_id))
+    except Exception:   # noqa: BLE001 - an optional fact: logged, never the turn's failure
+        _log.warning("the files in the message box are unavailable", exc_info=True)
+        waiting = ""
     return (f"This conversation is the client's workspace home: their whole workspace, no single agent.\n"
             f"Agents: {len(agents)} (drafts {count['draft']}, being built {count['building']}, built and not live "
             f"{count['ready']}, live {count['live']}, needing the client {count['needs_you']}, unavailable {count['unavailable']})."
             f"\nInbox: {len(inbox.approvals)} approvals and {len(inbox.questions)} questions waiting."
             + (NEW_OR_EXISTING if agents else "")
-            + ("" if place is None else "\n" + live_place_fact(place, home=True)))
+            + ("" if place is None else "\n" + live_place_fact(place, home=True))
+            + waiting)

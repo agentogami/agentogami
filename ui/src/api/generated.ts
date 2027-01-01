@@ -913,6 +913,7 @@ export type HomeStartBody = {
   readonly input: string
   readonly request_key: string
   readonly supersede?: boolean
+  readonly carried_files?: ReadonlyArray<string>
 }
 export type HomeTranscript = {
   readonly session_id: string | null

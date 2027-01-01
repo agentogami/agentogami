@@ -38,7 +38,7 @@ import { AgentHomeCard, homeState } from '../components/AgentHomeCard';
 import { useNumber } from '../components/hostPhrases';
 import { CopyOffers } from '../components/CopyOffers';
 import { useLanguage, useText, type MessageKey } from '../i18n';
-import { clearStagedHomeFiles, stageHomeFiles, useStagedHomeFiles } from '../store/stagedHomeFiles';
+import { clearStagedHomeFiles, stagedHomeFiles, stageHomeFiles, useStagedHomeFiles } from '../store/stagedHomeFiles';
 import { useInboxCount } from './Inbox';
 import { HomeDigest } from '../components/HomeDigest';
 import { answeredByPaymentDialog } from '../components/paymentRefusal';
@@ -49,6 +49,7 @@ import { OperatorKeysNotice } from '../components/OperatorKeysNotice';
 import { OutOfCreditsNotice } from '../components/OutOfCreditsNotice';
 
 type Attempt = HomeStartBody;
+const MAX_CARRIED_NAMES = 64;   // the host's own bound (`HomeStartBody.carried_files`)
 type Peek = 'none' | 'stats' | 'mcp';
 const isTerminal = (status: string) => runOutcome(status).terminal;
 const REFUSED = [403, 413, 415, 422];
@@ -267,7 +268,10 @@ function Home({ revision }: { revision: number }) {
     if (attempt.current) { void transmit(attempt.current); return; }
     const input = override ?? text;
     if (!input.trim() || running) return;
-    const request: Attempt = { input, request_key: crypto.randomUUID(), ...(turnStatus === 'interrupted' ? { supersede: true } : {}) };
+    // The files in the box stay here for the new agent; the Brain is told their names, so it does not ask for them again
+    const carried = stagedHomeFiles().map(file => file.name).slice(0, MAX_CARRIED_NAMES);
+    const request: Attempt = { input, request_key: crypto.randomUUID(), ...(turnStatus === 'interrupted' ? { supersede: true } : {}),
+      ...(carried.length > 0 ? { carried_files: carried } : {}) };
     attempt.current = request;
     void transmit(request);
   }
