@@ -49,6 +49,9 @@ export const PROVIDER_AUTH = 'provider_auth';
 export const BYOK_KEY_UNAVAILABLE = 'byok_key_unavailable';
 export const MODEL_SETTINGS_REFUSED = 'model_settings_refused';
 export const MODELS_SETTINGS_PATH = '/settings/models';
+// `turn_stuck`: a host's code for a turn stuck on the agent's side (kernel/events/registry.py `TURN_STUCK`, from a STUCK class name),
+// so a page opened after the run ended says what the live event said.
+export const TURN_STUCK = 'turn_stuck';
 
 export type FailureKind = 'unknown' | 'service' | 'setup' | 'stuck' | 'account' | 'ownKey' | 'modelSettings' | 'other';
 
@@ -61,6 +64,7 @@ export function failureKind(failure: string | null, reason?: string | null): Fai
   if (reason === PROVIDER_AUTH) return 'account';
   if (reason === BYOK_KEY_UNAVAILABLE) return 'ownKey';
   if (reason === MODEL_SETTINGS_REFUSED) return 'modelSettings';
+  if (reason === TURN_STUCK) return 'stuck';
   if (failure === null) return 'unknown';
   return SERVICE_FAILURES.has(failure) ? 'service' : SETUP_FAILURES.has(failure) ? 'setup'
     : STUCK_FAILURES.has(failure) ? 'stuck' : 'other';

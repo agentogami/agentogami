@@ -12962,7 +12962,8 @@
               "enum": [
                 "provider_auth",
                 "byok_key_unavailable",
-                "model_settings_refused"
+                "model_settings_refused",
+                "turn_stuck"
               ],
               "type": "string"
             },
