@@ -310,6 +310,7 @@
   "attach.badFile": "استخدم txt أو md أو csv أو json أو PDF أو DOCX، بحد أقصى 25 ميبي بايت لكل ملف.",
   "attach.wrongType": "لم يُرفَق «{name}»: استخدم txt أو md أو csv أو json أو PDF أو DOCX.",
   "attach.tooBig": "لم يُرفَق «{name}»: حجمه أكبر من 25 ميبي بايت.",
+  "attach.noneAdded": "لم يُرفَق أي ملف: الحد الأقصى {n} ملفات في كل رسالة.",
   "attach.failedFile": "{name}: {why}",
   "attach.failed": "لم يتأكد الرفع. أضِف هذا الملف مرة أخرى.",
   "attach.pasteRefused": "لم يُرفق المحتوى الملصوق. انتظر حتى تنتهي المحادثة من التحميل أو أعد تحميلها، ثم الصق مرة أخرى.",

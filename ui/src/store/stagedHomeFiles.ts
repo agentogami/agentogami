@@ -1,35 +1,26 @@
 import { useEffect, useState } from 'react';
-import { getApiAuthRevision, homeFilesKey } from '../api/client';
+import { getApiAuthRevision } from '../api/client';
 
 let heldFiles: File[] = [];
 let heldRevision = getApiAuthRevision();
-/** The names of files this tab held before its page was loaded again: the files themselves went with that page. */
-let lost: string[] = recallNames();
-/** What the person took out themselves: no message that named it asks for it again. */
+/** What the person took out themselves: no offer whose message named it asks for it again. */
 let removed: string[] = [];
 const EVENT = 'agentogami:staged-home-files';
 
-function recallNames(): string[] {
-  try {
-    const kept: unknown = JSON.parse(sessionStorage.getItem(homeFilesKey) ?? '[]');
-    return Array.isArray(kept) ? kept.filter((name): name is string => typeof name === 'string') : [];
-  } catch { return []; }
-}
+function changed() { window.dispatchEvent(new Event(EVENT)); }
 
-/** Only the names are kept, in this tab, so a page loaded again knows what it no longer holds. */
-function changed() {
-  const names = [...new Set([...lost, ...heldFiles.map(file => file.name)])];
-  try {
-    if (names.length > 0) sessionStorage.setItem(homeFilesKey, JSON.stringify(names));
-    else sessionStorage.removeItem(homeFilesKey);
-  } catch { /* optional */ }
-  window.dispatchEvent(new Event(EVENT));
+/** A name as the host keeps it beside a message (`home_conversation.file_label`), but for its length. */
+const asLabel = (name: string) => name.replace(/(?![\u200c\u200d])[\p{C}\p{Z}]/gu, ' ').replace(/ {2,}/g, ' ').replace(/"/g, "'").trim();
+/** Whether the host's `label` is the file `name`: a long name has "…" for its middle there. */
+function isLabelOf(label: string, name: string): boolean {
+  const full = asLabel(name), cut = label.lastIndexOf('…');
+  return full === label || cut > 0 && full.length > label.length && full.startsWith(label.slice(0, cut)) && full.endsWith(label.slice(cut + 1));
 }
 
 function syncRevision() {
   const rev = getApiAuthRevision();
   if (rev !== heldRevision) {
-    heldFiles = []; lost = []; removed = [];
+    heldFiles = []; removed = [];
     heldRevision = rev;
   }
 }
@@ -41,8 +32,7 @@ export function stageHomeFiles(incoming: readonly File[]) {
   const added = incoming.filter(file => !existing.has(`${file.name}:${file.size}:${file.lastModified}`));
   if (added.length === 0) return;
   heldFiles = [...heldFiles, ...added];
-  const back = (name: string) => added.some(file => file.name === name);
-  lost = lost.filter(name => !back(name)); removed = removed.filter(name => !back(name));
+  removed = removed.filter(name => !added.some(file => file.name === name));
   changed();
 }
 
@@ -53,18 +43,11 @@ export function removeHomeFile(file: File) {
   changed();
 }
 
-/** The files a start would go without although the person attached them: what this tab held before its page was loaded again, or, in a page
- * that holds nothing, what the message behind the offer said it carried (`named`). */
+/** The files among `named` (what the message behind one offer was sent with) that this page does not hold, unless the person took them out. */
 export function missingHomeFiles(named: readonly string[]): readonly string[] {
   syncRevision();
-  return lost.length > 0 ? lost : heldFiles.length > 0 ? [] : named.filter(name => !removed.includes(name));
-}
-
-/** The person goes on without them. */
-export function forgetMissingHomeFiles() {
-  if (lost.length === 0) return;
-  lost = [];
-  changed();
+  const known = [...heldFiles.map(file => file.name), ...removed];
+  return named.filter(label => !known.some(name => isLabelOf(label, name)));
 }
 
 /** The files carried now, read at the moment they are sent. */

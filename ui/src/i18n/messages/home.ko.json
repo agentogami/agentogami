@@ -22,9 +22,12 @@
   "homeChat.actions.uploadAgain": "파일 없이는 메시지를 보내지 않습니다. 버튼을 다시 누르면 업로드를 다시 시도합니다.",
   "homeChat.actions.changeFile": "파일 없이는 메시지를 보내지 않습니다. 메시지 상자에서 파일을 제거하거나 다른 파일을 첨부하세요.",
   "homeChat.actions.fileGone": "시작하지 않음: 파일이 없습니다",
-  "homeChat.actions.fileGoneText": "{names} 파일을 첨부한 뒤 이 페이지가 새로고침되었거나 닫혔습니다. 페이지에는 파일이 남지 않습니다. 다시 첨부하거나 파일 없이 시작하세요.",
+  "homeChat.actions.fileGoneText": "페이지가 새로고침되어 {names} 파일이 더 이상 여기에 없습니다. 다시 첨부하거나 파일 없이 시작하세요.",
+  "homeChat.actions.filesGoneText": "페이지가 새로고침되어 {names} 파일이 더 이상 여기에 없습니다. 다시 첨부하거나 파일 없이 시작하세요.",
   "homeChat.actions.attachAgain": "다시 첨부",
   "homeChat.actions.startWithout": "파일 없이 시작",
+  "homeChat.actions.startWithoutMany": "파일 없이 시작",
+  "homeChat.actions.startingWithout": "{names} 파일 없이 시작합니다. 나중에 추가할 수도 있습니다.",
   "homeChat.actions.fileUnconfirmed": "{name}: 업로드가 확인되지 않았습니다.",
   "homeChat.actions.startUnknown": "에이전트는 만들어졌지만 첫 메시지가 확인되지 않았습니다. 다시 시도하면 같은 메시지를 보냅니다.",
   "homeChat.earlierTalk": "이전 대화"

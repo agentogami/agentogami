@@ -301,6 +301,7 @@
   "attach.badFile": "Utiliza txt, md, csv, json, PDF o DOCX, con un máximo de 25 MiB cada uno.",
   "attach.wrongType": "{name} no se adjuntó: utiliza txt, md, csv, json, PDF o DOCX.",
   "attach.tooBig": "{name} no se adjuntó: ocupa más de 25 MiB.",
+  "attach.noneAdded": "No se adjuntó ningún archivo: como máximo {n} archivos por mensaje.",
   "attach.failedFile": "{name}: {why}",
   "attach.failed": "No se confirmó la subida. Vuelve a añadir este archivo.",
   "attach.pasteRefused": "El contenido pegado no se adjuntó. Espera a que termine de cargarse la conversación o vuelve a cargarla y después pega el contenido otra vez.",

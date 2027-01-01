@@ -28,6 +28,7 @@
   that it saw no attachment and ask for an upload, although Studio showed the file as carried along.
 - Fix: a new agent is no longer started without a file you attached on Home before the page was reloaded or closed. A page does not keep
   files, so the start made the agent without it and said nothing. Studio now names the file and asks: attach it again, or start without it.
+  It asks only for the files of the message behind that offer, and a start without one says so in the first message.
 - Fix: a file of a wrong type or over 25 MiB is refused when it is attached on Home, by name and with the reason. Home accepted it, and
   the start failed later with a message that named neither. Each waiting file has its own "Remove".
 - Fix: a start from Home that a file stopped names the file and the reason, asks to press again only when the upload may be retried, shows

@@ -408,7 +408,7 @@ const EXE = { name: 'setup.exe', mimeType: 'application/octet-stream', buffer: B
 for (const [what, chosen, why] of [
   ['of a wrong type', [EXE], 'setup.exe was not attached: use txt, md, csv, json, PDF or DOCX.'],
   ['that is too big', [{ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(25 * 1024 * 1024 + 1) }], 'big.pdf was not attached: it is larger than 25 MiB.'],
-  ['too many', [1, 2, 3, 4, 5].map(n => ({ name: `page-${n}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`page ${n}`) })), 'Attach at most 4 files per message.'],
+  ['too many', [1, 2, 3, 4, 5].map(n => ({ name: `page-${n}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`page ${n}`) })), 'No file was attached: at most 4 files per message.'],
 ] as const) {
   test(`files ${what} are refused on Home when they are attached, by name, and are not carried`, async ({ page }) => {
     const state = await host(page, { transcript: handOff() });
@@ -451,42 +451,90 @@ test('an account that may attach more than four files attaches them on Home at o
 });
 
 // A file waits on Home only while the page is open: after a reload the chip was gone, and Start made the agent and sent the message without it.
-const GONE = (names: string) => `You attached ${names} before this page was reloaded or closed`;
-const rowButton = (page: Page) => page.locator('.home-history-row').getByRole('button', { name: 'Build my documents agent', exact: true });
+// The names come from the message behind the offer that is started, so an older offer's file never answers for it.
+const gone = (...names: string[]) => names.length > 1
+  ? `${names.join(', ')} are no longer here, because the page was reloaded. Attach them again, or start without them.`
+  : `${names[0]} is no longer here, because the page was reloaded. Attach it again, or start without it.`;
+const rowButton = (page: Page, name = 'Build my documents agent') => page.locator('.home-history-row').getByRole('button', { name, exact: true });
 const alone = { input: BRIEF, platform_text: BRIEF, request_key: expect.any(String) };
+/** The saved hand-off, its message sent with these files. */
+function offerWith(...names: string[]) {
+  const transcript = handOff();
+  if (names.length > 0) (transcript.messages[0].parts[0] as any).carried = names;
+  return transcript;
+}
+/** An offer that was never started, sent with PDF, and after it one for another agent, sent with `names`. */
+function twoOffers(...names: string[]) {
+  const older = offerWith(PDF.name), later = handOff('Build the second agent');
+  for (const message of later.messages) for (const part of message.parts as any[]) part.id = part.id.replace('run-1', 'run-2');
+  if (names.length > 0) (later.messages[0].parts[0] as any).carried = names;
+  return { ...older, latest_run_id: 'run-2', messages: [...older.messages, ...later.messages] };
+}
 
-test('Start after a reload of Home says which file is gone and sends nothing; "Start without it" sends the plain message', async ({ page }) => {
-  const state = await host(page, { transcript: handOff() });
+for (const [what, names, attached, removed] of [
+  ['whose own file is in the box', [TXT.name], [TXT], false],
+  ['that needs no file', [], [], false],
+  ['whose own file the person removed', [TXT.name], [TXT], true],
+] as const) {
+  test(`an offer ${what} starts at once, though an older offer's file went with a reload`, async ({ page }) => {
+    const state = await host(page, { transcript: twoOffers(...names) });
+    await filesHost(page);
+    await page.goto('/');
+    await attachOnHome(page, [PDF]);
+    await page.reload();
+    if (attached.length > 0) await attachOnHome(page, [...attached]);
+    if (removed) await removeFile(page, TXT.name);
+    await rowButton(page, 'Build the second agent').click();
+    await expect(page).toHaveURL(inTalk);
+    expect(state.designStarts.map(start => start.body.attachment_refs)).toEqual([attached.length > 0 && !removed ? [refOf[TXT.name]] : undefined]);
+    expect(state.designStarts[0].body.input).not.toContain('without');
+  });
+}
+
+test('Start after a reload of Home says which file is gone and sends nothing; "Start without it" says so in the first message', async ({ page }) => {
+  const state = await host(page, { transcript: offerWith(PDF.name) });
   const files = await filesHost(page);
   await page.goto('/');
-  await attachOnHome(page, [PDF]);   // after the offer: no message to the host ever named it
+  await attachOnHome(page, [PDF]);
   await expect(carriedFiles(page)).toHaveCount(1);
   await page.reload();
   await rowButton(page).click();
-  await expect(page.getByRole('alert')).toContainText(GONE(PDF.name));
+  await expect(page.getByRole('alert')).toContainText(gone(PDF.name));
   expect(state.workspaces).toBe(0);
   expect(files.log).toEqual([]);
   await rowButton(page).click();
-  await expect(page.getByRole('alert'), 'a second press is not an answer').toContainText(GONE(PDF.name));
+  await expect(page.getByRole('alert'), 'a second press is not an answer').toContainText(gone(PDF.name));
   expect(state.workspaces).toBe(0);
+  const without = page.getByRole('button', { name: 'Start without it', exact: true });
+  await expect(without, 'it looks like a button').toHaveClass(/ui-button--secondary/);
+  await without.click();
+  await expect(page).toHaveURL(inTalk);
+  const said = `I am starting without ${PDF.name}; I may add it later.`, input = `${BRIEF}\n${said}`;
+  expect(state.designStarts.map(start => start.body)).toEqual([{ ...alone, input, platform_text: input }]);
+  const mine = page.getByRole('region', { name: 'Your message' });
+  await expect(mine.getByText(OWNER_ASK)).toBeVisible();
+  await expect(mine.getByText(said)).toBeVisible();
+});
+
+test('"Start without it" while another file goes along: one line after the brief says both', async ({ page }) => {
+  const state = await host(page, { transcript: offerWith(PDF.name, TXT.name) });
+  await filesHost(page);
+  await page.goto('/');
+  await attachOnHome(page, [PDF]);
+  await rowButton(page).click();
   await page.getByRole('button', { name: 'Start without it', exact: true }).click();
   await expect(page).toHaveURL(inTalk);
-  expect(state.designStarts.map(start => start.body)).toEqual([alone]);
-  await page.goto('/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await rowButton(page).click();
-  await expect(page, 'answered once, not asked again').toHaveURL(inTalk);
+  expect(state.designStarts.map(start => [start.body.input, start.body.attachment_refs]))
+    .toEqual([[`${BRIEF}\n${CUE} I am starting without ${TXT.name}; I may add it later.`, [refOf[PDF.name]]]]);
 });
 
 test('an offer whose message named files asks for them in a tab that never held them; attached again, they go along', async ({ page }) => {
-  const transcript = handOff();
-  (transcript.messages[0].parts[0] as any).carried = [PDF.name, TXT.name];
-  const state = await host(page, { transcript });
+  const state = await host(page, { transcript: offerWith(PDF.name, TXT.name) });
   await filesHost(page);
   await openHandOff(page);
   await cardButton(page).click();
-  await expect(page.getByRole('alert')).toContainText(GONE(`${PDF.name}, ${TXT.name}`));
+  await expect(page.getByRole('alert')).toContainText(gone(PDF.name, TXT.name));
+  await expect(page.getByRole('button', { name: 'Start without them', exact: true })).toBeVisible();
   expect(state.workspaces).toBe(0);
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Attach again', exact: true }).click();
@@ -498,14 +546,12 @@ test('an offer whose message named files asks for them in a tab that never held 
 });
 
 test('one of two files attached again after a reload: the other is still asked for, once', async ({ page }) => {
-  const state = await host(page, { transcript: handOff() });
+  const state = await host(page, { transcript: offerWith(PDF.name, TXT.name) });
   await filesHost(page);
   await page.goto('/');
-  await attachOnHome(page, [PDF, TXT]);
-  await page.reload();
   await attachOnHome(page, [PDF]);
   await rowButton(page).click();
-  await expect(page.getByRole('alert')).toContainText(GONE(TXT.name));
+  await expect(page.getByRole('alert')).toContainText(gone(TXT.name));
   expect(state.workspaces).toBe(0);
   await attachOnHome(page, [CSV]);   // the person's own choice for it
   await rowButton(page).click();
@@ -513,10 +559,37 @@ test('one of two files attached again after a reload: the other is still asked f
   expect(state.designStarts.map(start => start.body.attachment_refs)).toEqual([[refOf[PDF.name], refOf[CSV.name]]]);
 });
 
+// The host keeps a name as a label (`file_label`): one line, no double quote, at most 80 characters.
+for (const [what, name, label] of [
+  ['a narrow space', 'Scan 9.41\u202fAM.pdf', 'Scan 9.41 AM.pdf'],
+  ['a very long name', `${'long name '.repeat(12)}end.pdf`, `${'long name '.repeat(12).slice(0, 75)}….pdf`],
+] as const) {
+  test(`a file with ${what} that waits in the box is found under the name the host keeps`, async ({ page }) => {
+    const state = await host(page, { transcript: offerWith(label) });
+    refOf[name] = 'e'.repeat(32);
+    await page.route(url => /^\/api\/sessions\/.+\/attachments$/.test(url.pathname), route => route.fulfill({ status: 201, json: [{ artifact_ref: refOf[name], name, tokens: 3 }] }));
+    await page.goto('/');
+    await attachOnHome(page, [{ ...PDF, name }]);
+    await rowButton(page).click();
+    await expect(page).toHaveURL(/brain_run=design-run/);
+    expect(state.designStarts.map(start => start.body.attachment_refs)).toEqual([[refOf[name]]]);
+  });
+}
+
+test('the line about a refused file goes when the message is sent', async ({ page }) => {
+  const state = await host(page);
+  await filesHost(page);
+  await page.goto('/');
+  await attachOnHome(page, [EXE]);
+  await expect(page.getByRole('alert')).toContainText('setup.exe was not attached');
+  await box(page).fill('An assistant for my shop');
+  await send(page).click();
+  await expect.poll(() => state.posts.length).toBe(1);
+  await expect(page.getByText('setup.exe was not attached', { exact: false })).toHaveCount(0);
+});
+
 test('a file the person removed is not asked for, though their message named it', async ({ page }) => {
-  const transcript = handOff();
-  (transcript.messages[0].parts[0] as any).carried = [PDF.name];
-  const state = await host(page, { transcript });
+  const state = await host(page, { transcript: offerWith(PDF.name) });
   await filesHost(page);
   await openHandOff(page);
   await attachOnHome(page, [PDF]);
