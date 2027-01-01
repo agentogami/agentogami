@@ -19,7 +19,12 @@
   "homeChat.actions.opening": "Making your agent…",
   "homeChat.actions.made": "This agent is made. Open its conversation.",
   "homeChat.actions.fileNotSent": "Your message was not sent",
-  "homeChat.actions.fileNotSentText": "Nothing goes out without your file. Press the button again, or change the files in the message box first.",
+  "homeChat.actions.uploadAgain": "Nothing goes out without your file. Press the button again to retry the upload.",
+  "homeChat.actions.changeFile": "Nothing goes out without your file. Remove it in the message box, or attach another one.",
+  "homeChat.actions.fileGone": "Not started: a file is missing",
+  "homeChat.actions.fileGoneText": "You attached {names} before this page was reloaded or closed, and a page does not keep files. Attach again, or start without.",
+  "homeChat.actions.attachAgain": "Attach again",
+  "homeChat.actions.startWithout": "Start without it",
   "homeChat.actions.fileUnconfirmed": "{name}: the upload was not confirmed.",
   "homeChat.actions.startUnknown": "Your agent is made, but your first message was not confirmed. Retry sends the same message to it.",
   "homeChat.earlierTalk": "Earlier talk"

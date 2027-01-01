@@ -26,6 +26,13 @@
   (too big, a wrong type, a failed upload) now stops the start and says why.
 - Fix: the Brain on Home knows which files wait in the message box for the new agent. It was told nothing about them, so it could answer
   that it saw no attachment and ask for an upload, although Studio showed the file as carried along.
+- Fix: a new agent is no longer started without a file you attached on Home before the page was reloaded or closed. A page does not keep
+  files, so the start made the agent without it and said nothing. Studio now names the file and asks: attach it again, or start without it.
+- Fix: a file of a wrong type or over 25 MiB is refused when it is attached on Home, by name and with the reason. Home accepted it, and
+  the start failed later with a message that named neither. Each waiting file has its own "Remove".
+- Fix: a start from Home that a file stopped names the file and the reason, asks to press again only when the upload may be retried, shows
+  the same under "Recent Brain conversations", and goes away when the files in the message box change.
+- Fix: the files of a message stand on it in Talk from the first moment. They were missing while the Brain worked on its first answer.
 
 ## [0.2.0] - 2026-12-31
 

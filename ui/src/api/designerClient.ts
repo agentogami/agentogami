@@ -37,7 +37,9 @@ export type DesignerMessage = { id: string; who: 'you' | 'designer'; text: strin
   record?: RecordLine;
   /** Proof round 1, bug 4: the names of the files the person attached to this message. The host keeps the files' text (the model's
    * copy, in its untrusted-data wrapper) out of the person's own words and names them here. */
-  attachments?: string[] };
+  attachments?: string[];
+  /** Home only: the files that waited in the message box for the new agent when this message was sent. */
+  carried?: string[] };
 /** One record line (hosts/workspace_transcripts.py `ledger_records`, `reading_records`, `evaluation_records`): what happened, the
  * version or the page count; for a finished self-test, the questions that passed (`count`), all its questions (`of`) and those
  * that got a verdict (`graded`; null from an older host), all null when none was graded; `untested` could not run in the test. `self_test_started`: the platform started the
@@ -167,9 +169,11 @@ export function projectHistory(data: BrainTranscript & { readonly earlier?: stri
     });
     const files = message.role === 'user' ? parts.flatMap(part => Array.isArray(part.attachments)
       ? part.attachments.filter((name): name is string => typeof name === 'string' && name.trim() !== '') : []) : [];
+    const carried = message.role === 'user' ? parts.flatMap(part => Array.isArray(part.carried)
+      ? part.carried.filter((name): name is string => typeof name === 'string' && name.trim() !== '') : []) : [];
     return [...(parts.length ? [{ id: parts.map(part => part.id).join('|'),
       who: message.role === 'user' ? 'you' as const : 'designer' as const,
-      text: parts.map(part => part.text).join('\n'), ...(files.length ? { attachments: files } : {}) }] : []), ...records, ...events, ...requests, ...cards, ...builds, ...actions, ...checklists];
+      text: parts.map(part => part.text).join('\n'), ...(files.length ? { attachments: files } : {}), ...(carried.length ? { carried } : {}) }] : []), ...records, ...events, ...requests, ...cards, ...builds, ...actions, ...checklists];
   }).filter((message, index, all) => !message.checklist   // a run shows its checklist once, as its latest call left it
     || !all.slice(index + 1).some(later => later.checklist && runOf(later.id) === runOf(message.id))).map((message, index, all): DesignerMessage => {
     const reply = message.questionCard && all.slice(index + 1).find(next => next.who === 'you' && next.text);
