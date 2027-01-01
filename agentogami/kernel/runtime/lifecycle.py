@@ -188,6 +188,8 @@ _USAGE_LIMITS = UsageLimits(
 # `run.failed`'s `error` for a run whose last response left a call unanswered (a deferred call: spec 03 makes it
 # `waiting_approval`); every other failure names its error's class.
 _PENDING_CALLS = "pending_calls"
+# The `kind` of the `progress.notice` that holds the file names a Home turn said are in its message box (`_admit`)
+CARRIED_FILES = "carried_files"
 
 # The SDK this release drives, read once at import (as compose's `_SDK_VERSION`): a resumed run's stored messages
 # must decode under it (design section 12.6 L1311: "a readable message format"; runtime-hosts.md L132), whichever
@@ -463,7 +465,7 @@ class Runtime:
         return await self._start_with_origin(principal, session_id, input, request_key, supersede,
                                              mode=mode, origin="unclassified", attachment_refs=attachment_refs)
 
-    async def _start_authenticated(self, principal, session_id, input, request_key, supersede=False, *, mode="work", attachment_refs=(), _workspace=None, _selected_mode=False, _hold=None, _narrow=None, _narrow_tools=None):
+    async def _start_authenticated(self, principal, session_id, input, request_key, supersede=False, *, mode="work", attachment_refs=(), _workspace=None, _selected_mode=False, _hold=None, _narrow=None, _narrow_tools=None, _carried_files=()):
         """Private trusted host boundary; never expose origin in request/model data.
 
         HTTP authenticates the principal before calling this. Other start paths,
@@ -475,12 +477,14 @@ class Runtime:
 
         `_narrow=Limits` (BF.1, brain-first-studio §3.2): the host narrows the new run's limits below the deployment's root
         scope before the run is stored (`_start_with_origin`'s `narrow`); `_narrow_tools` (BF.2) is the host's allow-list of
-        tool names the run may keep (`narrow_tools`).
+        tool names the run may keep (`narrow_tools`). `_carried_files`: the names a Home turn says are in its message box, kept in
+        an event beside `run.admitted` (`CARRIED_FILES`).
         """
         origin = "authenticated_human" if principal.kind is PrincipalKind.USER else "unclassified"
         return await self._start_with_origin(principal, session_id, input, request_key, supersede,
                                              mode=mode, origin=origin, attachment_refs=attachment_refs, workspace=_workspace,
-                                             _selected_mode=_selected_mode, hold=_hold, narrow=_narrow, narrow_tools=_narrow_tools)
+                                             _selected_mode=_selected_mode, hold=_hold, narrow=_narrow, narrow_tools=_narrow_tools,
+                                             carried_files=_carried_files)
 
     async def _end_session(self, principal, session_id):
         """Private authenticated-host seam. Unknown/foreign sessions are NotFound.
@@ -547,7 +551,7 @@ class Runtime:
         return await self._start_with_origin(claim.principal, claim.session_id, claim.input,
             claim.request_key, False, mode="work", origin="unclassified", trigger_claim=claim)
 
-    async def _start_with_origin(self, principal, session_id, input, request_key, supersede, *, mode, origin, attachment_refs=(), workspace=None, task_claim=None, trigger_claim=None, _selected_mode=False, hold=None, narrow=None, narrow_tools=None):
+    async def _start_with_origin(self, principal, session_id, input, request_key, supersede, *, mode, origin, attachment_refs=(), workspace=None, task_claim=None, trigger_claim=None, _selected_mode=False, hold=None, narrow=None, narrow_tools=None, carried_files=()):
         """Admit the run in one unit and return its id. With `hold=worker_id` (W1; a host that will drive the run itself with
         `run_body`) the same unit also takes the run's lease for `worker_id` (the pattern of `children.claim_child`:
         `_claimable(run_id=)` then `_claim_one`), so there is no moment at which the run is `admitted` and an ordinary worker could
@@ -609,7 +613,7 @@ class Runtime:
             for tries_left in range(BUSY_RETRIES, -1, -1):
                 try:
                     async with self._units(scope) as uow:
-                        run_id, admitted_here = await self._start(uow, request, origin=origin, attachment_refs=attachment_refs, workspace=workspace, task_claim=task_claim, trigger_claim=trigger_claim, _selected_mode=_selected_mode, host_body=hold, narrow=narrow, narrow_tools=narrow_tools)
+                        run_id, admitted_here = await self._start(uow, request, origin=origin, attachment_refs=attachment_refs, workspace=workspace, task_claim=task_claim, trigger_claim=trigger_claim, _selected_mode=_selected_mode, host_body=hold, narrow=narrow, narrow_tools=narrow_tools, carried_files=carried_files)
                         if hold is not None and admitted_here:
                             # Only the run THIS unit admitted: a replay is never leased, whatever its state (an ordinary start of the same
                             # owner with the same key and text is `admitted` for a worker; an `interrupted` one waits for its explicit resume).
@@ -635,7 +639,7 @@ class Runtime:
             self._deltas.begin(lease.run_id, (lease.generation, lease.segment_id))
         return run_id, lease
 
-    async def _start(self, uow: SqlUnitOfWork, request: RunRequest, *, origin="unclassified", attachment_refs=(), workspace=None, task_claim=None, trigger_claim=None, _selected_mode=False, host_body=None, narrow=None, narrow_tools=None) -> tuple[str, bool]:
+    async def _start(self, uow: SqlUnitOfWork, request: RunRequest, *, origin="unclassified", attachment_refs=(), workspace=None, task_claim=None, trigger_claim=None, _selected_mode=False, host_body=None, narrow=None, narrow_tools=None, carried_files=()) -> tuple[str, bool]:
         """Admit the run, or find the one this request key already admitted: `(run_id, True)` for a run this unit admitted,
         `(run_id, False)` for a replay."""
         from agentogami.kernel.runtime.workspace_reads import (
@@ -681,7 +685,7 @@ class Runtime:
             await self._supersede(uow, active, run_id, request.supersede)
         await self._admit(uow, principal, session_id, request.input, run_id, mode=request.mode, origin=origin,
                           attachment_refs=attachment_refs, workspace=workspace, task_claim=task_claim, trigger_claim=trigger_claim,
-                          host_body=host_body, narrow=narrow, narrow_tools=narrow_tools)
+                          host_body=host_body, narrow=narrow, narrow_tools=narrow_tools, carried_files=carried_files)
         return run_id, True
 
     # Ported from hermes-agent@0a374d167 gateway/platforms/api_server_run_idempotency.py:RunIdempotencyStore.reserve
@@ -801,6 +805,7 @@ class Runtime:
         self, uow: SqlUnitOfWork, principal: Principal, session_id: str, input: str, run_id: str, *, mode: str,
         origin="unclassified", attachment_refs=(), fresh_from: str | None = None, workspace=None, task_claim=None, trigger_claim=None,
         host_body: str | None = None, narrow: contracts.Limits | None = None, narrow_tools: frozenset[str] | None = None,
+        carried_files: Sequence[str] = (),
     ) -> Run:
         """Insert the `admitted` run, open its root-run budget row and emit `run.admitted` (design section 7.1
         step 3). `narrow` (BF.1): the host's narrower limits, applied to the root scope by `RunScope.narrow` before anything
@@ -889,6 +894,13 @@ class Runtime:
         if host_body is not None and prepared.get("host_body") != host_body:
             raise GuardViolation("host body marker cannot survive event redaction")
         self._emit(uow, admitted)
+        if carried_files:
+            # An event of its own, never a field of `run.admitted`: the release before this one reads every admission of a conversation
+            # with a closed model, so after a rollback one unknown field stops the conversation. This type's payload is open there too,
+            # and its one reader (`Budget.progress_notice`) takes the `message` of the newest, which a live streak always wrote later.
+            self._emit(uow, EventDraft(
+                type=EventType.PROGRESS_NOTICE, run_id=run_id, segment_id=None, op_id=None, attempt_id=None,
+                payload={"kind": CARRIED_FILES, "names": list(carried_files), "message": "Files wait in the message box."}))
         if task_claim is not None:
             await self._task_starts.admitted(uow, task_claim, run)
         if trigger_claim is not None:

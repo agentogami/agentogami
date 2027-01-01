@@ -21,6 +21,11 @@
   document under the answer itself, in the chat page, the widget, Studio and `x_agentogami.citations` (`in_view: true`), on every answer.
   The Brain no longer writes "cite the document each answer comes from" into a new agent. An agent built before keeps its own line until
   its owner asks the Brain to change it.
+- Fix: a file attached on Home goes with the first message to the new agent, so the Brain reads it in its first turn. The message left
+  before the file was up: the Brain answered that it saw no attachment, and the person had to press Send once more. A file that cannot go
+  (too big, a wrong type, a failed upload) now stops the start and says why.
+- Fix: the Brain on Home knows which files wait in the message box for the new agent. It was told nothing about them, so it could answer
+  that it saw no attachment and ask for an upload, although Studio showed the file as carried along.
 
 ## [0.2.0] - 2026-12-31
 

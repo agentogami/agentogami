@@ -8,7 +8,7 @@ import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyEr
 import { readAgain } from '../api/readAgain';
 import { designerClient, reportedTest, returnedAt, type DesignerMessage } from '../api/designerClient';
 import { recallSending, recallSent, onTurnElsewhere, recallSentFiles, rememberSent, rememberSentFiles, tellOtherTabs } from '../api/sentMemory';
-import { briefInCards, isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
+import { afterBrief, briefInCards, isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
 import { homeConversationClient } from '../api/homeConversationClient';
 import type { RunResult, StartBody } from '../api/generated';
 import { kernelRunClient } from '../api/kernelRunClient';
@@ -64,11 +64,11 @@ import { takeStagedHomeFiles } from '../store/stagedHomeFiles';
 import { useAgentNext, useStripFacts } from '../components/StatusStrip';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { KnowledgeCard } from '../components/KnowledgeCard';
-import { replaceable } from '../components/knowledgeReplace';
+import { selectForRun, splitForKnowledge, type KnowledgeHandOff, type LeftOut } from '../api/knowledgeHandOff';
 import { PageChoiceCard, PAGE_CHOICE_CARD_ID } from '../components/PageChoiceCard';
-import { readKnowledge, readPageChoice, selectDocument } from '../api/knowledgeCardsClient';
+import { readKnowledge, readPageChoice } from '../api/knowledgeCardsClient';
 import { readReview } from '../api/designerFlowClient';
-import { documentSourceId, loadHeld, saveHeld, unreadKey, unreadOf, type HeldDocuments } from '../api/unreadDocs';
+import { loadHeld, saveHeld, unreadKey, unreadOf, type HeldDocuments } from '../api/unreadDocs';
 import { authIdentity, useAuth } from '../hooks/useAuth';
 import { SavedBadge } from '../components/SavedBadge';
 import { useHostText, useNumber } from '../components/hostPhrases';
@@ -77,28 +77,11 @@ import { useTabStatus } from '@agentogami/brand';
 import { answeredByPaymentDialog } from '../components/paymentRefusal';
 import './Studio.css';
 
-/** `knowledge`: the attached documents the client ticked "Add to my agent's knowledge" for; their selections are posted once the run that carries
- * them is admitted (the same order as the Documents card in Advanced › Files: the run starts, then each selection names that run). */
-/** The files the tick may add by itself: pdf, docx, txt and md. A CSV can carry columns to keep internal (P69) and the Documents card in Advanced › Files asks about
- * them; JSON is refused by the document reader; a file named like a source the agent already has (P70) needs the replace choice. */
-const KNOWLEDGE_TYPES = /\.(pdf|docx|txt|md)$/i;
-type LeftOut = { name: string; why: 'csv' | 'json' | 'same' };
-function splitForKnowledge(files: readonly { name: string; ref: string }[], sources: readonly { kind: string; source: string; index?: string }[], index: string) {
-  const add: { name: string; ref: string }[] = [], left: LeftOut[] = [];
-  for (const file of files) {
-    if (/\.csv$/i.test(file.name)) left.push({ name: file.name, why: 'csv' });
-    else if (/\.json$/i.test(file.name)) left.push({ name: file.name, why: 'json' });
-    else if (!KNOWLEDGE_TYPES.test(file.name)) left.push({ name: file.name, why: 'json' });
-    else if (replaceable(sources, index, file.name).length > 0) left.push({ name: file.name, why: 'same' });
-    else add.push(file);
-  }
-  return { add, left };
-}
-
 type DesignerRequest = { sessionId: string; body: StartBody; attachmentIds?: readonly string[]; origin?: 'explicit-work';
   /** What the person typed, when Studio added its own words to the input (the knowledge cue): the box is cleared of exactly this. */
   typed?: string;
-  knowledge?: { index: string; documents: readonly { name: string; ref: string }[] } };
+  /** The attached documents the client ticked "Add to my agent's knowledge" for. */
+  knowledge?: KnowledgeHandOff };
 
 const dockOwners = ['.designer-studio', '.agent-brain-pane', '.agent-page-content'] as const;
 
@@ -114,11 +97,20 @@ export function Studio({ agentPage = false, proposalVisible = true, tryCard = tr
   return <DesignerStudio key={JSON.stringify([authRevision, id])} workspaceId={id} authRevision={authRevision} agentPage={agentPage} proposalVisible={proposalVisible} tryCard={tryCard} />;
 }
 
+/** Proof round 1, bug 4: the files the person attached, by name; their text is the model's copy and never part of the bubble. */
+function SentFiles({ names }: { names: readonly string[] }) {
+  const t = useText();
+  return <ul className="studio-files" aria-label={t('studio.filesAttached')}>
+    {names.map((name, index) => <li key={`${index}:${name}`} className="studio-file-chip"><Paperclip aria-hidden="true" strokeWidth={1.75} />
+      <span dir="auto" className="bidi-auto">{name}</span></li>)}</ul>;
+}
+
 /** The first message of an agent a "Start building" card made. The host keeps the brain's brief as the person's message, so the person's own
  * words are shown as theirs, with the brief folded under a neutral label; with no words kept, the brief alone, labelled as the brain's. */
-function BriefMessage({ kept }: { kept: StartBrief }) {
+function BriefMessage({ kept, text, files }: { kept: StartBrief; text: string; files?: readonly string[] }) {
   const t = useText();
   const typed = kept.typed.trim();
+  const added = afterBrief(kept, text);   // Studio's sentence when files went along
   return <Card className="studio-msg studio-msg--you" aria-label={typed ? 'Your message' : 'Brief from the Brain'}>
     <p className="studio-who">{typed ? t('studio.you') : t('studio.briefLabel')}</p>
     {typed && <StreamingMarkdown text={typed} />}
@@ -126,6 +118,8 @@ function BriefMessage({ kept }: { kept: StartBrief }) {
       <summary>{typed ? t('studio.briefLabel') : t('studio.briefShow')}</summary>
       <StreamingMarkdown text={kept.brief} />
     </details>}
+    {added && <StreamingMarkdown text={added} />}
+    {files && <SentFiles names={files} />}
   </Card>;
 }
 
@@ -189,7 +183,10 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   const [indexChecked, setIndexChecked] = useState('');
   const [reading, setReading] = useState(false);
   const readingRef = useRef(false);
-  const [knowledgeNote, setKnowledgeNote] = useState('');
+  const [knowledgeNote, setKnowledgeNote] = useState(() => {   // Home sent the first message and says which of its documents were not added
+    const names = (location.state as { notAdded?: unknown } | null)?.notAdded;
+    return typeof names === 'string' && names ? t('studio.knowledgeNotAdded', { names }) : '';
+  });
   const [text, setText] = useState('');
   // Quick win 3: pages ticked on the open page-choice card (null: no card waiting for its button).
   const [offeredPages, setOfferedPages] = useState<number | null>(null);
@@ -415,12 +412,9 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   /** The ticked documents of a message that is now a run: one selection each, for that run (the host issues it; the designer reads exactly that
    * document). A selection that fails is named in a notice (the files stay attached to the message, and the Documents card in Advanced › Files can add them). */
   async function addDocuments(chosen: NonNullable<DesignerRequest['knowledge']>, forRun: string) {
-    // All the selections in one round trip; a failed one is named while the others stand.
-    const settled = await Promise.allSettled(chosen.documents.map(item => selectDocument(chosen.index, forRun, item.ref)));
-    const failed = chosen.documents.filter((_, position) => settled[position].status === 'rejected').map(item => item.name);
-    // Held only once the selections have settled, and only the ones the host stored: a document whose selection failed was never handed over.
-    if (current()) keepHeld({ runId: forRun, index: chosen.index, documents: await Promise.all(chosen.documents.flatMap((item, position) =>
-      settled[position].status === 'fulfilled' ? [documentSourceId(workspaceId, item.ref).then(sourceId => ({ name: item.name, ref: item.ref, sourceId }))] : [])) });
+    const { held: handed, failed } = await selectForRun(workspaceId, chosen, forRun);
+    // Held only once the selections have settled
+    if (current()) keepHeld(handed);
     if (failed.length > 0 && current()) setKnowledgeNote(t('studio.knowledgeNotAdded', { names: failed.join(', ') }));
     if (current()) void knowledge.refetch();
   }
@@ -739,14 +733,11 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           : message.event === 'untested_build' ? <p key={message.id} className="studio-event" role="note">{t('studio.untestedBuild')}</p>
           // a record line the host made from its own records (a click of the person's, a reading), never from anyone's words
           : message.record ? <RecordLineNote key={message.id} line={message.record} />
-          : message.who === 'you' && isBrief(startBrief, message.text) ? <BriefMessage key={message.id} kept={startBrief!} />
+          : message.who === 'you' && isBrief(startBrief, message.text) ? <BriefMessage key={message.id} kept={startBrief!} text={message.text} files={message.attachments} />
           : <Fragment key={message.id}><Card className={`studio-msg studio-msg--${message.who === 'you' ? 'you' : 'designer'}`} aria-label={message.who === 'you' ? 'Your message' : 'Brain message'}>
           <p className="studio-who">{message.who === 'you' ? t('studio.you') : t('studio.designerName')}</p>
           <StreamingMarkdown text={message.who === 'you' ? showPastedKeys(message.text, label => isolate(t('pastedKey.inline', { label: isolate(label) }))) : message.text} />
-          {/* Proof round 1, bug 4: the files the person attached, by name; their text is the model's copy and never part of the bubble */}
-          {message.who === 'you' && message.attachments && <ul className="studio-files" aria-label={t('studio.filesAttached')}>
-            {message.attachments.map((name, index) => <li key={`${index}:${name}`} className="studio-file-chip"><Paperclip aria-hidden="true" strokeWidth={1.75} />
-              <span dir="auto" className="bidi-auto">{name}</span></li>)}</ul>}
+          {message.who === 'you' && message.attachments && <SentFiles names={message.attachments} />}
         </Card>
           {/* a key the person pasted was moved into their vault before the message was kept; its card offers Use or Delete */}
           {message.who === 'you' && pastedKeysIn(message.text).map(found => <PastedKeyCard key={found.ref} label={found.label} pastedRef={found.ref} needs={keyNeeds} />)}
@@ -761,7 +752,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           && (message.id.startsWith(`${runId}:`) || (submitted.runId !== runId && message.text === sentText))
           // the kept message has a reference where a pasted key was, so it is no longer the text that was sent
           && (message.text === sentText || pastedKeysIn(message.text).length > 0))
-          && (isBrief(startBrief, sentText) ? <BriefMessage kept={startBrief!} />
+          && (isBrief(startBrief, sentText) ? <BriefMessage kept={startBrief!} text={sentText} />
             : <Card className="studio-msg studio-msg--you" aria-label="Your message"><p className="studio-who">{t('studio.you')}</p><StreamingMarkdown text={sentText} /></Card>)}
         {runId && <DesignerTurn key={runId} workspaceId={workspaceId} runId={runId} onSettled={settled} onStatus={(status, failed) => setTurnRead({ runId, status, failed })} onTryAgain={retryFailed} runParameter={agentPage ? 'brain_run' : 'run'}
           onChecklist={() => { void history.refetch(); }}

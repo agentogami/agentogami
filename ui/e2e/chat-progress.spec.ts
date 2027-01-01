@@ -1152,6 +1152,8 @@ for (const language of ['en', 'fa'] as const) {
     // the card expires: the run goes on, and ends with the platform's own line under the agent's answer
     host.result = working;
     await stream.push(refresh);
+    // wait until the page has read `working`: a page that reads `done` for this frame closes the stream, and the next push has nowhere to go
+    await expect(page.locator('.chat-status')).toHaveText(words.working);
     host.result = { state: 'done', answer: words.taken, citations: [], handoff: { state: 'not_picked_up', contact: 'given', notice: words.notice } };
     await stream.push(refresh);
     await expect(page.getByRole('note').filter({ hasText: words.notice })).toBeVisible({ timeout: 3000 });

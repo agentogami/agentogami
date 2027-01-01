@@ -30,6 +30,21 @@ export function clearStagedHomeFiles() {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/** The files carried now, read at the moment they are sent. */
+export function stagedHomeFiles(): readonly File[] {
+  syncRevision();
+  return heldFiles;
+}
+
+/** Exactly these files have gone with a message; one added meanwhile stays. */
+export function unstageHomeFiles(sent: readonly File[]) {
+  syncRevision();
+  const left = heldFiles.filter(file => !sent.includes(file));
+  if (left.length === heldFiles.length) return;
+  heldFiles = left;
+  window.dispatchEvent(new Event(EVENT));
+}
+
 export function takeStagedHomeFiles(): File[] {
   syncRevision();
   if (heldFiles.length === 0) return [];

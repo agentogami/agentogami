@@ -15,7 +15,7 @@ Routes (Studio's BF.6 client follows a run with the generic `GET /api/runs/{id}`
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /api/home/runs` | `{input, request_key, supersede?}` (no `mode`: a body naming one is 422) | 202 `{run_id}`, the same on a replay |
+| `POST /api/home/runs` | `{input, request_key, supersede?, carried_files?}` (no `mode`: a body naming one is 422) | 202 `{run_id}`, the same on a replay |
 | `GET /api/home/transcript` | `?before=<run_id>` or `?brief_of=<workspace_id>` (both optional) | `HomeTranscript` `{session_id, latest_run_id, messages, earlier}`: the newest `HOME_TRANSCRIPT_RUNS` runs of the CURRENT generation (or the page before `before`); `earlier` is the cursor of the next older page, or null. With `brief_of`, only the turn of any of the person's Home conversations whose "Start building" card made that agent of theirs (`read_brief_origin`) |
 | `POST /api/home/conversations` | `{session_id}`: the session the person is leaving, as the transcript showed it | 200 `{session_id}`: the new one. 409 while a run of the current conversation is not finished (I10); the current one, unchanged, when `session_id` is no longer current (a double click, a second tab) or the conversation has no run yet; 404 for a session that is not the caller's own Home |
 
@@ -27,6 +27,7 @@ import asyncio
 import hashlib
 import logging
 import re
+import unicodedata
 from datetime import timezone
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -152,14 +153,33 @@ def _plain(value: str) -> str:
     return plain(value)
 
 
+# docs/REFERENCE-PARAMETERS.md: NET-NEW, one readable line of the Home block
+FILE_LABEL_CHARS = 80
+
+
+def file_label(name: str) -> str:
+    """A file's name as a label: one line without control or format characters (but the joiners Persian words need), no double quote, so it
+    cannot leave its quotes, at most `FILE_LABEL_CHARS`, its ending kept."""
+    clean = "".join(" " if unicodedata.category(ch)[0] in "CZ" and ch not in "\u200c\u200d" else "'" if ch == '"' else ch for ch in name)
+    clean = " ".join(clean.split()) or "(no name)"
+    if len(clean) <= FILE_LABEL_CHARS:
+        return clean
+    ending = re.search(r"\.\w{1,8}$", clean)
+    ending = ending.group() if ending else ""
+    return clean[:FILE_LABEL_CHARS - 1 - len(ending)] + "…" + ending
+
+
 class HomeStartBody(BaseModel):
-    """The Home start: one input and its request key (I10, I11). No `mode` (always Chat), no attachments and no session."""
+    """The Home start: one input and its request key (I10, I11). No `mode` (always Chat), no attachments and no session.
+    `carried_files`: the names of the files the message box holds for the agent to be made. Names alone: nothing is uploaded until the
+    new agent's first message takes them. Stated to the Brain for this turn (`brain_home.carried_files_line`), never part of `input`."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
     input: Annotated[str, StringConstraints(min_length=1), AfterValidator(_plain)]
     request_key: Annotated[str, StringConstraints(pattern=r"\S", max_length=255), AfterValidator(_plain)]
     supersede: bool = Field(default=False, strict=True)
+    carried_files: list[Annotated[str, Field(strict=True), AfterValidator(file_label)]] = Field(default_factory=list, max_length=64)
 
 
 class HomeNewBody(BaseModel):
@@ -340,12 +360,19 @@ async def _messages_of(uow, run, session_id):
     return [(run.run_id, row.idx, message) for row, message in zip(rows, _readable(rows))]
 
 
+def is_start_of(brief: str, first: str) -> bool:
+    """Whether an agent's first message `first` is this "Start building" card's brief: exactly, or with one line after it, Studio's
+    sentence about the files that went along from Home (`ui/src/brain/startBrief.ts` `isBrief` is the same rule)."""
+    said = first.strip()
+    return brief.strip() in (said, said.rpartition("\n")[0].strip())
+
+
 async def read_brief_origin(kernel, products, principal: Principal, workspace_id: str):
     """(session id, run id, [(run_id, idx, message)]) of the person's own Home turn whose "Start building" card holds the brief their
     agent `workspace_id` was started with (its first message), or (None, None, []). Talk shows that turn's words as the person's and
     the brief as the Brain's, in any browser. The card is usually in an earlier conversation: the message after a new agent opens a
     fresh one (`leave_after_hand_over`). Looked for in the newest `HOME_TRANSCRIPT_RUNS` Home turns before the agent's first message;
-    only the exact brief matches. Another person's agent is the 404 of `products.owned`."""
+    only the exact brief matches (`is_start_of`). Another person's agent is the 404 of `products.owned`."""
     from pydantic_ai.messages import ToolReturnPart
     from sqlalchemy import or_, select
     from agentogami.hosts.workspace_transcripts import ACTIONS_TOOL, _stored_cards
@@ -367,7 +394,7 @@ async def read_brief_origin(kernel, products, principal: Principal, workspace_id
             runs.c.created_at.desc(), runs.c.run_id.desc()).limit(HOME_TRANSCRIPT_RUNS))).mappings().all()
         for run in map(run_from_row, turns):
             rows = await _messages_of(uow, run, run.session_id)
-            if any(card["brief"].strip() == first.input.strip() for _, _, message in rows for part in message.parts
+            if any(is_start_of(card["brief"], first.input) for _, _, message in rows for part in message.parts
                    if isinstance(part, ToolReturnPart) and part.tool_name == ACTIONS_TOOL for card in _stored_cards(part.content)):
                 return run.session_id, run.run_id, rows
     return None, None, []
@@ -442,7 +469,8 @@ def home_router(kernel, products, authenticator) -> APIRouter:
                                       mode="chat")
             try:
                 run_id = await kernel.runtime._start_authenticated(principal, session_id, body.input, body.request_key,
-                    body.supersede, mode="chat", _narrow=home_turn_limits(kernel.limits), _narrow_tools=HOME_TOOLS)
+                    body.supersede, mode="chat", _narrow=home_turn_limits(kernel.limits), _narrow_tools=HOME_TOOLS,
+                    _carried_files=tuple(body.carried_files))
             except (GuardViolation, AuthorityWidening) as refused:
                 # The reason stays in the server log (a limit or tool name, no person's text); the person sees one sentence
                 logger.warning("Home run start refused (%s): %s", type(refused).__name__, refused)

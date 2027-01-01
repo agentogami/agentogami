@@ -18,6 +18,9 @@
   "homeChat.earlier.failed": "이전 메시지를 불러오지 못했습니다. 다시 시도하세요.",
   "homeChat.actions.opening": "에이전트를 만드는 중…",
   "homeChat.actions.made": "에이전트가 만들어졌습니다. 대화를 여세요.",
+  "homeChat.actions.fileNotSent": "메시지를 보내지 못했습니다",
+  "homeChat.actions.fileNotSentText": "파일 없이는 메시지를 보내지 않습니다. 버튼을 다시 누르거나, 먼저 메시지 상자에서 파일을 바꾸세요.",
+  "homeChat.actions.fileUnconfirmed": "{name}: 업로드가 확인되지 않았습니다.",
   "homeChat.actions.startUnknown": "에이전트는 만들어졌지만 첫 메시지가 확인되지 않았습니다. 다시 시도하면 같은 메시지를 보냅니다.",
   "homeChat.earlierTalk": "이전 대화"
 }

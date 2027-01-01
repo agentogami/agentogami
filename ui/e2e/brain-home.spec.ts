@@ -293,6 +293,218 @@ test('slice 7: an unconfirmed first message is retried with the same request key
   expect(state.designStarts[1].body).toEqual(state.designStarts[0].body);
 });
 
+// A file attached on Home belongs to the first message of the agent the card makes: the Brain's first run reads it. It used to go up only
+// once Talk had opened, so the Brain answered that it saw no file and the person had to press Send a second time.
+const PDF = { name: 'price-list.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prices') };
+const TXT = { name: 'opening-hours.txt', mimeType: 'text/plain', buffer: Buffer.from('Open 9 to 17') };
+const CSV = { name: 'stock.csv', mimeType: 'text/csv', buffer: Buffer.from('item,count\nrye,3') };
+const refOf: Record<string, string> = { [PDF.name]: 'a'.repeat(32), [TXT.name]: 'b'.repeat(32), [CSV.name]: 'c'.repeat(32) };
+const CUE = 'I uploaded a document for my agent. Please read it.';
+/** The new agent's upload, knowledge and selection routes; `log` is every step in the order the host saw it. */
+async function filesHost(page: Page, over: { upload?: (name: string, n: number) => { status: number; json?: unknown } | 'abort' | undefined; selection?: () => { status: number; json?: unknown } } = {}) {
+  const log: string[] = [], selections: any[] = [];
+  let uploads = 0;
+  page.on('request', (request: Request) => {
+    const path = decodeURIComponent(new URL(request.url()).pathname);
+    if (request.method() === 'POST' && (path === '/api/workspaces' || /^\/api\/sessions\/.+\/runs$/.test(path))) log.push(path);
+  });
+  await page.route('**/api/attachments/limits', route => route.fulfill({ json: { max_files: 4, max_file_bytes: 25 * 1024 * 1024 } }));
+  await page.route(url => /^\/api\/sessions\/.+\/attachments$/.test(url.pathname), route => {
+    const name = /filename="([^"]+)"/.exec(route.request().postDataBuffer()?.toString('latin1') ?? '')?.[1] ?? '';
+    log.push(`${decodeURIComponent(new URL(route.request().url()).pathname)} ${name}`);
+    const outcome = over.upload?.(name, ++uploads);
+    if (outcome === 'abort') return route.abort('failed');
+    return route.fulfill(outcome ?? { status: 201, json: [{ artifact_ref: refOf[name], name, tokens: 12 }] });
+  });
+  await page.route(url => url.pathname === `/api/workspaces/${WID}/designer/knowledge`, route => route.fulfill({ json: { workspace_id: WID, index: 'agent-knowledge', available: true, jobs: [], sources: [] } }));
+  await page.route('**/api/knowledge/selections/documents', route => {
+    selections.push(route.request().postDataJSON()); log.push('selection');
+    return route.fulfill(over.selection?.() ?? { json: { job_id: 'd'.repeat(32) } });
+  });
+  return { log, selections };
+}
+const attachOnHome = (page: Page, files: { name: string; mimeType: string; buffer: Buffer }[]) => page.locator('.home-file-input').setInputFiles(files);
+const inTalk = new RegExp(`/workspaces/${WID}/agent/design\\?brain_run=design-run$`);
+const talkBox = (page: Page) => page.locator('#designer-chat-pane').getByRole('textbox');
+
+test('a file attached on Home goes with the first message to the new agent, so the Brain reads it in its first run', async ({ page }) => {
+  const state = await host(page, { transcript: handOff() });
+  const files = await filesHost(page);
+  await openHandOff(page);
+  await attachOnHome(page, [PDF]);
+  await expect(page.getByText(`Carried for your new agent: ${PDF.name}`)).toBeVisible();
+  await cardButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  await expect.poll(() => files.selections).toEqual([{ index: 'agent-knowledge', run_id: 'design-run', artifact_id: refOf[PDF.name] }]);
+  const input = `${BRIEF}\n${CUE}`;
+  expect(state.designStarts.map(start => start.body), 'the first and only message holds the file; none of it is the person\'s typed words')
+    .toEqual([{ input, platform_text: input, request_key: expect.any(String), attachment_refs: [refOf[PDF.name]] }]);
+  expect(files.log).toEqual(['/api/workspaces', `/api/sessions/brain:${WID}/attachments ${PDF.name}`, `/api/sessions/brain:${WID}/runs`, 'selection']);
+  // Talk shows the person's words, the Brain's brief under its own label and that a document went along; nothing waits in the box to be sent
+  const mine = page.getByRole('region', { name: 'Your message' });
+  await expect(mine.getByText(OWNER_ASK)).toBeVisible();
+  await expect(mine.getByText(CUE)).toBeVisible();
+  await expect(page.getByText('Brief from the Brain', { exact: true })).toBeVisible();
+  await expect(talkBox(page)).toHaveValue('');
+  await expect(page.getByRole('list', { name: 'Attached files' })).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByText('Carried for your new agent', { exact: false })).toHaveCount(0);
+});
+
+test('a message typed on Home names the files the box carries, so the Brain does not ask for them again; without files it names none', async ({ page }) => {
+  const state = await host(page);
+  await filesHost(page);
+  const events = await sseStream(page);
+  try {
+    await page.goto('/');
+    await attachOnHome(page, [PDF, TXT]);
+    await box(page).fill('An assistant that answers from the attached price list');
+    await send(page).click();
+    await expect.poll(() => state.posts.length).toBe(1);
+    expect(state.posts[0].body).toEqual({ input: 'An assistant that answers from the attached price list', request_key: expect.any(String), carried_files: [PDF.name, TXT.name] });
+    await expect(page.getByText(`Carried for your new agent: ${PDF.name}, ${TXT.name}`), 'they still wait for the new agent').toBeVisible();
+    state.run = runResult({ run_id: 'run-1', status: 'completed', output: 'Press the card.' });
+    await events.connected(1); events.emit('run.completed', {}, 1);
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await box(page).fill('thanks');
+    await expect(send(page)).toBeEnabled();
+    await send(page).click();
+    await expect.poll(() => state.posts.length).toBe(2);
+    expect(state.posts[1].body).toEqual({ input: 'thanks', request_key: expect.any(String) });
+  } finally { await events.close(); }
+});
+
+test('several files on Home all go with the first message; a table goes along but is not added to the knowledge by itself', async ({ page }) => {
+  const state = await host(page, { transcript: handOff() });
+  const files = await filesHost(page);
+  await openHandOff(page);
+  await attachOnHome(page, [PDF, TXT]);
+  await attachOnHome(page, [CSV]);
+  await cardButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.designStarts).toHaveLength(1);
+  expect(state.designStarts[0].body.attachment_refs).toEqual([refOf[PDF.name], refOf[TXT.name], refOf[CSV.name]]);
+  expect(state.designStarts[0].body.input).toBe(`${BRIEF}\nI uploaded 2 documents for my agent. Please read them.`);
+  await expect.poll(() => files.selections.map(item => item.artifact_id)).toEqual([refOf[PDF.name], refOf[TXT.name]]);
+});
+
+test('words the person typed stay theirs when a file goes along: only Studio\'s sentence is marked', async ({ page }) => {
+  const transcript = handOff();
+  (transcript.messages[1].parts[1] as any).cards[0].brief = OWNER_ASK;
+  const state = await host(page, { transcript });
+  await filesHost(page);
+  await openHandOff(page);
+  await attachOnHome(page, [PDF]);
+  await cardButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.designStarts[0].body).toMatchObject({ input: `${OWNER_ASK}\n${CUE}`, platform_text: CUE });
+});
+
+for (const [what, chosen, why] of [
+  ['of a wrong type', [{ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('png') }], 'Use txt, md, csv, json, PDF or DOCX, at most 25 MiB each.'],
+  ['that is too big', [{ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(25 * 1024 * 1024 + 1) }], 'Use txt, md, csv, json, PDF or DOCX, at most 25 MiB each.'],
+  ['too many', [1, 2, 3, 4, 5].map(n => ({ name: `page-${n}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`page ${n}`) })), 'Attach at most 4 files per message.'],
+] as const) {
+  test(`a file on Home ${what} stops the start with its reason: no agent, no message without the file`, async ({ page }) => {
+    const state = await host(page, { transcript: handOff() });
+    const files = await filesHost(page);
+    await openHandOff(page);
+    await attachOnHome(page, [...chosen]);
+    await cardButton(page).click();
+    await expect(page.getByRole('alert')).toContainText(why);
+    await expect(page.getByRole('alert')).toContainText('Your message was not sent');
+    expect(state.workspaces).toBe(0);
+    expect(files.log).toEqual([]);
+    // the person removes it and starts without a file
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await cardButton(page).click();
+    await expect(page).toHaveURL(inTalk);
+    expect(state.designStarts.map(start => start.body)).toEqual([{ input: BRIEF, platform_text: BRIEF, request_key: expect.any(String) }]);
+  });
+}
+
+test('an upload that is refused says why and sends nothing; the next press sends only the missing file and then the message, to the same agent', async ({ page }) => {
+  const state = await host(page, { transcript: handOff() });
+  const files = await filesHost(page, { upload: (name, n) => name === TXT.name && n <= 2 ? { status: 422, json: { detail: 'This file holds no text.' } } : undefined });
+  await openHandOff(page);
+  await attachOnHome(page, [PDF, TXT]);
+  await cardButton(page).click();
+  await expect(page.getByRole('alert')).toContainText(`${TXT.name}: This file holds no text.`);
+  expect(state.designStarts, 'never silently sent without the file').toEqual([]);
+  await expect(page.getByText(`Carried for your new agent: ${PDF.name}, ${TXT.name}`)).toBeVisible();
+  await cardButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.workspaces).toBe(1);
+  expect(files.log.filter(step => step.includes('/attachments')).map(step => step.split(' ')[1])).toEqual([PDF.name, TXT.name, TXT.name]);
+  expect(state.designStarts.map(start => start.body.attachment_refs)).toEqual([[refOf[PDF.name], refOf[TXT.name]]]);
+});
+
+test('an upload that was cut off says so and sends nothing; without the file the same agent gets the plain message', async ({ page }) => {
+  const state = await host(page, { transcript: handOff() });
+  await filesHost(page, { upload: () => 'abort' });
+  await openHandOff(page);
+  await attachOnHome(page, [PDF]);
+  await cardButton(page).click();
+  await expect(page.getByRole('alert')).toContainText(`${PDF.name}: the upload was not confirmed.`);
+  expect(state.designStarts).toEqual([]);
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await cardButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.workspaces).toBe(1);
+  expect(state.designStarts.map(start => start.body)).toEqual([{ input: BRIEF, platform_text: BRIEF, request_key: expect.any(String) }]);
+});
+
+test('a file removed on Home before the start is not sent', async ({ page }) => {
+  const state = await host(page, { transcript: handOff() });
+  const files = await filesHost(page);
+  await openHandOff(page);
+  await attachOnHome(page, [PDF]);
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await cardButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.designStarts.map(start => start.body)).toEqual([{ input: BRIEF, platform_text: BRIEF, request_key: expect.any(String) }]);
+  expect(files.log).toEqual(['/api/workspaces', `/api/sessions/brain:${WID}/runs`]);
+});
+
+test('an unconfirmed first message with a file is retried exactly: the same key and file, no second upload', async ({ page }) => {
+  const state = await host(page, { transcript: handOff(), designStart: n => n === 1 ? 'abort' : { status: 202, json: { run_id: 'design-run' } } });
+  const files = await filesHost(page);
+  await openHandOff(page);
+  await attachOnHome(page, [PDF]);
+  await cardButton(page).click();
+  await page.getByRole('button', { name: 'Retry sending', exact: true }).click();
+  await expect(page).toHaveURL(inTalk);
+  expect(state.designStarts).toHaveLength(2);
+  expect(state.designStarts[0].body.attachment_refs).toEqual([refOf[PDF.name]]);
+  expect(state.designStarts[1].body).toEqual(state.designStarts[0].body);
+  expect(files.log.filter(step => step.includes('/attachments'))).toHaveLength(1);
+});
+
+test('"Send the same message again" after a failed first run still carries the file from Home', async ({ page }) => {
+  const state = await host(page, { transcript: handOff(), designStart: n => ({ status: 202, json: { run_id: n === 1 ? 'design-run' : 'design-run-2' } }) });
+  await filesHost(page);
+  await page.route(url => new RegExp(`^/api/workspaces/${WID}/.*runs/[^/]+$`).test(url.pathname), route => route.fulfill({
+    json: runResult({ status: 'failed', run_id: new URL(route.request().url()).pathname.split('/').at(-1) }) }));
+  await openHandOff(page);
+  await attachOnHome(page, [PDF]);
+  await cardButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  await page.getByRole('button', { name: 'Send the same message again' }).click();
+  await expect.poll(() => state.designStarts.length).toBe(2);
+  expect(state.designStarts[1].body).toMatchObject({ input: `${BRIEF}\n${CUE}`, attachment_refs: [refOf[PDF.name]] });
+  expect(state.designStarts[1].body.request_key).not.toBe(state.designStarts[0].body.request_key);
+});
+
+test('a file that went with the first message but was not added to the knowledge is named in Talk', async ({ page }) => {
+  await host(page, { transcript: handOff() });
+  await filesHost(page, { selection: () => ({ status: 500, json: { error: 'internal error' } }) });
+  await openHandOff(page);
+  await attachOnHome(page, [PDF]);
+  await cardButton(page).click();
+  await expect(page).toHaveURL(inTalk);
+  await expect(page.getByText(`These files are attached but were not added to your agent's knowledge: ${PDF.name}.`, { exact: false })).toBeVisible();
+});
+
 test(' a label that looks like a link or markup is plain text, an unknown kind renders nothing, at most three cards', async ({ page }) => {
   const labels = ['javascript:alert(1)', '<img src=x onerror="window.__pwned=1">', 'https://evil.example/login'];
   const transcript = { session_id: 'home:fixture', latest_run_id: 'run-1', messages: [

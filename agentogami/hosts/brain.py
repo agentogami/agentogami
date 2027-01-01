@@ -232,7 +232,7 @@ def _designer_services():
             from brain.phases import go_live_fact
             from brain.prompt import _p9_block
             from agentogami.hosts.brain_home import home_block
-            text = await home_block(kernel, self.products, authority, identity.principal)
+            text = await home_block(kernel, self.products, authority, identity.principal, identity.run_id)
             if _next_line_on():
                 from brain.inert import neutralise
                 text = neutralise(text)
