@@ -28,6 +28,22 @@ export function recallSentFiles(runId: string): string[] {
   try { return keptRefs(JSON.parse(sessionStorage.getItem(filesKey(runId)) ?? 'null')); } catch { return []; }
 }
 
+/** The names of those files, as the host keeps them: the message on the page shows them while its run still works, before the saved
+ * conversation does. */
+const namesKey = (runId: string) => `agentogami:sent-names:${runId}`;
+
+export function rememberSentNames(runId: string, names: readonly string[]): void {
+  if (names.length === 0) return;
+  try { sessionStorage.setItem(namesKey(runId), JSON.stringify(names)); } catch { /* optional */ }
+}
+
+export function recallSentNames(runId: string): string[] {
+  try {
+    const kept: unknown = JSON.parse(sessionStorage.getItem(namesKey(runId)) ?? '[]');
+    return Array.isArray(kept) ? kept.filter((name): name is string => typeof name === 'string') : [];
+  } catch { return []; }
+}
+
 /** The Brain's turn this tab just started, said to the browser's other open tabs of the same agent, with the message: the host tells no page of
  * a new turn, and its saved conversation has the message only from the turn's first step on. It goes from tab to tab and is written nowhere
  * on the way; the tab that hears it keeps the message as `rememberSent` does. */

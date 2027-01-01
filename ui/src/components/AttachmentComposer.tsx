@@ -12,10 +12,15 @@ export const LARGE_PASTE_ATTACHMENT_THRESHOLD = 3_000;
 const DEFAULT_MAX_FILES = 4; // total per message, including pending selections. An admin or a paid account gets 8 from the host (below).
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // reference uploads.py:MAX_FILE_SIZE.
 const EXTENSIONS = /\.(txt|md|csv|json|pdf|docx)$/i;
+export const ACCEPTED_FILES = '.txt,.md,.csv,.json,.pdf,.docx';
+/** Why this file cannot be attached (its size or its type), as a message key that takes its `name`; '' when it can. */
+export function fileRefusal(file: { name: string; size: number }): '' | 'attach.wrongType' | 'attach.tooBig' {
+  return !EXTENSIONS.test(file.name) ? 'attach.wrongType' : file.size > MAX_FILE_SIZE ? 'attach.tooBig' : '';
+}
 /** Why these files cannot go with one message (their number, or a size or type the host refuses), as a message key; '' when they can. */
 export function attachmentRefusal(files: readonly { name: string; size: number }[], held: number, max: number): '' | 'attach.tooMany' | 'attach.badFile' {
   if (files.length + held > max) return 'attach.tooMany';
-  return files.some(file => file.size > MAX_FILE_SIZE || !EXTENSIONS.test(file.name)) ? 'attach.badFile' : '';
+  return files.some(file => fileRefusal(file)) ? 'attach.badFile' : '';
 }
 /** The name a large paste is attached under: it is the person's own words, never a document for the agent's knowledge. */
 export const PASTED_NAME = 'Pasted content.txt';
@@ -101,7 +106,7 @@ export function useAttachmentComposer(sessionId: string, authRevision: number, e
     snapshot: () => {
       const selected = current() ? state.current.entries.filter(entry => entry.catalog) : [];
       // `files`: the attached FILES (not a large paste), the ones a design message may add to the agent's knowledge (Studio's tick).
-      return { refs: selected.map(entry => entry.catalog!.artifact_ref), ids: selected.map(entry => entry.id),
+      return { refs: selected.map(entry => entry.catalog!.artifact_ref), ids: selected.map(entry => entry.id), names: selected.map(entry => entry.catalog!.name),
         files: selected.filter(entry => entry.name !== PASTED_NAME).map(entry => ({ name: entry.catalog!.name, ref: entry.catalog!.artifact_ref })) };
     },
     remove: (id: string) => update(state.current.entries.filter(entry => entry.id !== id), 0),
@@ -135,7 +140,7 @@ export function AttachButton({ state, disabled = false }: { state: ReturnType<ty
   const t = useText();
   const hint = useId();
   return <>
-    <input ref={input} type="file" multiple accept=".txt,.md,.csv,.json,.pdf,.docx" aria-label="Choose attachment files" hidden
+    <input ref={input} type="file" multiple accept={ACCEPTED_FILES} aria-label="Choose attachment files" hidden
       onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; void state.add(files); }} />
     <Button type="button" variant="quiet" className="attach-icon-button" disabled={disabled || state.uploading} aria-label={t('attach.button')} aria-describedby={hint}
       title={`${t('attach.button')}. ${t('attach.limits', { n: state.maxFiles })}`} onClick={() => input.current?.click()}><Paperclip aria-hidden="true" strokeWidth={1.75} /></Button>
@@ -160,7 +165,7 @@ export function AttachmentComposer({ state, disabled = false, compact = false, e
   if (compact && state.entries.length === 0 && !state.uploading && !state.error) return null;
   return <div aria-label="Message attachments" className="attachment-composer">
     {!compact && <>
-      <input ref={input} type="file" multiple accept=".txt,.md,.csv,.json,.pdf,.docx" aria-label="Choose attachment files" hidden
+      <input ref={input} type="file" multiple accept={ACCEPTED_FILES} aria-label="Choose attachment files" hidden
         onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; void state.add(files); }} />
       <Button type="button" disabled={disabled} onClick={() => input.current?.click()}>{t('attach.button')}</Button>
       <p>{t('attach.limits', { n: state.maxFiles })}</p></>}

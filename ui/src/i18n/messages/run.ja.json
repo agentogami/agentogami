@@ -296,6 +296,8 @@
   "attach.uploading": "添付ファイルをアップロード中…",
   "attach.tooMany": "添付できるのは、1メッセージにつき最大{n}ファイルまでです。",
   "attach.badFile": "txt、md、csv、json、PDF、DOCXのいずれかで、各25 MiBまでのファイルを使ってください。",
+  "attach.wrongType": "{name}は添付されませんでした。txt、md、csv、json、PDF、DOCXのいずれかを使ってください。",
+  "attach.tooBig": "{name}は添付されませんでした。25 MiBを超えています。",
   "attach.failedFile": "{name}：{why}",
   "attach.failed": "アップロードが確認されませんでした。このファイルをもう一度追加してください。",
   "attach.pasteRefused": "貼り付けた内容は添付されませんでした。会話の読み込みが終わるのを待つか、読み込みを再試行してから、もう一度貼り付けてください。",

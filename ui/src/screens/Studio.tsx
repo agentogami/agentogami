@@ -7,7 +7,7 @@ import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiFixError, getApiAuthRevision, retryTransportOnce, SessionBusyError } from '../api/client';
 import { readAgain } from '../api/readAgain';
 import { designerClient, reportedTest, returnedAt, type DesignerMessage } from '../api/designerClient';
-import { recallSending, recallSent, onTurnElsewhere, recallSentFiles, rememberSent, rememberSentFiles, tellOtherTabs } from '../api/sentMemory';
+import { recallSending, recallSent, onTurnElsewhere, recallSentFiles, recallSentNames, rememberSent, rememberSentFiles, rememberSentNames, tellOtherTabs } from '../api/sentMemory';
 import { afterBrief, briefInCards, isBrief, recallBrief, type StartBrief } from '../brain/startBrief';
 import { homeConversationClient } from '../api/homeConversationClient';
 import type { RunResult, StartBody } from '../api/generated';
@@ -77,7 +77,7 @@ import { useTabStatus } from '@agentogami/brand';
 import { answeredByPaymentDialog } from '../components/paymentRefusal';
 import './Studio.css';
 
-type DesignerRequest = { sessionId: string; body: StartBody; attachmentIds?: readonly string[]; origin?: 'explicit-work';
+type DesignerRequest = { sessionId: string; body: StartBody; attachmentIds?: readonly string[]; fileNames?: readonly string[]; origin?: 'explicit-work';
   /** What the person typed, when Studio added its own words to the input (the knowledge cue): the box is cleared of exactly this. */
   typed?: string;
   /** The attached documents the client ticked "Add to my agent's knowledge" for. */
@@ -119,7 +119,7 @@ function BriefMessage({ kept, text, files }: { kept: StartBrief; text: string; f
       <StreamingMarkdown text={kept.brief} />
     </details>}
     {added && <StreamingMarkdown text={added} />}
-    {files && <SentFiles names={files} />}
+    {files && files.length > 0 && <SentFiles names={files} />}
   </Card>;
 }
 
@@ -195,6 +195,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
   // The optimistic text belongs to the run that took it: for any other run on screen (a question card's answer, a build approval that
   // continues in another run, Back to an earlier run) only that run's own remembered message can show, never a stale one out of order.
   const sentText = runId ? (submitted.runId === runId && submitted.text) || recallSent(runId) : '';
+  const sentNames = sentText ? recallSentNames(runId) : [];
   const keptBrief = recallBrief(workspaceId);   // set when a "Start building" card made this agent: its first message is the brain's brief
   const saidByMe = history.data?.messages.filter(message => message.who === 'you').map(message => message.text) ?? [];
   const home = useQuery({ queryKey: ['start-brief', authRevision, workspaceId], enabled: keptBrief === null && saidByMe.length > 0,
@@ -361,6 +362,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
       admittedRun.current = admitted.run_id;
       rememberSent(admitted.run_id, request.body.input);
       rememberSentFiles(admitted.run_id, request.body.attachment_refs ?? []);
+      rememberSentNames(admitted.run_id, request.fileNames ?? []);
       tellOtherTabs({ workspaceId, runId: admitted.run_id, text: request.body.input });
       attachments.consume(request.attachmentIds ?? []);
       setSubmitted({ runId: admitted.run_id, text: request.body.input });
@@ -474,7 +476,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     if (!said.trim()) return false;
     // The files the failed message carried go again (their refs were kept when it was sent): the same message, with the same files.
     const files = recallSentFiles(runId);
-    void transmit({ sessionId, attachmentIds: [], body: { input: said, request_key: crypto.randomUUID(), ...(files.length ? { attachment_refs: files } : {}),
+    void transmit({ sessionId, attachmentIds: [], fileNames: recallSentNames(runId), body: { input: said, request_key: crypto.randomUUID(), ...(files.length ? { attachment_refs: files } : {}),
       ...(waiting ? { supersede: true } : {}) } });
     return true;
   }
@@ -501,7 +503,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     // An unresolved attempt owns every retry gesture, even after draft edits.
     if (attempt.current) { void transmit(attempt.current); return; }
     if (!historyReady || !draft.current.trim()) return;
-    const { refs, ids, files } = attachments.snapshot();
+    const { refs, ids, names, files } = attachments.snapshot();
     // Ticked: the message also carries the sentence the designer is taught to act on, and the documents' selections follow the run.
     const named = splitForKnowledge(files, knowledge.data?.sources ?? [], knowledge.data?.index ?? '').add;
     const adding = knowledgeIndex !== null && addToKnowledge && named.length > 0;
@@ -511,7 +513,7 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
     // supersedes (ends) the interrupted run, which the host allows for an interrupted run only (`supersede`); a run that is
     // working, or one whose action has an unknown outcome, still holds the message until it ends.
     const interrupted = turnStatus === 'interrupted';
-    const request: DesignerRequest = { sessionId, attachmentIds: ids,
+    const request: DesignerRequest = { sessionId, attachmentIds: ids, fileNames: names,
       ...(adding ? { knowledge: { index: knowledgeIndex!, documents: named }, typed: draft.current } : {}),
       // the cue after the typed words is Studio's (`platform_text`); what the person typed stays theirs
       body: { input: adding ? `${draft.current}\n${cue}` : draft.current, ...(adding ? { platform_text: cue } : {}),
@@ -752,8 +754,8 @@ function DesignerStudio({ workspaceId, authRevision, agentPage, proposalVisible,
           && (message.id.startsWith(`${runId}:`) || (submitted.runId !== runId && message.text === sentText))
           // the kept message has a reference where a pasted key was, so it is no longer the text that was sent
           && (message.text === sentText || pastedKeysIn(message.text).length > 0))
-          && (isBrief(startBrief, sentText) ? <BriefMessage kept={startBrief!} text={sentText} />
-            : <Card className="studio-msg studio-msg--you" aria-label="Your message"><p className="studio-who">{t('studio.you')}</p><StreamingMarkdown text={sentText} /></Card>)}
+          && (isBrief(startBrief, sentText) ? <BriefMessage kept={startBrief!} text={sentText} files={sentNames} />
+            : <Card className="studio-msg studio-msg--you" aria-label="Your message"><p className="studio-who">{t('studio.you')}</p><StreamingMarkdown text={sentText} />{sentNames.length > 0 && <SentFiles names={sentNames} />}</Card>)}
         {runId && <DesignerTurn key={runId} workspaceId={workspaceId} runId={runId} onSettled={settled} onStatus={(status, failed) => setTurnRead({ runId, status, failed })} onTryAgain={retryFailed} runParameter={agentPage ? 'brain_run' : 'run'}
           onChecklist={() => { void history.refetch(); }}
           sessionId={sessionId} authRevision={authRevision} work={work} readTotal={held?.runId === runId ? held.documents.length : undefined}

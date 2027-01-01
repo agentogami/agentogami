@@ -136,6 +136,8 @@
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
 }
+.home-staged-files > span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.home-not-attached { margin: 0 1rem .75rem; color: var(--destructive-text); font-size: var(--text-sm); overflow-wrap: anywhere; }
 
 .home-composer-foot {
   display: flex;

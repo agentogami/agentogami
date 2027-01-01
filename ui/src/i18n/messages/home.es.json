@@ -19,7 +19,12 @@
   "homeChat.actions.opening": "Creando tu agente…",
   "homeChat.actions.made": "Tu agente ya está creado. Abre su conversación.",
   "homeChat.actions.fileNotSent": "Tu mensaje no se envió",
-  "homeChat.actions.fileNotSentText": "No se envía nada sin tu archivo. Pulsa el botón de nuevo o cambia antes los archivos en el cuadro de mensaje.",
+  "homeChat.actions.uploadAgain": "No se envía nada sin tu archivo. Pulsa el botón de nuevo para volver a subirlo.",
+  "homeChat.actions.changeFile": "No se envía nada sin tu archivo. Quítalo en el cuadro de mensaje o adjunta otro.",
+  "homeChat.actions.fileGone": "No se inició: falta un archivo",
+  "homeChat.actions.fileGoneText": "Adjuntaste {names} antes de que esta página se recargara o se cerrara, y la página no conserva los archivos. Adjunta de nuevo o empieza sin archivo.",
+  "homeChat.actions.attachAgain": "Adjuntar de nuevo",
+  "homeChat.actions.startWithout": "Empezar sin archivo",
   "homeChat.actions.fileUnconfirmed": "{name}: no se confirmó la subida.",
   "homeChat.actions.startUnknown": "Tu agente está creado, pero no se pudo confirmar el envío de tu primer mensaje. Si vuelves a intentarlo, se enviará el mismo mensaje.",
   "homeChat.earlierTalk": "Conversación anterior"

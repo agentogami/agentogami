@@ -343,6 +343,22 @@ async def leave_after_hand_over(kernel, principal: Principal) -> None:
             await uow.session.execute(_BUMP_GENERATION, {**owner, "from": current, "to": current + 1})
 
 
+async def carried_files(kernel, principal: Principal, run_ids) -> dict[str, tuple[str, ...]]:
+    """{run id: the names the message box held when that Home run was started}, for the runs that named any (the event written with the
+    run's admission, `lifecycle.CARRIED_FILES`)."""
+    from sqlalchemy import select
+    from agentogami.kernel.policy import scope_of
+    from agentogami.kernel.runtime.lifecycle import CARRIED_FILES
+    from agentogami.kernel.state import tables
+    from agentogami.kernel.state.repositories import in_scope
+    events = tables.outbox_events
+    async with kernel.host.units(scope_of(principal)) as uow:
+        found = (await uow.session.execute(select(events.c.run_id, events.c.payload).where(
+            *in_scope(events, uow.scope), events.c.run_id.in_(sorted(run_ids)), events.c.type == "progress.notice",
+            events.c.payload["kind"].astext == CARRIED_FILES))).all()
+    return {run_id: tuple(payload["names"]) for run_id, payload in found}
+
+
 async def _messages_of(uow, run, session_id):
     """[(run_id, idx, message)] of one Home run, in order."""
     from sqlalchemy import select
@@ -486,8 +502,16 @@ def home_router(kernel, products, authenticator) -> APIRouter:
             return HomeTranscript(session_id=session_id, latest_run_id=run_id, messages=_wire_transcript(rows))
         session_id, latest_run_id, rows, earlier, latest_at = await read_home_transcript(kernel, principal, before=before)
         questions = await _terminal_questions(kernel, principal, rows)
+        messages = _wire_transcript(rows, None, questions)
+        named = await carried_files(kernel, principal, {run_id for run_id, _, _ in rows})
+        for message in messages:
+            # Beside the person's words, never in them: Studio asks for a file that is no longer in the box before it starts an agent
+            part = message["parts"][0] if message["role"] == "user" and message["parts"] else {}
+            names = named.get(str(part.get("id", "")).split(":")[0])
+            if names and part.get("kind") == "text":
+                part["carried"] = list(names)
         return HomeTranscript(session_id=session_id, latest_run_id=latest_run_id,
-                              messages=_wire_transcript(rows, None, questions), earlier=earlier, latest_at=latest_at)
+                              messages=messages, earlier=earlier, latest_at=latest_at)
 
     async def new_body(request: Request, principal: actor) -> HomeNewBody:
         _require_person(principal)

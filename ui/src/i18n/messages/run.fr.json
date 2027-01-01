@@ -299,6 +299,8 @@
   "attach.uploading": "Envoi des pièces jointes…",
   "attach.tooMany": "Joignez au plus {n} fichiers par message.",
   "attach.badFile": "Utilisez txt, md, csv, json, PDF ou DOCX, 25 Mio au plus chacun.",
+  "attach.wrongType": "{name} n’a pas été joint : utilisez txt, md, csv, json, PDF ou DOCX.",
+  "attach.tooBig": "{name} n’a pas été joint : il dépasse 25 Mio.",
   "attach.failedFile": "{name} : {why}",
   "attach.failed": "L’envoi n’a pas été confirmé. Ajoutez de nouveau ce fichier.",
   "attach.pasteRefused": "Le contenu collé n’a pas été joint. Attendez la fin du chargement de la conversation ou relancez-le, puis collez de nouveau.",
