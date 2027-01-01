@@ -340,12 +340,19 @@ async def _messages_of(uow, run, session_id):
     return [(run.run_id, row.idx, message) for row, message in zip(rows, _readable(rows))]
 
 
+def is_start_of(brief: str, first: str) -> bool:
+    """Whether an agent's first message `first` is this "Start building" card's brief: exactly, or with one line after it, Studio's
+    sentence about the files that went along from Home (`ui/src/brain/startBrief.ts` `isBrief` is the same rule)."""
+    said = first.strip()
+    return brief.strip() in (said, said.rpartition("\n")[0].strip())
+
+
 async def read_brief_origin(kernel, products, principal: Principal, workspace_id: str):
     """(session id, run id, [(run_id, idx, message)]) of the person's own Home turn whose "Start building" card holds the brief their
     agent `workspace_id` was started with (its first message), or (None, None, []). Talk shows that turn's words as the person's and
     the brief as the Brain's, in any browser. The card is usually in an earlier conversation: the message after a new agent opens a
     fresh one (`leave_after_hand_over`). Looked for in the newest `HOME_TRANSCRIPT_RUNS` Home turns before the agent's first message;
-    only the exact brief matches. Another person's agent is the 404 of `products.owned`."""
+    only the exact brief matches (`is_start_of`). Another person's agent is the 404 of `products.owned`."""
     from pydantic_ai.messages import ToolReturnPart
     from sqlalchemy import or_, select
     from agentogami.hosts.workspace_transcripts import ACTIONS_TOOL, _stored_cards
@@ -367,7 +374,7 @@ async def read_brief_origin(kernel, products, principal: Principal, workspace_id
             runs.c.created_at.desc(), runs.c.run_id.desc()).limit(HOME_TRANSCRIPT_RUNS))).mappings().all()
         for run in map(run_from_row, turns):
             rows = await _messages_of(uow, run, run.session_id)
-            if any(card["brief"].strip() == first.input.strip() for _, _, message in rows for part in message.parts
+            if any(is_start_of(card["brief"], first.input) for _, _, message in rows for part in message.parts
                    if isinstance(part, ToolReturnPart) and part.tool_name == ACTIONS_TOOL for card in _stored_cards(part.content)):
                 return run.session_id, run.run_id, rows
     return None, None, []

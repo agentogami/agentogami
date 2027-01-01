@@ -162,6 +162,44 @@ def test_the_sentence_that_made_an_agent_is_the_persons_request_to_its_test_writ
     run_async(scenario())
 
 
+def test_a_file_from_home_is_read_in_the_new_agents_first_run_and_the_card_is_still_found(brain_api_db, brain_client, tmp_path):
+    """A file attached on Home is uploaded to the new agent's conversation before its first message, which then carries it. Studio's sentence
+    about the file stands on a line after the brief: the agent's Home turn, and so the person's own words, are found all the same."""
+    from agentogami.hosts.quality_client_requests import ClientRequestWriter, typed_until
+    brief = 'Create an opening hours agent.\nS1: answer from the hours the owner gave.'
+    card = {'cards': [{'kind': 'start_build', 'label': 'Build it', 'brief': brief}]}
+    first_message = f'{brief}\nI uploaded a document for my agent. Please read it.'
+
+    async def scenario():
+        script = [ToolCall('offer_actions', card), Text('Here is a card.'), Text('Read.'), Text('Started.')]
+        async with home_api(brain_api_db, brain_client, tmp_path, script) as (api, kernel, products, model, s):
+            async def start(wid, key, text, **body):
+                return await api.post(f'/api/sessions/brain:{wid}/runs', headers=_headers(),
+                                      json={'input': text, 'platform_text': text, 'request_key': key, **body})
+
+            async def origin(wid):
+                return (await api.get(f'/api/home/transcript?brief_of={wid}', headers=_headers())).json()['latest_run_id']
+            alice = person(s.client_id)
+            asked = await say(api, kernel, FIRST, 'a-1')
+            wid = await make_agent(api)
+            up = await api.post(f'/api/sessions/brain:{wid}/attachments', headers=_headers(),
+                                files={'files': ('hours.txt', b'Sunday 10 to 14, marker-file-91d0', 'text/plain')})
+            assert up.status_code == 201, up.text
+            started = await start(wid, 'a-2', first_message, attachment_refs=[up.json()[0]['artifact_ref']])
+            assert started.status_code == 202, started.text
+            await drive(kernel)
+            assert 'marker-file-91d0' in model.requests[-1].body.decode(), 'the first run has the file'
+            assert await origin(wid) == asked
+            assert (await ClientRequestWriter(kernel, products).words(alice, wid))[0] == (FIRST,)
+            assert await typed_until(kernel, products, alice, wid, started.json()['run_id']) == (FIRST,)
+            # attack: a first message that only begins like the brief is not that card's
+            other = await make_agent(api)
+            assert (await start(other, 'a-3', brief + '\nAnd more.\nAnd more still.')).status_code == 202
+            await drive(kernel)
+            assert await origin(other) is None
+    run_async(scenario())
+
+
 def test_the_judge_gets_what_the_person_said_at_home_before_the_card_and_nobody_elses_words(brain_api_db, brain_client, tmp_path):
     """The phone number they typed one Home message before the card was lost: the judge got the card's turn alone, and the brief that
     repeats the number is the Brain's. Not given: the Brain's brief and answers, what was said at Home after the card or about an

@@ -18,6 +18,9 @@
   "homeChat.earlier.failed": "以前のメッセージを読み込めませんでした。もう一度お試しください。",
   "homeChat.actions.opening": "エージェントを作成中…",
   "homeChat.actions.made": "このエージェントを作成しました。会話を開いてください。",
+  "homeChat.actions.fileNotSent": "メッセージは送信されていません",
+  "homeChat.actions.fileNotSentText": "ファイルなしでは送信されません。もう一度ボタンを押すか、先にメッセージ欄のファイルを変更してください。",
+  "homeChat.actions.fileUnconfirmed": "{name}：アップロードが確認されませんでした。",
   "homeChat.actions.startUnknown": "エージェントは作成されましたが、最初のメッセージは確認されていません。「再送信」を押すと、同じメッセージを送ります。",
   "homeChat.earlierTalk": "以前のやり取り"
 }

@@ -18,6 +18,9 @@
   "homeChat.earlier.failed": "پیام‌های قبلی بارگذاری نشد. دوباره تلاش کنید.",
   "homeChat.actions.opening": "در حال ساختن دستیار…",
   "homeChat.actions.made": "این دستیار ساخته شده است. گفتگوی آن را باز کنید.",
+  "homeChat.actions.fileNotSent": "پیام شما فرستاده نشد",
+  "homeChat.actions.fileNotSentText": "پیام بدون فایل شما فرستاده نمی‌شود. دکمه را دوباره بزنید، یا اول فایل‌ها را در کادر پیام عوض کنید.",
+  "homeChat.actions.fileUnconfirmed": "{name}: بارگذاری تأیید نشد.",
   "homeChat.actions.startUnknown": "دستیار ساخته شد، اما نخستین پیام شما تأیید نشد. تلاش دوباره همان پیام را به آن می‌فرستد.",
   "homeChat.earlierTalk": "گفتگوهای قبلی"
 }

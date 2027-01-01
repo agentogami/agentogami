@@ -38,6 +38,7 @@ export function BrainActionCards({ cards, messageId, build, typed = '' }: {
         {problem === 'create' && <ErrorState title={t('home.createUnknown.title')} description={t('home.createUnknown.text')} />}
         {problem === 'start' && <ErrorState title={t('home.startUnknown.title')} description={t('homeChat.actions.startUnknown')}>
           <Button disabled={build.busyKey !== ''} onClick={build.retry}>{t('home.retry')}</Button></ErrorState>}
+        {problem === 'files' && <ErrorState title={t('homeChat.actions.fileNotSent')} description={`${build.problem?.why ?? ''} ${t('homeChat.actions.fileNotSentText')}`} />}
         {problem === 'refused' && <ErrorState title={t('home.refused.title')} description={t('home.refused.text')} />}
       </div>;
     })}
