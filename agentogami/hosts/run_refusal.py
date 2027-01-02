@@ -27,7 +27,7 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from agentogami.contracts import Conflict, ConflictKind, EffectClass, RunStatus
-from agentogami.kernel.events.registry import SHOWN_FAILURE_REASONS
+from agentogami.kernel.events.registry import SHOWN_FAILURE_REASONS, TURN_STUCK
 from agentogami.kernel.policy import scope_of
 from agentogami.kernel.state import tables
 from agentogami.kernel.state.repositories import in_scope, run_tree
@@ -35,7 +35,7 @@ from agentogami.kernel.state.repositories import in_scope, run_tree
 __all__ = ["CONTENT_FILTER", "REFUSAL_ENGLISH", "REFUSAL_MARK", "REFUSAL_PERSIAN", "WAITING_ENGLISH", "WAITING_PERSIAN",
            "NOT_PICKED_UP_ENGLISH", "NOT_PICKED_UP_PERSIAN", "UNCONFIRMED_ENGLISH", "UNCONFIRMED_PERSIAN", "close_unconfirmed",
            "content_filter_refusal", "not_picked_up_sentence", "refusal_sentence",
-           "shown_failure_reason", "UNAVAILABLE", "unconfirmed_answer", "waiting_answer", "waiting_sentence"]
+           "shown_failure_reason", "shown_reason_of", "UNAVAILABLE", "unconfirmed_answer", "waiting_answer", "waiting_sentence"]
 
 CONTENT_FILTER = "ContentFilterError"
 REFUSAL_MARK = "content_filter"
@@ -151,13 +151,26 @@ async def content_filter_refusal(kernel, principal, current, language: str = "au
     return refusal_sentence(language, question)
 
 
+# The class names of a turn that got stuck on the agent's side (hosts/quality_evidence.py `AGENT_CAUSED`, kept equal by a test).
+STUCK_CLASSES = frozenset({"pending_calls", "IncompleteToolCall", "UnexpectedModelBehavior"})
+
+
+def shown_reason_of(payload: object) -> str | None:
+    """The shown reason code of a `run.failed` payload: its fixed `reason` when it is a shown code, else `TURN_STUCK` for a stuck
+    class (a live event names the class, so a reloaded page must say the same), else `None`. Never the error's text."""
+    if not isinstance(payload, dict):
+        return None
+    reason = payload.get("reason")
+    if isinstance(reason, str) and reason in SHOWN_FAILURE_REASONS:
+        return reason
+    return TURN_STUCK if payload.get("error") in STUCK_CLASSES else None
+
+
 async def shown_failure_reason(kernel, principal, run_id: str) -> str | None:
-    """The reason code of the run's last `run.failed` event when it is one of the registry's fixed codes
-    (`SHOWN_FAILURE_REASONS`), else `None`. Read in the principal's own scope."""
+    """The shown reason code of the run's last `run.failed` event (`shown_reason_of`), else `None`. Read in the principal's own scope."""
     events = tables.outbox_events
     async with kernel.host.units(scope_of(principal)) as uow:
         payload = (await uow.session.execute(select(events.c.payload).where(
             *in_scope(events, uow.scope), events.c.run_id == run_id, events.c.type == "run.failed")
             .order_by(events.c.seq.desc()).limit(1))).scalar_one_or_none()
-    reason = payload.get("reason") if isinstance(payload, dict) else None
-    return reason if isinstance(reason, str) and reason in SHOWN_FAILURE_REASONS else None
+    return shown_reason_of(payload)

@@ -93,8 +93,10 @@ export type LiveView = {
   route?: RouteView | null;
   /**  (B): why the newest Go live's first chat failed, when its run named a fixed reason (`provider_auth`: the AI provider refused
    * the account or key the agent uses; `byok_key_unavailable`: its own provider key is missing; `model_settings_refused`: its model
-   * settings cannot run there). Absent or null: no reason was read (an older host or deployer, or another failure). */
-  failure_reason?: 'provider_auth' | 'byok_key_unavailable' | 'model_settings_refused' | null;
+   * settings cannot run there; `turn_stuck`: the model got stuck on its own step, so the turn could not finish). LivePanel words only
+   * the first three; `turn_stuck` is carried for the same reason as the rest and shows nothing here. Absent or null: no reason was
+   * read (an older host or deployer, or another failure). */
+  failure_reason?: 'provider_auth' | 'byok_key_unavailable' | 'model_settings_refused' | 'turn_stuck' | null;
   /** a neutral code for the refusal `reason` reports (`plan_required` and `insufficient_credits`: the plan refused this Go live;
    * `capacity`: the server has no room right now). Studio words it by code; a code it does not know is read as none. */
   refusal_code?: string | null;
@@ -111,7 +113,7 @@ export type ReplacedDocument = { source: string; name: string; sha256: string };
 
 const STATUSES: ReadonlyArray<LiveStatus> = ['off', 'not_live', 'waiting', 'starting', 'live', 'failed', 'stopping', 'stopped'];
 const PUBLIC_CHAT: ReadonlyArray<PublicChat> = ['ready', 'off', 'restart_needed', 'internal'];
-const FAILURE_REASONS: ReadonlyArray<string> = ['provider_auth', 'byok_key_unavailable', 'model_settings_refused'];
+const FAILURE_REASONS: ReadonlyArray<string> = ['provider_auth', 'byok_key_unavailable', 'model_settings_refused', 'turn_stuck'];
 const text = (value: unknown) => value === null || typeof value === 'string';
 const SCOPES: ReadonlyArray<RouteScope> = ['region', 'geo', 'stated'];
 function validRoute(value: unknown): boolean {

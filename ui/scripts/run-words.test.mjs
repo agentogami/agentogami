@@ -47,6 +47,21 @@ test('the attack: a model that misbehaved or a tool past its retries is never bl
   }
 });
 
+test('issue 419: a stuck turn says the same words live (its class name) and after a reload (the saved turn_stuck code)', () => {
+  const TURN_STUCK = 'turn_stuck';
+  const STUCK = 'The AI got stuck on this step and stopped, so this turn could not finish.';
+  for (const name of ['UnexpectedModelBehavior', 'IncompleteToolCall', 'pending_calls']) {
+    const live = { kind: failureKind(name), cause: failureCause(say(en), name), next: failureNext(say(en), name) };
+    // after a reload the page has only the saved result: no class name, the fixed code alone
+    assert.equal(failureKind(null, TURN_STUCK), 'stuck', name);
+    assert.equal(failureCause(say(en), null, TURN_STUCK), STUCK, name);
+    assert.equal(failureNext(say(en), null, TURN_STUCK), live.next, name);
+    assert.equal(failureCause(say(en), name, TURN_STUCK), live.cause, name);
+    assert.notEqual(failureCause(say(en), null, TURN_STUCK), DOWN, name);
+    assert.equal(failureCause(say(fa), null, TURN_STUCK), fa['run.failed.causeStuck']);
+  }
+});
+
 test('names that only contain a service word are not the service (exact names, never a part of one)', () => {
   for (const name of ['ModelRetry', 'UsageLimitExceeded', 'ToolRetryError', 'ContentFilterError', 'ContextExhausted', 'RateCard',
     'ProviderConfigMissing', 'VolatileStateFailed', 'WorkspaceError', 'transient', 'readtimeout']) {

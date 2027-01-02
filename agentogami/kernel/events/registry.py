@@ -213,11 +213,16 @@ RunFailureReason = Literal["provider_auth", "provider_policy", "provider_unavail
 RUN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH, PROVIDER_POLICY, PROVIDER_UNAVAILABLE, BYOK_KEY_UNAVAILABLE,
                                                   MODEL_SETTINGS_REFUSED, OUTPUT_INVALID})
 
-ShownFailureReason = Literal["provider_auth", "byok_key_unavailable", "model_settings_refused"]
+TURN_STUCK = "turn_stuck"
+"""A host-side code, never on `run.failed`: the model answered but the turn got stuck on its side (`AGENT_CAUSED` classes, e.g.
+`UnexpectedModelBehavior`). A host derives it from the class name (`hosts/run_refusal.py:shown_reason_of`) so a page opened after
+the run ended says the same as the live event does."""
+
+ShownFailureReason = Literal["provider_auth", "byok_key_unavailable", "model_settings_refused", "turn_stuck"]
 """The reason codes a host shows (Studio's run result, the Go live first-chat check): 's. `provider_policy` is
 the kernel's own, for the carry; hosts leave it out, so their wire is unchanged."""
 
-SHOWN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH, BYOK_KEY_UNAVAILABLE, MODEL_SETTINGS_REFUSED})
+SHOWN_FAILURE_REASONS: frozenset[str] = frozenset({PROVIDER_AUTH, BYOK_KEY_UNAVAILABLE, MODEL_SETTINGS_REFUSED, TURN_STUCK})
 
 
 class RunFailedPayload(BaseModel):
